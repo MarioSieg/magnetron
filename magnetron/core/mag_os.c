@@ -24,6 +24,7 @@
 #include <stdlib.h>
 #include <sys/syscall.h>
 #ifdef __APPLE__
+#include <sys/sysctl.h>
 #if __MAC_OS_X_VERSION_MIN_REQUIRED >= 101200
 extern int getentropy(void *buf, size_t len);
 #endif
@@ -96,9 +97,9 @@ uint64_t mag_os_boot_uid(void) {
       fclose(f);
     }
   #elif defined(__APPLE__)
-    size_t blen = sizeof(ident)-len-1;
-    if (sysctlbyname("kern.bootsessionuuid", ident+len, &blen, NULL, 0) == 0)
-      len += strnlen(ident+len, blen);
+    size_t blen = sizeof(buf)-n-1;
+    if (sysctlbyname("kern.bootsessionuuid", buf+n, &blen, NULL, 0) == 0)
+      n += strnlen(buf+n, blen);
   #endif
   return mag_murmur3_128_red64(buf, n, 0x686f7374u);
 }
