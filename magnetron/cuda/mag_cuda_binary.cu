@@ -457,6 +457,139 @@ namespace mag {
     return MAG_OK;
   }
 
+  [[nodiscard]] __device__ __forceinline__ static float lerp_f32(float s, float e, float w) {
+    float d = e - s;
+    return fabsf(w) < 0.5f ? fmaf(w, d, s) : fmaf(-d, 1.f - w, e);
+  }
+
+  template <typename T>
+  struct alignas(16) lerp_pack final {
+    static constexpr int N = static_cast<int>(16/sizeof(T));
+    T v[N];
+  };
+
+  template <typename T, typename I, const bool ScalarW, const bool Vec>
+  __global__ static void lerp_contig_kernel(I numel, T *r, const T *s, const T *e, const T *w) {
+    I tid = static_cast<I>(blockDim.x)*static_cast<I>(blockIdx.x) + static_cast<I>(threadIdx.x);
+    I step = static_cast<I>(blockDim.x)*static_cast<I>(gridDim.x);
+    float ws = 0.f, omw = 0.f;
+    bool small = false;
+    if constexpr (ScalarW) {
+      ws = static_cast<float>(*w);
+      omw = 1.f - ws;
+      small = fabsf(ws) < 0.5f;
+    }
+    auto lerp1 = [&](T sv, T ev, [[maybe_unused]] T wv) -> T {
+      float fs = static_cast<float>(sv), fe = static_cast<float>(ev);
+      if constexpr (ScalarW) {
+        float d = fe - fs;
+        return static_cast<T>(small ? fmaf(ws, d, fs) : fmaf(-d, omw, fe));
+      } else {
+        return static_cast<T>(lerp_f32(fs, fe, static_cast<float>(wv)));
+      }
+    };
+    I head = 0;
+    if constexpr (Vec) {
+      using P = lerp_pack<T>;
+      I npk = numel/P::N;
+      auto *pr = reinterpret_cast<P *>(r);
+      const auto *ps = reinterpret_cast<const P *>(s);
+      const auto *pe = reinterpret_cast<const P *>(e);
+      const auto *pw = reinterpret_cast<const P *>(w);
+      for (I k=tid; k < npk; k += step) {
+        P vs = ps[k], ve = pe[k], vr;
+        if constexpr (ScalarW) {
+          #pragma unroll
+          for (int t=0; t < P::N; ++t) vr.v[t] = lerp1(vs.v[t], ve.v[t], T{});
+        } else {
+          P vw = pw[k];
+          #pragma unroll
+          for (int t=0; t < P::N; ++t) vr.v[t] = lerp1(vs.v[t], ve.v[t], vw.v[t]);
+        }
+        pr[k] = vr;
+      }
+      head = npk*P::N;
+    }
+    for (I i=head+tid; i < numel; i += step)
+      r[i] = lerp1(s[i], e[i], ScalarW ? T{} : w[i]);
+  }
+
+  template <typename T, typename I>
+  __global__ static void lerp_strided_kernel(
+    I numel,
+    T *r,
+    const T *s,
+    const T *e,
+    const T *w,
+    coords_iter<I> rc,
+    coords_iter<I> sc,
+    coords_iter<I> ec,
+    coords_iter<I> wc
+  ) {
+    I i = static_cast<I>(blockDim.x)*static_cast<I>(blockIdx.x) + static_cast<I>(threadIdx.x);
+    I step = static_cast<I>(blockDim.x)*static_cast<I>(gridDim.x);
+    for (; i < numel; i += step) {
+      float fs = static_cast<float>(s[rc.broadcast(sc, i)]);
+      float fe = static_cast<float>(e[rc.broadcast(ec, i)]);
+      float fw = static_cast<float>(w[rc.broadcast(wc, i)]);
+      r[rc(i)] = static_cast<T>(lerp_f32(fs, fe, fw));
+    }
+  }
+
+  [[nodiscard]] static inline bool is_aligned16(const void *p) noexcept { return !(reinterpret_cast<uintptr_t>(p) & 15); }
+
+  template <typename T, typename I, const bool ScalarW>
+  static void launch_lerp_contig(int64_t numel, T *pr, const T *ps, const T *pe, const T *pw, cudaStream_t stream) {
+    constexpr int64_t N = lerp_pack<T>::N;
+    bool vec = numel >= N && is_aligned16(pr) && is_aligned16(ps) && is_aligned16(pe) && (ScalarW || is_aligned16(pw));
+    int64_t work = vec ? numel/N + numel%N : numel;
+    auto blocks = static_cast<unsigned>(std::min((work+BINARY_BLOCK_SIZE-1)/BINARY_BLOCK_SIZE, static_cast<int64_t>(std::numeric_limits<int>::max())));
+    if (vec) lerp_contig_kernel<T, I, ScalarW, true><<<blocks, BINARY_BLOCK_SIZE, 0, stream>>>(static_cast<I>(numel), pr, ps, pe, pw);
+    else lerp_contig_kernel<T, I, ScalarW, false><<<blocks, BINARY_BLOCK_SIZE, 0, stream>>>(static_cast<I>(numel), pr, ps, pe, pw);
+  }
+
+  template <typename T, typename I>
+  static void launch_lerp_indexed(mag_tensor_t *r, const mag_tensor_t *s, const mag_tensor_t *e, const mag_tensor_t *w, cudaStream_t stream) {
+    int64_t numel = mag_tensor_numel(r);
+    auto *pr = reinterpret_cast<T *>(mag_tensor_data_ptr_mut(r));
+    const auto *ps = reinterpret_cast<const T *>(mag_tensor_data_ptr(s));
+    const auto *pe = reinterpret_cast<const T *>(mag_tensor_data_ptr(e));
+    const auto *pw = reinterpret_cast<const T *>(mag_tensor_data_ptr(w));
+    if (std::array<const mag_tensor_t *, 4> all {r, s, e, w}; mag_all_shapes_equal_and_contig(all.data(), all.size())) {
+      launch_lerp_contig<T, I, false>(numel, pr, ps, pe, pw, stream);
+    } else if (std::array<const mag_tensor_t *, 3> rse {r, s, e}; mag_tensor_numel(w) == 1 && mag_all_shapes_equal_and_contig(rse.data(), rse.size())) {
+      launch_lerp_contig<T, I, true>(numel, pr, ps, pe, pw, stream);
+    } else {
+      auto blocks = static_cast<unsigned>(std::min((numel+BINARY_BLOCK_SIZE-1)/BINARY_BLOCK_SIZE, static_cast<int64_t>(std::numeric_limits<int>::max())));
+      lerp_strided_kernel<T, I><<<blocks, BINARY_BLOCK_SIZE, 0, stream>>>(
+        static_cast<I>(numel), pr, ps, pe, pw,
+        coords_iter<I>{r}, coords_iter<I>{s}, coords_iter<I>{e}, coords_iter<I>{w}
+      );
+    }
+  }
+
+  template <typename T>
+  static void launch_lerp(mag_tensor_t *r, const mag_tensor_t *s, const mag_tensor_t *e, const mag_tensor_t *w, cudaStream_t stream) {
+    if (mag_likely(can_all_use_i32_indexes(r, s, e, w))) launch_lerp_indexed<T, int32_t>(r, s, e, w, stream);
+    else launch_lerp_indexed<T, int64_t>(r, s, e, w, stream);
+  }
+
+  mag_status_t binary_op_lerp(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
+    mag_tensor_t *r = cmd.out[0];
+    const mag_tensor_t *s = cmd.in[0];
+    const mag_tensor_t *e = cmd.in[1];
+    const mag_tensor_t *w = cmd.in[2];
+    mag_assert2(r->meta.dtype == s->meta.dtype && r->meta.dtype == e->meta.dtype && r->meta.dtype == w->meta.dtype);
+    switch (r->meta.dtype) {
+      case MAG_DTYPE_FLOAT32: launch_lerp<float>(r, s, e, w, stream); break;
+      case MAG_DTYPE_FLOAT16: launch_lerp<half>(r, s, e, w, stream); break;
+      case MAG_DTYPE_BFLOAT16: launch_lerp<__nv_bfloat16>(r, s, e, w, stream); break;
+      case MAG_DTYPE_FLOAT8_E4M3FN: launch_lerp<__nv_fp8_e4m3>(r, s, e, w, stream); break;
+      default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: lerp: unsupported dtype %s.", mag_type_trait(r->meta.dtype)->name);
+    }
+    return MAG_OK;
+  }
+
   mag_status_t binary_op_add(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return impl_binary_op_numeric<op_add>(err, cmd, stream); }
   mag_status_t binary_op_sub(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return impl_binary_op_numeric<op_sub>(err, cmd, stream); }
   mag_status_t binary_op_mul(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return impl_binary_op_numeric<op_mul>(err, cmd, stream); }

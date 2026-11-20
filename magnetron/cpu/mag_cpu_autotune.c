@@ -131,6 +131,7 @@ mag_op_thread_scaling_info mag_cpu_get_op_thread_scaling_info(mag_opcode_t op) {
     [MAG_OP_LT] = {3.5, 10000},
     [MAG_OP_GT] = {3.5, 10000},
     [MAG_OP_WHERE] = {3.5, 1024},
+    [MAG_OP_LERP] = {3.5, 10000},
     [MAG_OP_PAD] = {0.5, 10000},
     [MAG_OP_EYE] = {0.5, 10000},
     [MAG_OP_CUSUM] = {0.5, 10000},

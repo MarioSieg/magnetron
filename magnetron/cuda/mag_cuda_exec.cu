@@ -120,6 +120,7 @@ namespace mag {
     [MAG_OP_MIN] = &binary_op_min,
     [MAG_OP_MAX] = &binary_op_max,
     [MAG_OP_CLAMP] = &binary_op_clamp,
+    [MAG_OP_LERP] = &binary_op_lerp,
     [MAG_OP_PAD] = &misc_op_pad,
     [MAG_OP_EYE] = &fill_op_eye,
     [MAG_OP_CUSUM] = &misc_op_cusum,

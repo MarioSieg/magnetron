@@ -1172,6 +1172,12 @@ static mag_status_t (*const mag_lut_eval_kernels[MAG_OP__NUM][MAG_DTYPE__NUM])(m
     [MAG_DTYPE_UINT64] = &mag_clamp_uint64,
     [MAG_DTYPE_INT64] = &mag_clamp_int64,
   },
+  [MAG_OP_LERP] = {
+    [MAG_DTYPE_FLOAT32] = &mag_lerp_float32,
+    [MAG_DTYPE_FLOAT16] = &mag_lerp_float16,
+    [MAG_DTYPE_BFLOAT16] = &mag_lerp_bfloat16,
+    [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_lerp_float8_e4m3fn,
+  },
   [MAG_OP_PAD] = {
     [MAG_DTYPE_FLOAT32] = &mag_pad_float32,
     [MAG_DTYPE_FLOAT16] = &mag_pad_float16,
