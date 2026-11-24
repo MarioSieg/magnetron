@@ -2185,6 +2185,27 @@ namespace mag {
 
   mag_status_t misc_op_repeat(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return launch_repeat(err, cmd, stream); }
 
+  template <typename W>
+  __global__ static void repeat_interleave_uniform_kernel(int64_t total, int64_t inner, int64_t out_axis, int64_t in_axis, int64_t rep, W *__restrict__ r, const W *__restrict__ x) {
+    int64_t step = static_cast<int64_t>(gridDim.x)*blockDim.x;
+    for (int64_t e=static_cast<int64_t>(blockIdx.x)*blockDim.x + threadIdx.x; e < total; e += step) {
+      int64_t i = e % inner;
+      int64_t t = e / inner;
+      int64_t a = t % out_axis;
+      int64_t o = t / out_axis;
+      r[e] = x[(o*in_axis + a/rep)*inner + i];
+    }
+  }
+
+  template <typename W>
+  static void launch_repeat_interleave_uniform(int64_t outer, int64_t in_axis, int64_t inner_bytes, int64_t rep, void *r, const void *x, cudaStream_t stream) {
+    int64_t inner = inner_bytes/static_cast<int64_t>(sizeof(W));
+    int64_t total = outer*in_axis*rep*inner;
+    if (!total) return;
+    unsigned blocks = static_cast<unsigned>(std::min<int64_t>((total + MISC_BLOCK_SIZE - 1)/MISC_BLOCK_SIZE, int64_t{65535}*16));
+    repeat_interleave_uniform_kernel<W><<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(total, inner, in_axis*rep, in_axis, rep, static_cast<W *>(r), static_cast<const W *>(x));
+  }
+
   mag_status_t misc_op_repeat_interleave(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     (void)err;
     mag_tensor_t *r = cmd.out[0];
@@ -2192,6 +2213,31 @@ namespace mag {
     const auto *plan = cmd.params;
     mag_assert2(mag_tensor_is_contiguous(r) && mag_tensor_is_contiguous(x));
     size_t elsz = static_cast<size_t>(mag_tensor_numbytes(r) / mag_tensor_numel(r));
+    if (plan->repeat_interleave.count_len == 1) {
+      int64_t rep = plan->repeat_interleave.counts[0];
+      int64_t outer = 1, axis, inner = 1;
+      if (plan->repeat_interleave.flatten) {
+        axis = x->meta.numel;
+      } else {
+        int64_t dim = plan->repeat_interleave.dim;
+        for (int64_t d=0; d < dim; ++d) outer *= x->meta.coords.shape[d];
+        axis = x->meta.coords.shape[dim];
+        for (int64_t d=dim+1; d < x->meta.coords.rank; ++d) inner *= x->meta.coords.shape[d];
+      }
+      int64_t inner_bytes = inner*static_cast<int64_t>(elsz);
+      uintptr_t bpr = mag_tensor_data_ptr_mut(r);
+      uintptr_t bpx = mag_tensor_data_ptr(x);
+      uintptr_t align = bpr|bpx|static_cast<uintptr_t>(inner_bytes);
+      auto *pr = reinterpret_cast<void *>(bpr);
+      const auto *px = reinterpret_cast<const void *>(bpx);
+      if (!(align & 15)) launch_repeat_interleave_uniform<uint4>(outer, axis, inner_bytes, rep, pr, px, stream);
+      else if (!(align & 7)) launch_repeat_interleave_uniform<uint64_t>(outer, axis, inner_bytes, rep, pr, px, stream);
+      else if (!(align & 3)) launch_repeat_interleave_uniform<uint32_t>(outer, axis, inner_bytes, rep, pr, px, stream);
+      else if (!(align & 1)) launch_repeat_interleave_uniform<uint16_t>(outer, axis, inner_bytes, rep, pr, px, stream);
+      else launch_repeat_interleave_uniform<uint8_t>(outer, axis, inner_bytes, rep, pr, px, stream);
+      mag_cu_rt_check(err, cudaGetLastError(), "repeat_interleave");
+      return MAG_OK;
+    }
     if (plan->repeat_interleave.flatten) {
       int64_t n = x->meta.numel;
       int64_t out_i = 0;
