@@ -51,10 +51,10 @@ typedef struct mag_rt_telemetry_t {
 mag_static_assert(!(MAG_SCALAR_CONST_CAP&(MAG_SCALAR_CONST_CAP-1)));
 #define MAG_SCALAR_CONST_MASK (MAG_SCALAR_CONST_CAP-1)
 typedef struct mag_scalar_const_slot_t {
-  mag_tensor_t *tensor;
+  uintptr_t tagged;       /* tagged ptr with scalar type in low 2 bits 🫩*/
   uint64_t bits;          /* Raw value bits */
-  uint64_t key;           /* Device, dtype and scalar type, see mag_scalar_const_key */
 } mag_scalar_const_slot_t;
+mag_static_assert(sizeof(mag_scalar_const_slot_t) == 16);
 
 struct mag_context_t {
   mag_machine_info_t machine;                 /* Machine information. */

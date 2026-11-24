@@ -48,6 +48,19 @@ TEST(scalar_const, identical_constants_are_shared) {
   for (mag_tensor_t *t : {a, b, other_value, other_dtype}) mag_tensor_decref(t);
 }
 
+TEST(scalar_const, same_bits_other_scalar_type_is_another_constant) {
+  ctx_guard g;
+  mag_scalar_t f = mag_scalar_from_float64(1.0);
+  mag_scalar_t i = mag_scalar_from_int64(f.value.int64); /* Bit pattern of 1.0 as an integer */
+  mag_tensor_t *a = make_const(g.ctx, MAG_DTYPE_FLOAT32, f);
+  mag_tensor_t *b = make_const(g.ctx, MAG_DTYPE_FLOAT32, i);
+  EXPECT_NE(a, b);
+  EXPECT_EQ(1.0, item(a));
+  EXPECT_EQ(static_cast<double>(static_cast<float>(f.value.int64)), item(b));
+  mag_tensor_decref(a);
+  mag_tensor_decref(b);
+}
+
 TEST(scalar_const, constants_are_immutable) {
   ctx_guard g;
   mag_tensor_t *c = make_const(g.ctx, MAG_DTYPE_FLOAT32, mag_scalar_from_float64(2.0));

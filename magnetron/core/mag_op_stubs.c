@@ -117,15 +117,22 @@ mag_status_t mag_scalar(mag_error_t *err, mag_tensor_t **out_result, mag_context
   return mag_fill_(err, *out_result, value);
 }
 
+#define MAG_SCALAR_CONST_TAG_MASK ((uintptr_t)3)
+mag_static_assert(MAG_SCALAR_TYPE_U64 <= 3 && __alignof__(mag_tensor_t) > 3); /* must fit in ptre alignment bits  */
+
 static MAG_AINLINE uint64_t mag_scalar_const_key(mag_device_id_t device, mag_dtype_t dtype, mag_scalar_type_t type) {
   return (uint64_t)device.is_virtual|(uint64_t)device.device_ordinal<<1|(uint64_t)device.type<<16|(uint64_t)(uint8_t)dtype<<24|(uint64_t)(uint8_t)type<<32;
 }
 
-static mag_scalar_const_slot_t *mag_scalar_const_probe(mag_context_t *ctx, uint64_t bits, uint64_t key) {
-  uint32_t i = MAG_SCALAR_CONST_MASK&(uint32_t)mag_hmix64(bits^mag_hmix64(key));
+static mag_scalar_const_slot_t *mag_scalar_const_probe(mag_context_t *ctx, uint64_t bits, mag_device_id_t device, mag_dtype_t dtype, mag_scalar_type_t type) {
+  uint32_t i = MAG_SCALAR_CONST_MASK&(uint32_t)mag_hmix64(bits^mag_hmix64(mag_scalar_const_key(device, dtype, type)));
   for (;;) {
     mag_scalar_const_slot_t *slot = ctx->scalar_consts + i;
-    if (!slot->tensor || (slot->bits == bits && slot->key == key)) return slot;
+    if (!slot->tagged) return slot;
+    if (slot->bits == bits && (slot->tagged&MAG_SCALAR_CONST_TAG_MASK) == (uintptr_t)type) {
+      const mag_tensor_t *t = (mag_tensor_t *)(slot->tagged&~(uintptr_t)3);
+      if (t->meta.dtype == dtype && mag_device_id_eq(mag_tensor_device_id(t), device)) return slot;
+    }
     i = MAG_SCALAR_CONST_MASK&(i+1);
   }
 }
@@ -133,9 +140,9 @@ static mag_scalar_const_slot_t *mag_scalar_const_probe(mag_context_t *ctx, uint6
 static uint32_t mag_scalar_const_take_all(mag_context_t *ctx, mag_tensor_t **dead) {
   uint32_t n = 0;
   for (uint32_t i=0; i < MAG_SCALAR_CONST_CAP; ++i) {
-    if (!ctx->scalar_consts[i].tensor) continue;
-    dead[n++] = ctx->scalar_consts[i].tensor;
-    ctx->scalar_consts[i].tensor = NULL;
+    if (!ctx->scalar_consts[i].tagged) continue;
+    dead[n++] = (mag_tensor_t *)((ctx->scalar_consts+i)->tagged&~(uintptr_t)3);
+    ctx->scalar_consts[i].tagged = 0;
   }
   ctx->scalar_const_count = 0;
   return n;
@@ -159,12 +166,12 @@ uint32_t mag_ctx_num_scalar_consts(mag_context_t *ctx) {
 mag_status_t mag_scalar_const(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, mag_scalar_t value, mag_device_id_t device) {
   *out_result = NULL;
   uint64_t bits = value.value.uint64;
-  uint64_t key = mag_scalar_const_key(device, type, value.type);
   mag_lock_acquire(&ctx->scalar_const_lock);
-  mag_scalar_const_slot_t *slot = mag_scalar_const_probe(ctx, bits, key);
-  if (slot->tensor) {
-    mag_tensor_incref(slot->tensor);
-    *out_result = slot->tensor;
+  mag_scalar_const_slot_t *slot = mag_scalar_const_probe(ctx, bits, device, type, value.type);
+  if (slot->tagged) {
+    mag_tensor_t *hit_ullrich = (mag_tensor_t *)(slot->tagged&~(uintptr_t)3);
+    mag_tensor_incref(hit_ullrich);
+    *out_result = hit_ullrich;
     mag_lock_release(&ctx->scalar_const_lock);
     return MAG_OK;
   }
@@ -177,12 +184,12 @@ mag_status_t mag_scalar_const(mag_error_t *err, mag_tensor_t **out_result, mag_c
   uint32_t ndead = 0;
   mag_lock_acquire(&ctx->scalar_const_lock);
   if (ctx->scalar_const_count >= MAG_SCALAR_CONST_CAP/4*3) ndead = mag_scalar_const_take_all(ctx, dead);
-  slot = mag_scalar_const_probe(ctx, bits, key);
-  if (slot->tensor) {
+  slot = mag_scalar_const_probe(ctx, bits, device, type, value.type);
+  if (slot->tagged) {
     dead[ndead++] = fresh;
-    fresh = slot->tensor;
+    fresh = (mag_tensor_t *)(slot->tagged&~(uintptr_t)3);
   } else {
-    *slot = (mag_scalar_const_slot_t){.tensor=fresh, .bits=bits, .key=key};
+    *slot = (mag_scalar_const_slot_t){.tagged=(uintptr_t)fresh|(uintptr_t)value.type, .bits=bits};
     ++ctx->scalar_const_count;
   }
   mag_tensor_incref(fresh);
