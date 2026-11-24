@@ -23,12 +23,24 @@ namespace mag {
     int ordinal = static_cast<int>(dvc->id.device_ordinal);
     const auto &phys_device = *static_cast<const physical_device *>(dvc->impl);
     if (mag_status_t stat = phys_device.ensure_initialized(err); mag_iserr(stat)) return stat;
-    mag_cu_rt_check(err, cudaSetDevice(ordinal), "failed to set active device");
-    if (cudaError_t res = stream_alloc(reinterpret_cast<void **>(&base), size, phys_device.stream()); mag_unlikely(res != cudaSuccess)) {
-      double amount = 0.0;
-      const char *unit = "";
-      mag_humanize_memory_size(size, &amount, &unit);
-      return mag_set_error(err, MAG_ERR_OOM, "cuda: failed to allocate %.03f %s of device memory: %s.", amount, unit, cudaGetErrorString(res));
+    block_cache &cache = phys_device.cache();
+    bool caching = cache.enabled();
+    size_t block = caching ? block_cache::round(size) : size;
+    base = caching && block_cache::cacheable(block) ? reinterpret_cast<uintptr_t>(cache.take(block)) : 0;
+    if (!base) {
+      mag_cu_rt_check(err, cudaSetDevice(ordinal), "failed to set active device");
+      cudaError_t res = stream_alloc(reinterpret_cast<void **>(&base), block, phys_device.stream());
+      if (mag_unlikely(res != cudaSuccess) && caching) {
+        cudaGetLastError();
+        phys_device.release_cached();
+        res = stream_alloc(reinterpret_cast<void **>(&base), block, phys_device.stream());
+      }
+      if (mag_unlikely(res != cudaSuccess)) {
+        double amount = 0.0;
+        const char *unit = "";
+        mag_humanize_memory_size(size, &amount, &unit);
+        return mag_set_error(err, MAG_ERR_OOM, "cuda: failed to allocate %.03f %s of device memory: %s.", amount, unit, cudaGetErrorString(res));
+      }
     }
     *out = static_cast<mag_storage_buffer_t *>(mag_slab_alloc(&ctx->storage_slab));
     new (*out) mag_storage_buffer_t {
@@ -49,10 +61,16 @@ namespace mag {
       mag_device_t *dvc = buffer->device;
       auto *base = reinterpret_cast<void *>(buffer->base);
       mag_assert(mag_atomic64_fetch_sub(&ctx->telemetry.num_alive_storages, 1, MAG_MO_ACQ_REL) > 0, "cuda: double free detected on CUDA storage buffer.");
+      size_t size = buffer->size;
       mag_slab_free(&ctx->storage_slab, buffer);
+      const auto &phys_device = *static_cast<const physical_device *>(dvc->impl);
+      block_cache &cache = phys_device.cache();
+      if (cache.enabled()) {
+        size_t block = block_cache::round(size);
+        if (block_cache::cacheable(block) && cache.put(base, block)) return MAG_OK;
+      }
       if (mag_unlikely(cudaSetDevice(static_cast<int>(dvc->id.device_ordinal)) != cudaSuccess))
         return MAG_ERR_FREE;
-      const auto &phys_device = *static_cast<const physical_device *>(dvc->impl);
       return stream_free(base, phys_device.stream()) == cudaSuccess ? MAG_OK : MAG_ERR_FREE;
     });
     mag_atomic64_fetch_add(&ctx->telemetry.num_alive_storages, 1, MAG_MO_RELAXED);

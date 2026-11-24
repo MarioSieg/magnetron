@@ -856,7 +856,7 @@ mag_status_t mag_flip(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t 
 
 mag_status_t mag_contiguous(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x) {
   if (!x->meta.storage_offset && mag_tensor_is_contiguous(x)) {
-    mag_rc_incref(x); /* Borrow +1 ref for caller; *out may alias x — caller must mag_tensor_decref(*out) once */
+    mag_rc_incref(x);
     *out_result = x;
     return MAG_OK;
   }
