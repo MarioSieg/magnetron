@@ -194,14 +194,13 @@ class LayerNorm(Module):
         return f'{self.weight.shape[0]}, eps={self.eps}, bias={self.bias is not None}'
 
     def forward(self, x: Tensor) -> Tensor:
-        mean = x.mean(dim=-1, keepdim=True)
-        xm = x - mean
-        var = xm.sqr().mean(dim=-1, keepdim=True)
-        x_hat = xm * (var + self.eps).rsqrt()
-        y = self.weight * x_hat
+        dt = x.dtype
+        h = x.cast(dtype.float32)
+        xm = h - h.mean(dim=-1, keepdim=True)
+        y = xm * (xm.sqr().mean(dim=-1, keepdim=True) + self.eps).rsqrt() * self.weight.cast(h.dtype)
         if self.bias is not None:
-            y = y + self.bias
-        return y
+            y = y + self.bias.cast(h.dtype)
+        return y.cast(dt)
 
 
 class Softmax(Module):
@@ -289,15 +288,15 @@ class GroupNorm(Module):
     def forward(self, x: Tensor) -> Tensor:
         if x.rank < 2 or x.shape[1] != self.num_channels:
             raise ValueError(f'expected input of shape [N, {self.num_channels}, ...], but got {x.shape}')
-        xg = x.reshape(x.shape[0], self.num_groups, -1)
-        mean = xg.mean(dim=-1, keepdim=True)
-        xm = xg - mean
+        dt = x.dtype
+        xg = x.reshape(x.shape[0], self.num_groups, -1).cast(dtype.float32)  # Accumulate in fp32 like torch
+        xm = xg - xg.mean(dim=-1, keepdim=True)
         var = xm.sqr().mean(dim=-1, keepdim=True)
         y = (xm * (var + self.eps).rsqrt()).reshape(*x.shape)
         if self.weight is not None:
             bshape = (1, self.num_channels) + (1,) * (x.rank - 2)
-            y = y * self.weight.reshape(*bshape) + self.bias.reshape(*bshape)
-        return y
+            y = y * self.weight.reshape(*bshape).cast(y.dtype) + self.bias.reshape(*bshape).cast(y.dtype)
+        return y.cast(dt)
 
 
 class Upsample(Module):
