@@ -714,6 +714,29 @@ extern MAG_EXPORT mag_status_t mag_scalar(
 );
 
 /**
+ * Get a shared, immutable rank-0 tensor holding @p value, for use as an operand (x * 0.5, x + eps, clamp bounds, ...).
+ * Identical constants (same device, dtype and value bits) are cached by the context, so after the first call there is
+ * no allocation and no fill kernel. Its storage is read-only: any op that would write it fails at dispatch.
+ * Use mag_scalar for a tensor of your own.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_result Receives the shared tensor; the caller owns one reference.
+ * @param ctx Owning context.
+ * @param type Element data type.
+ * @param value Value, converted to @p type.
+ * @param device Device the tensor lives on.
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_scalar_const(
+  mag_error_t *err,
+  mag_tensor_t **out_result,
+  mag_context_t *ctx,
+  mag_dtype_t type,
+  mag_scalar_t value,
+  mag_device_id_t device
+);
+
+/**
  * Create a tensor filled with @p value.
  *
  * @param err Error output; set when the call fails.
@@ -4158,6 +4181,15 @@ extern MAG_EXPORT bool mag_tensor_is_permuted(const mag_tensor_t *tensor);
  * @return true if the property holds, false otherwise.
  */
 extern MAG_EXPORT bool mag_tensor_is_contiguous(const mag_tensor_t *tensor);
+
+/**
+ * Check whether the tensor's memory may be written (false for shared scalar constants and read-only borrowed buffers).
+ * Ops that would write a read-only tensor fail at dispatch.
+ *
+ * @param tensor Tensor to query.
+ * @return true if the property holds, false otherwise.
+ */
+extern MAG_EXPORT bool mag_tensor_is_writable(const mag_tensor_t *tensor);
 
 /**
  * Check whether the tensor can be viewed with the given shape without copying.

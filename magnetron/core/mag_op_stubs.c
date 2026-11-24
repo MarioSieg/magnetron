@@ -19,6 +19,7 @@
 #include "mag_interp_plan.h"
 #include "mag_op_helpers.h"
 #include "mag_math.h"
+#include "mag_hash.h"
 #include "mag_immapi.h"
 
 /* Create a new tensor. The must be created on the same thread as the context. */
@@ -114,6 +115,81 @@ mag_status_t mag_scalar(mag_error_t *err, mag_tensor_t **out_result, mag_context
   mag_status_t stat = mag_empty_scalar(err, out_result, ctx, type, device);
   if (mag_iserr(stat)) return stat;
   return mag_fill_(err, *out_result, value);
+}
+
+static MAG_AINLINE uint64_t mag_scalar_const_key(mag_device_id_t device, mag_dtype_t dtype, mag_scalar_type_t type) {
+  return (uint64_t)device.is_virtual|(uint64_t)device.device_ordinal<<1|(uint64_t)device.type<<16|(uint64_t)(uint8_t)dtype<<24|(uint64_t)(uint8_t)type<<32;
+}
+
+static mag_scalar_const_slot_t *mag_scalar_const_probe(mag_context_t *ctx, uint64_t bits, uint64_t key) {
+  uint32_t i = MAG_SCALAR_CONST_MASK&(uint32_t)mag_hmix64(bits^mag_hmix64(key));
+  for (;;) {
+    mag_scalar_const_slot_t *slot = ctx->scalar_consts + i;
+    if (!slot->tensor || (slot->bits == bits && slot->key == key)) return slot;
+    i = MAG_SCALAR_CONST_MASK&(i+1);
+  }
+}
+
+static uint32_t mag_scalar_const_take_all(mag_context_t *ctx, mag_tensor_t **dead) {
+  uint32_t n = 0;
+  for (uint32_t i=0; i < MAG_SCALAR_CONST_CAP; ++i) {
+    if (!ctx->scalar_consts[i].tensor) continue;
+    dead[n++] = ctx->scalar_consts[i].tensor;
+    ctx->scalar_consts[i].tensor = NULL;
+  }
+  ctx->scalar_const_count = 0;
+  return n;
+}
+
+void mag_ctx_clear_scalar_consts(mag_context_t *ctx) {
+  mag_tensor_t *dead[MAG_SCALAR_CONST_CAP];
+  mag_lock_acquire(&ctx->scalar_const_lock);
+  uint32_t n = mag_scalar_const_take_all(ctx, dead);
+  mag_lock_release(&ctx->scalar_const_lock);
+  for (uint32_t i=0; i < n; ++i) mag_tensor_decref(dead[i]);
+}
+
+uint32_t mag_ctx_num_scalar_consts(mag_context_t *ctx) {
+  mag_lock_acquire(&ctx->scalar_const_lock);
+  uint32_t n = ctx->scalar_const_count;
+  mag_lock_release(&ctx->scalar_const_lock);
+  return n;
+}
+
+mag_status_t mag_scalar_const(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, mag_scalar_t value, mag_device_id_t device) {
+  *out_result = NULL;
+  uint64_t bits = value.value.uint64;
+  uint64_t key = mag_scalar_const_key(device, type, value.type);
+  mag_lock_acquire(&ctx->scalar_const_lock);
+  mag_scalar_const_slot_t *slot = mag_scalar_const_probe(ctx, bits, key);
+  if (slot->tensor) {
+    mag_tensor_incref(slot->tensor);
+    *out_result = slot->tensor;
+    mag_lock_release(&ctx->scalar_const_lock);
+    return MAG_OK;
+  }
+  mag_lock_release(&ctx->scalar_const_lock);
+  mag_tensor_t *fresh = NULL;
+  mag_status_t stat = mag_scalar(err, &fresh, ctx, type, value, device);
+  if (mag_iserr(stat)) return stat;
+  fresh->storage->flags&=~MAG_STORAGE_FLAG_ACCESS_W;
+  mag_tensor_t *dead[MAG_SCALAR_CONST_CAP];
+  uint32_t ndead = 0;
+  mag_lock_acquire(&ctx->scalar_const_lock);
+  if (ctx->scalar_const_count >= MAG_SCALAR_CONST_CAP/4*3) ndead = mag_scalar_const_take_all(ctx, dead);
+  slot = mag_scalar_const_probe(ctx, bits, key);
+  if (slot->tensor) {
+    dead[ndead++] = fresh;
+    fresh = slot->tensor;
+  } else {
+    *slot = (mag_scalar_const_slot_t){.tensor=fresh, .bits=bits, .key=key};
+    ++ctx->scalar_const_count;
+  }
+  mag_tensor_incref(fresh);
+  mag_lock_release(&ctx->scalar_const_lock);
+  for (uint32_t i=0; i < ndead; ++i) mag_tensor_decref(dead[i]);
+  *out_result = fresh;
+  return MAG_OK;
 }
 
 mag_status_t mag_full(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, int64_t rank, const int64_t *shape, mag_scalar_t value, mag_device_id_t device) {
@@ -406,6 +482,8 @@ static mag_status_t mag_transfer_dense(
   mag_tensor_t *dst,
   mag_tensor_t *src
 ) {
+  if (mag_unlikely(!(dst->storage->flags & MAG_STORAGE_FLAG_ACCESS_W)))
+    return mag_set_error(err, MAG_ERR_PARAM, "transfer: destination is read-only (a shared scalar constant or a read-only borrowed buffer).");
   mag_device_t *src_dvc = src->meta.device;
   mag_device_t *dst_dvc = dst->meta.device;
   int tra_flags=0;
@@ -2193,7 +2271,7 @@ static mag_status_t mag_pow_scalar_impl(mag_error_t *err, mag_tensor_t **out_res
     if (mag_pow_rewrite(&stat, err, out_result, x, e, inplace)) return stat;
   }
   mag_tensor_t *yt = NULL;
-  stat = mag_scalar(err, &yt, x->ctx, dt, y, mag_tensor_device_id(x));
+  stat = mag_scalar_const(err, &yt, x->ctx, dt, y, mag_tensor_device_id(x));
   if (mag_iserr(stat)) return stat;
   stat = mag_op_stub_binary(err, out_result, MAG_OP_POW, x, yt, inplace ? MAG_BINOP_INPLACE : 0);
   mag_tensor_decref(yt);
@@ -2744,6 +2822,8 @@ mag_status_t mag_copy_raw_(mag_error_t *err, mag_tensor_t *tensor, const void *d
       return mag_set_error(err, MAG_ERR_PARAM, "copy_raw: buffer size (%" PRIu64 " bytes) does not match the tensor size (%" PRIu64 " bytes).", (uint64_t)size_bytes, (uint64_t)mag_tensor_numbytes(tensor));
   if (mag_unlikely(!mag_tensor_is_contiguous(tensor)))
       return mag_set_error(err, MAG_ERR_PARAM, "copy_raw: tensor must be contiguous to load from a raw buffer.");
+  if (mag_unlikely(!(tensor->storage->flags & MAG_STORAGE_FLAG_ACCESS_W)))
+      return mag_set_error(err, MAG_ERR_PARAM, "copy_raw: tensor is read-only (a shared scalar constant or a read-only borrowed buffer).");
   mag_status_t stat = mag_sto_sync_barrier_w(err, tensor->storage); /* Queued commands may still read or write the tensor */
   if (mag_iserr(stat)) return stat;
   void *dst = (void *)mag_tensor_data_ptr_mut(tensor);
