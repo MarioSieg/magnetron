@@ -100,6 +100,7 @@ mag_op_thread_scaling_info mag_cpu_get_op_thread_scaling_info(mag_opcode_t op) {
     [MAG_OP_ROUND] = {0.5, 10000},
     [MAG_OP_TRUNC] = {0.5, 10000},
     [MAG_OP_SOFTMAX] = {0.9, 2048},
+    [MAG_OP_RMS_NORM] = {0.9, 2048},
     [MAG_OP_SIGMOID] = {0.5, 4096},
     [MAG_OP_HARD_SIGMOID] = {0.5, 10000},
     [MAG_OP_SILU] = {0.5, 4096},

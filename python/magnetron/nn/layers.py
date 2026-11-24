@@ -146,10 +146,7 @@ class RMSNorm(Module):
         return s
 
     def forward(self, x: Tensor) -> Tensor:
-        dt = x.dtype
-        h = x.cast(dtype.float32)
-        h = h * (h.sqr().mean(dim=-1, keepdim=True) + self.eps).rsqrt()
-        return (h * (self.gamma_offset + self.weight.cast(h.dtype))).cast(dt)
+        return x.rms_norm(self.weight, eps=self.eps, weight_offset=self.gamma_offset)
 
 
 class RMSNormGated(RMSNorm):

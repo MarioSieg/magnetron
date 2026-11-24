@@ -2991,6 +2991,21 @@ extern MAG_EXPORT mag_status_t mag_pow_scalar_(mag_error_t *err, mag_tensor_t **
 extern MAG_EXPORT mag_status_t mag_matmul(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *y);
 
 /**
+ * Fused RMS normalization over the last dim: out = x / sqrt(mean(x^2) + eps) * (weight_offset + weight).
+ * Accumulates in float32 and returns the dtype of @p x. One kernel replaces the cast, square, mean, add, rsqrt and
+ * multiply chain. weight_offset = 1 gives the (1 + w) form used by Gemma and Qwen3.5. Differentiable in x and weight.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_result Receives the result, shape and dtype of @p x; the caller owns one reference.
+ * @param x Floating point input of rank >= 1.
+ * @param weight Optional 1D gain of size x.shape[-1], cast to the dtype of @p x if it differs. NULL only normalizes.
+ * @param eps Added to the mean square before the square root, must be >= 0.
+ * @param weight_offset Added to @p weight, ignored when @p weight is NULL (no scaling at all).
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_rms_norm(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *weight, double eps, double weight_offset);
+
+/**
  * Reduce @p x to the shape of @p y by summing over broadcast dims. This is the adjoint of broadcasting and repeating.
  *
  * @param err Error output; set when the call fails.

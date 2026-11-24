@@ -70,6 +70,7 @@ extern mag_status_t mag_op_backward_max(mag_error_t *err, mag_au_state_t *node, 
 extern mag_status_t mag_op_backward_where(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads);
 extern mag_status_t mag_op_backward_clamp(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads);
 extern mag_status_t mag_op_backward_lerp(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads);
+extern mag_status_t mag_op_backward_rms_norm(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads);
 extern mag_status_t mag_op_backward_tril(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads);
 extern mag_status_t mag_op_backward_triu(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads);
 extern mag_status_t mag_op_backward_repeat(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads);

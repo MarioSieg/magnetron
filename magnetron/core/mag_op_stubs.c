@@ -2470,6 +2470,39 @@ mag_status_t mag_matmul(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_
   return MAG_OK;
 }
 
+mag_status_t mag_rms_norm(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *weight, double eps, double weight_offset) {
+  *out_result = NULL;
+  if (mag_unlikely(!x))
+    return mag_set_error(err, MAG_ERR_PARAM, "rms_norm: input tensor must not be NULL.");
+  if (mag_unlikely(!(mag_dtype_bit(x->meta.dtype) & MAG_DTYPE_MASK_FP)))
+    return mag_set_error(err, MAG_ERR_PARAM, "rms_norm: requires a floating point input, but got %s.", mag_type_trait(x->meta.dtype)->name);
+  if (mag_unlikely(x->meta.coords.rank < 1))
+    return mag_set_error(err, MAG_ERR_RANK, "rms_norm: input must have rank >= 1.");
+  if (mag_unlikely(!(eps >= 0.0) || !isfinite(eps) || !isfinite(weight_offset)))
+    return mag_set_error(err, MAG_ERR_PARAM, "rms_norm: eps must be finite and >= 0 and weight_offset finite, but got eps=%g, weight_offset=%g.", eps, weight_offset);
+  int64_t dim = x->meta.coords.shape[x->meta.coords.rank-1];
+  if (weight) {
+    if (mag_unlikely(weight->meta.coords.rank != 1 || weight->meta.coords.shape[0] != dim))
+      return mag_set_error(err, MAG_ERR_SHAPE, "rms_norm: weight must be 1D of size %" PRIi64 " (the last dim of the input).", dim);
+    if (mag_unlikely(!(mag_dtype_bit(weight->meta.dtype) & MAG_DTYPE_MASK_FP)))
+      return mag_set_error(err, MAG_ERR_PARAM, "rms_norm: weight must be floating point, but got %s.", mag_type_trait(weight->meta.dtype)->name);
+  }
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  mag_tensor_t *ins[2] = {mag__contiguous(&s, x), NULL};
+  uint32_t num_in = 1;
+  if (weight) {
+    ins[1] = weight->meta.dtype == x->meta.dtype ? mag__contiguous(&s, weight) : mag__cast(&s, weight, x->meta.dtype);
+    num_in = 2;
+  }
+  if (!mag_imm_ok(&s)) return mag_imm_end(&s);
+  if (!mag_imm_check(&s, mag_check_dtype_and_device_compat(err, MAG_OP_RMS_NORM, ins, num_in))) return mag_imm_end(&s);
+  mag_tensor_t *r = mag__empty_like(&s, ins[0]);
+  mag_op_params_t params = {.rms_norm = {.eps = eps, .weight_offset = weight ? weight_offset : 0.0}};
+  if (mag_imm_ok(&s) && dim > 0) mag_imm_check(&s, mag_dispatch(err, MAG_OP_RMS_NORM, false, ins, num_in, &r, 1, &params));
+  return mag_imm_finalize(&s, out_result, r);
+}
+
 mag_status_t mag_repeat_back(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *y) {
   *out_result = NULL;
   mag_tensor_t *result = NULL;
