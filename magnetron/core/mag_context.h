@@ -16,7 +16,6 @@
 #include "mag_slab.h"
 #include "mag_machine.h"
 #include "mag_backend.h"
-#include "mag_toposort.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -48,6 +47,15 @@ typedef struct mag_rt_telemetry_t {
   uint32_t cpu_workers;
 } mag_rt_telemetry_t;
 
+#define MAG_SCALAR_CONST_CAP 1024 /* Scalar slot cache count */
+mag_static_assert(!(MAG_SCALAR_CONST_CAP&(MAG_SCALAR_CONST_CAP-1)));
+#define MAG_SCALAR_CONST_MASK (MAG_SCALAR_CONST_CAP-1)
+typedef struct mag_scalar_const_slot_t {
+  uintptr_t tagged;       /* tagged ptr with scalar type in low 2 bits 🫩*/
+  uint64_t bits;          /* Raw value bits */
+} mag_scalar_const_slot_t;
+mag_static_assert(sizeof(mag_scalar_const_slot_t) == 16);
+
 struct mag_context_t {
   mag_machine_info_t machine;                 /* Machine information. */
   mag_rt_telemetry_t telemetry;               /* Runtime telemetry */
@@ -60,11 +68,17 @@ struct mag_context_t {
   mag_slab_alloc_t cmd_params_slab;          /* Op params slab alloc owned by queued async cmds */
   mag_backend_registry_t *backend_registry;   /* Compute backend registry */
   mag_atomic64_t topo_traversal_epoch;        /* Epoch counter for topological traversal of the computation graph */
+  mag_lock_t scalar_const_lock;               /* Guards the scalar constant cache. */
+  uint32_t scalar_const_count;                /* Occupied slots in scalar_consts. */
+  mag_scalar_const_slot_t scalar_consts[MAG_SCALAR_CONST_CAP]; /* Open-addressed cache of shared immutable scalar tensors */
 #ifdef MAG_DEBUG
   mag_lock_t leak_lock;                       /* Guards alive_head. */
   mag_tensor_t *alive_head;                   /* List of alive tensors used for leak detection. */
 #endif
 };
+
+extern void mag_ctx_clear_scalar_consts(mag_context_t *ctx);  /* Releases the cached scalar constants, see mag_scalar_const. */
+extern uint32_t mag_ctx_num_scalar_consts(mag_context_t *ctx); /* Number of cached scalar constants. */
 
 #ifdef __cplusplus
 }

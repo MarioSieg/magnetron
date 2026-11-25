@@ -20,6 +20,8 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <sstream>
 
 namespace mag {
@@ -216,7 +218,17 @@ namespace mag {
     mag_cu_rt_check(err, cudaHostAlloc(reinterpret_cast<void **>(&m_fault_host), sizeof(*m_fault_host), cudaHostAllocMapped), "failed to allocate index fault record");
     *m_fault_host = {};
     mag_cu_rt_check(err, cudaHostGetDevicePointer(reinterpret_cast<void **>(&m_fault_dev), m_fault_host, 0), "failed to map index fault record");
+    const char *cache_env = std::getenv("MAG_CUDA_CACHE_ALLOC");
+    m_cache.configure(!cache_env || std::strcmp(cache_env, "0") != 0, std::min(block_cache::default_limit, m_vram/8));
     return MAG_OK;
+  }
+
+  void physical_device::release_cached() const noexcept {
+    std::vector<void *> blocks = m_cache.drain();
+    if (blocks.empty()) return;
+    cudaSetDevice(static_cast<int>(id.device_ordinal));
+    for (void *p : blocks)
+      (void)stream_free(p, m_stream);
   }
 
   mag_status_t physical_device::check_index_fault(mag_error_t *err) const {
@@ -269,6 +281,7 @@ namespace mag {
     if (m_stream || m_event || m_scratch || m_fault_host) {
       cudaSetDevice(static_cast<int>(id.device_ordinal));
       if (m_stream) {
+        release_cached();
         cudaStreamSynchronize(m_stream);
         cudaStreamDestroy(m_stream);
       }

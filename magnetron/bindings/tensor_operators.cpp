@@ -1888,6 +1888,21 @@ namespace mag::bindings {
       "Matrix multiplication."
     );
 
+    cls.def("rms_norm", [](const tensor_wrapper &self, const std::optional<tensor_wrapper> &weight, double eps, double weight_offset) -> tensor_wrapper {
+      mag_tensor_t *out = nullptr;
+      mag_error_t err {};
+      mag_tensor_t *w = weight ? **weight : nullptr;
+      if constexpr (enable_op_recorder) {
+        op_recorder::singleton().profile(MAG_OP_RMS_NORM, [&] {
+          throw_if_error(invoke_auto_gil(self, [&] { return mag_rms_norm(&err, &out, *self, w, eps, weight_offset); }), err);
+        }, {*self});
+      } else {
+        throw_if_error(invoke_auto_gil(self, [&] { return mag_rms_norm(&err, &out, *self, w, eps, weight_offset); }), err);
+      }
+      return tensor_wrapper{out};
+    }, "weight"_a = nb::none(), "eps"_a = 1e-6, "weight_offset"_a = 0.0,
+    "Fused RMS norm over the last dim: x / sqrt(mean(x**2) + eps) * (weight_offset + weight), float32 accumulation, returns the dtype of x.");
+
     // Special / DSP stuff
 
     cls.def("i0", [](const tensor_wrapper &self) -> tensor_wrapper {

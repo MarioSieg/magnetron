@@ -70,6 +70,12 @@ mag_status_t MAG_HOTPROC mag_dispatch(
   mag_context_t *ctx = in ? (*in)->ctx : (*out)->ctx;
   mag_device_t *device = in ? (*in)->meta.device : (*out)->meta.device;
   mag_assert_correct_op_data(op, in, num_in, out, num_out);
+  if (!(meta->flags & MAG_OP_FLAG_META)) {
+    for (uint32_t i=0; i < num_out; ++i) {
+      if (mag_unlikely(out[i]->storage && !(out[i]->storage->flags & MAG_STORAGE_FLAG_ACCESS_W)))
+        return mag_set_error(err, MAG_ERR_PARAM, "dispatch: operator '%s' would write read-only memory (a shared scalar constant or a read-only borrowed buffer).\n\tHint: clone the tensor first.", meta->mnemonic);
+    }
+  }
   bool record = false;
   if (!mag_tls_state.no_grad && meta->backward) {
     for (uint32_t j=0; j < num_in; ++j) {

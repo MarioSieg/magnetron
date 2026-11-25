@@ -33,7 +33,7 @@ typedef enum mag_transfer_dir_t {
 typedef enum mag_storage_flags_t {
   MAG_STORAGE_FLAG_NONE = 0,
   MAG_STORAGE_FLAG_BORROWED = 1<<0,       /* Storage memory is borrowed and must not be freed. */
-  MAG_STORAGE_FLAG_ACCESS_W = 1<<1,       /* Write access. */
+  MAG_STORAGE_FLAG_ACCESS_W = 1<<1,       /* Write access. Enforced at op disaptch time. */
   MAG_STORAGE_FLAG_HOST_VISIBLE = 1<<2,   /* Storage is visible to host (CPU) and can be accessed directly. */
   MAG_STORAGE_FLAG_HOST_ALIASED = 1<<3,    /* Storage is host-aliased outside Magnetron (for example numpy array). */
 } mag_storage_flags_t;

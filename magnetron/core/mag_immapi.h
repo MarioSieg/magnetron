@@ -48,6 +48,7 @@ extern void mag_imm_collect(mag_imm_t *i, size_t mark, mag_tensor_t *keep, ...);
 extern bool mag_imm_yield(mag_imm_t *i, mag_tensor_t **out, mag_tensor_t *t);
 extern mag_status_t mag_imm_finalize(mag_imm_t *i, mag_tensor_t **out, mag_tensor_t *t);
 
+/* Shared immutable scalar constants (mag_scalar_const): use them as operands only, never as a result or an output. */
 extern mag_tensor_t *mag__scalar(mag_imm_t *i, mag_tensor_t *like, double v);
 extern mag_tensor_t *mag__scalar_of(mag_imm_t *i, mag_context_t *ctx, mag_dtype_t type, mag_scalar_t v, mag_device_id_t device);
 extern mag_tensor_t *mag__full(mag_imm_t *i, mag_context_t *ctx, mag_dtype_t type, int64_t rank, const int64_t *shape, mag_scalar_t v, mag_device_id_t device);

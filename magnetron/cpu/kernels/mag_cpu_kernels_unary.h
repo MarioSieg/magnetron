@@ -262,6 +262,8 @@ static MAG_AINLINE mag_vf32_t mag_vec_tan_f32(mag_vf32_t x) { return mag_vf32_ta
 static MAG_AINLINE mag_vf32_t mag_vec_sigmoid_f32(mag_vf32_t x) { return mag_vf32_sigmoid(x); }
 static MAG_AINLINE mag_vf32_t mag_vec_silu_f32(mag_vf32_t x) { return mag_vf32_silu(x); }
 static MAG_AINLINE mag_vf32_t mag_vec_gelu_approx_f32(mag_vf32_t x) { return mag_vf32_gelu_approx(x); }
+static MAG_AINLINE mag_vf32_t mag_vec_gelu_f32(mag_vf32_t x) { return mag_vf32_gelu(x); }
+static MAG_AINLINE mag_vf32_t mag_vec_erf_f32(mag_vf32_t x) { return mag_vf32_erf(x); }
 static MAG_AINLINE mag_vf32_t mag_vec_relu_f32(mag_vf32_t x) { return mag_vf32_relu(x); }
 static MAG_AINLINE mag_vf32_t mag_vec_step_f32(mag_vf32_t x) { return mag_vf32_step(x); }
 static MAG_AINLINE mag_vf32_t mag_vec_hard_sigmoid_f32(mag_vf32_t x) { return mag_vf32_hard_sigmoid(x); }
@@ -384,7 +386,7 @@ mag_gen_float_unary_scalar(atan)
 mag_gen_float_unary_scalar(asinh)
 mag_gen_float_unary_scalar(acosh)
 mag_gen_float_unary_scalar(atanh)
-mag_gen_float_unary_scalar(erf)
+mag_gen_float_unary_simd(erf)
 mag_gen_float_unary_scalar(erfc)
 mag_gen_float_unary_simd(exp)
 mag_gen_float_unary_scalar(exp2)
@@ -404,7 +406,7 @@ mag_gen_float_unary_simd(sigmoid)
 mag_gen_float_unary_simd(hard_sigmoid)
 mag_gen_float_unary_simd(silu)
 mag_gen_float_unary_simd(relu)
-mag_gen_float_unary_scalar(gelu)
+mag_gen_float_unary_simd(gelu)
 mag_gen_float_unary_simd(gelu_approx)
 
 #define mag_gen_int_unary(name) \

@@ -15,6 +15,7 @@
 #include <mutex>
 
 #include "mag_cuda_prelude.cuh"
+#include "mag_cuda_alloc.cuh"
 
 #include <string>
 #include <type_traits>
@@ -102,8 +103,10 @@ namespace mag {
     [[nodiscard]] std::string info_string() const;
     [[nodiscard]] mag_status_t reserve_scratch(mag_error_t *err, size_t bytes);
     [[nodiscard]] void *scratch() const noexcept { return m_scratch; }
-    [[nodiscard]] index_fault *index_fault_ptr() const noexcept { return m_fault_dev; } // Device pointer passed to index kernels
-    [[nodiscard]] mag_status_t check_index_fault(mag_error_t *err) const; // Call after a stream sync: turns a reported fault into MAG_ERR_BOUNDS and clears it
+    [[nodiscard]] index_fault *index_fault_ptr() const noexcept { return m_fault_dev; }
+    [[nodiscard]] mag_status_t check_index_fault(mag_error_t *err) const;
+    [[nodiscard]] block_cache &cache() const noexcept { return m_cache;
+    void release_cached() const noexcept;
 
   protected:
     physical_device() = default;
@@ -134,6 +137,7 @@ namespace mag {
     mutable index_fault *m_fault_host = nullptr;
     mutable index_fault *m_fault_dev = nullptr;
     size_t m_scratch_size = 0;
+    mutable block_cache m_cache {};
   };
 
   [[nodiscard]] extern bool ranks_above(const physical_device &a, const physical_device &b) noexcept;

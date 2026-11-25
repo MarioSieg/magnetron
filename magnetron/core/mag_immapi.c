@@ -134,11 +134,11 @@ mag_status_t mag_imm_finalize(mag_imm_t *i, mag_tensor_t **out, mag_tensor_t *t)
   mag_tensor_t *mag__##name(mag_imm_t *i, mag_tensor_t *x, const int64_t *dims, int64_t rank, bool keepdim) { mag_imm_exec(i, x != NULL, mag_##name(i->err_sink, &r_, x, dims, rank, keepdim)); }
 
 mag_tensor_t *mag__scalar(mag_imm_t *i, mag_tensor_t *like, double v) {
-  mag_imm_exec(i, like != NULL, mag_scalar(i->err_sink, &r_, like->ctx, like->meta.dtype, mag_scalar_from_float64(v), mag_tensor_device_id(like)));
+  mag_imm_exec(i, like != NULL, mag_scalar_const(i->err_sink, &r_, like->ctx, like->meta.dtype, mag_scalar_from_float64(v), mag_tensor_device_id(like)));
 }
 
 mag_tensor_t *mag__scalar_of(mag_imm_t *i, mag_context_t *ctx, mag_dtype_t type, mag_scalar_t v, mag_device_id_t device) {
-  mag_imm_exec(i, true, mag_scalar(i->err_sink, &r_, ctx, type, v, device));
+  mag_imm_exec(i, true, mag_scalar_const(i->err_sink, &r_, ctx, type, v, device));
 }
 
 mag_tensor_t *mag__full(mag_imm_t *i, mag_context_t *ctx, mag_dtype_t type, int64_t rank, const int64_t *shape, mag_scalar_t v, mag_device_id_t device) {

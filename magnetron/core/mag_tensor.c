@@ -304,7 +304,7 @@ mag_dtype_t mag_tensor_type(const mag_tensor_t *tensor) {
 }
 
 size_t mag_tensor_data_offset(const mag_tensor_t *tensor) {
-  return (size_t)tensor->meta.storage_offset*mag_type_trait(tensor->meta.dtype)->size; /* Return offset in bytes */
+  return (size_t)tensor->meta.storage_offset*mag_type_trait(tensor->meta.dtype)->size;
 }
 
 uintptr_t mag_tensor_data_ptr(const mag_tensor_t *tensor) {
@@ -312,7 +312,6 @@ uintptr_t mag_tensor_data_ptr(const mag_tensor_t *tensor) {
 }
 
 uintptr_t mag_tensor_data_ptr_mut(const mag_tensor_t *tensor) {
-  mag_assert(tensor->storage->flags & MAG_STORAGE_FLAG_ACCESS_W, "tensor: storage is read-only.");
   return mag_tensor_data_ptr(tensor);
 }
 
@@ -321,7 +320,6 @@ uintptr_t mag_tensor_data_storage_ptr(const mag_tensor_t *tensor) {
 }
 
 uintptr_t mag_tensor_data_storage_ptr_mut(const mag_tensor_t *tensor) {
-  mag_assert(tensor->storage->flags & MAG_STORAGE_FLAG_ACCESS_W, "tensor: storage is read-only."); /* TODO: make use mag_status_t for this */
   return mag_tensor_data_storage_ptr(tensor);
 }
 
@@ -519,6 +517,10 @@ bool mag_tensor_is_transposed(const mag_tensor_t *tensor) {
 
 bool mag_tensor_is_permuted(const mag_tensor_t *tensor) {
   return mag_coords_permuted(&tensor->meta.coords);
+}
+
+bool mag_tensor_is_writable(const mag_tensor_t *tensor) {
+  return tensor->storage && (tensor->storage->flags & MAG_STORAGE_FLAG_ACCESS_W);
 }
 
 bool mag_tensor_is_contiguous(const mag_tensor_t *tensor) {

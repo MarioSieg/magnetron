@@ -24,6 +24,13 @@ bool mag_op_backward_reads_input(mag_opcode_t op, mag_tensor_t **in, uint32_t nu
     case MAG_OP_MUL: case MAG_OP_MATMUL: return other_grad;
     case MAG_OP_DIV: return j == 1 || other_grad;
     case MAG_OP_WHERE: return j == 0;
+    case MAG_OP_LERP: {
+      int rg=0;
+      for (uint32_t k=0; k < num_in && k < 3; ++k)
+        if (in[k] && (in[k]->meta.flags & MAG_TFLAG_REQUIRES_GRAD))
+          rg|=(1<<k);
+      return j == 2 ? ((1&rg)|(1&(rg>>1))) : 1&(rg>>2);
+    }
     case MAG_OP_MASKED_FILL: case MAG_OP_GATHER: case MAG_OP_EMBEDDING: case MAG_OP_REPEAT_INTERLEAVE: return j == 1;
     case MAG_OP_SCATTER: case MAG_OP_SCATTER_ADD: case MAG_OP_INDEX_ADD: return j == 2;
     default: return true;
@@ -575,6 +582,51 @@ mag_status_t mag_op_backward_clamp(mag_error_t *err, mag_au_state_t *node, mag_t
   }
   if (mag_grad_requires(lo)) mag_grad_yield_reduced(&s, grads, 1, mag_grad_masked(&s, mag__lt(&s, x, lo), node->grad), lo);
   if (mag_grad_requires(hi)) mag_grad_yield_reduced(&s, grads, 2, mag_grad_masked(&s, mag__gt(&s, x, hi), node->grad), hi);
+  return mag_imm_end(&s);
+}
+
+mag_status_t mag_op_backward_lerp(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads) { /* r = s + w*(e - s) */
+  mag_tensor_t *start = node->in[0];
+  mag_tensor_t *end = node->in[1];
+  mag_tensor_t *weight = node->in[2];
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  if (mag_grad_requires(start)) mag_grad_yield_reduced(&s, grads, 0, mag__mul(&s, node->grad, mag__rsubs(&s, 1.0, weight)), start);
+  if (mag_grad_requires(end)) mag_grad_yield_reduced(&s, grads, 1, mag__mul(&s, node->grad, weight), end);
+  if (mag_grad_requires(weight)) mag_grad_yield_reduced(&s, grads, 2, mag__mul(&s, node->grad, mag__sub(&s, end, start)), weight);
+  return mag_imm_end(&s);
+}
+
+mag_status_t mag_op_backward_rms_norm(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads) {
+  mag_tensor_t *x = node->in[0];
+  mag_tensor_t *w = node->num_in > 1 ? node->in[1] : NULL;
+  double eps = node->params->rms_norm.eps;
+  double off = node->params->rms_norm.weight_offset;
+  bool need_x = mag_grad_requires(x);
+  bool need_w = w && mag_grad_requires(w);
+  if (!need_x && !need_w) return MAG_OK;
+  int64_t rank = x->meta.coords.rank;
+  int64_t last = rank-1;
+  double inv_dim = 1.0/(double)x->meta.coords.shape[last];
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  mag_tensor_t *xf = mag__cast(&s, x, MAG_DTYPE_FLOAT32);
+  mag_tensor_t *dy = mag__cast(&s, node->grad, MAG_DTYPE_FLOAT32);
+  mag_tensor_t *r = mag__rsqrt(&s, mag__adds(&s, mag__muls(&s, mag__sum(&s, mag__sqr(&s, xf), &last, 1, true), inv_dim), eps));
+  mag_tensor_t *xhat = mag__mul(&s, xf, r);
+  if (need_w) {
+    int64_t dims[MAG_MAX_DIMS];
+    for (int64_t i=0; i < last; ++i) dims[i] = i;
+    mag_tensor_t *dyx = mag__mul(&s, dy, xhat);
+    mag_tensor_t *dw = last ? mag__sum(&s, dyx, dims, last, false) : dyx;
+    mag_imm_yield(&s, &grads[1], mag__cast(&s, dw, w->meta.dtype));
+  }
+  if (need_x) {
+    mag_tensor_t *dyg = w ? mag__mul(&s, dy, mag__adds(&s, mag__cast(&s, w, MAG_DTYPE_FLOAT32), off)) : dy;
+    mag_tensor_t *proj = mag__muls(&s, mag__sum(&s, mag__mul(&s, dyg, xhat), &last, 1, true), inv_dim);
+    mag_tensor_t *dx = mag__mul(&s, r, mag__sub(&s, dyg, mag__mul(&s, xhat, proj)));
+    mag_imm_yield(&s, &grads[0], mag__cast(&s, dx, x->meta.dtype));
+  }
   return mag_imm_end(&s);
 }
 

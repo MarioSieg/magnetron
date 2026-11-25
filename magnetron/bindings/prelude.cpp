@@ -55,7 +55,12 @@ namespace mag::bindings {
     mag_dtype_t dt = mag_tensor_type(*lhs);
     if (nb::isinstance<nb::float_>(rhs) && !mag_tensor_is_floating_point_typed(*lhs)) dt = mag_ctx_default_dtype(get_ctx());
     else if (nb::isinstance<nb::int_>(rhs) && !nb::isinstance<nb::bool_>(rhs) && dt == MAG_DTYPE_BOOLEAN) dt = MAG_DTYPE_INT64;
-    return tensor_from_py_scalar(rhs, dt, mag_tensor_device_id(*lhs));
+    mag_scalar_t scalar {};
+    if (nb::isinstance<nb::bool_>(rhs)) scalar = mag_scalar_from_uint64(nb::cast<bool>(rhs) ? 1 : 0);
+    else if (nb::isinstance<nb::int_>(rhs)) scalar = scalar_from_py_number(rhs);
+    else if (nb::isinstance<nb::float_>(rhs)) scalar = mag_scalar_from_float64(nb::cast<double>(rhs));
+    else throw nb::type_error("rhs must be Tensor, int, float, or bool");
+    return call_op(mag_scalar_const, get_ctx(), dt, scalar, mag_tensor_device_id(*lhs));
   }
 
   void promote_ops(std::initializer_list<tensor_wrapper *> ops) {

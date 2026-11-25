@@ -125,6 +125,71 @@ void mag_binary_vectorization_plan_step(const mag_binary_vectorization_plan_t *p
   *yb = yi;
 }
 
+bool mag_ternary_vectorization_plan_init(mag_ternary_vectorization_plan_t *p, const mag_tensor_t *r, const mag_tensor_t *x, const mag_tensor_t *y, const mag_tensor_t *z) {
+  int64_t rank = r->meta.coords.rank;
+  const mag_tensor_t *ops[3] = {x, y, z};
+  for (int k=0; k < 3; ++k)
+    if (ops[k]->meta.coords.rank > rank) return false;
+  const int64_t *rs = r->meta.coords.shape;
+  const int64_t *rt = r->meta.coords.strides;
+  int64_t sh[3][MAG_MAX_DIMS], st[3][MAG_MAX_DIMS];
+  for (int k=0; k < 3; ++k) {
+    int64_t d = rank - ops[k]->meta.coords.rank;
+    for (int64_t dim=0; dim < rank; ++dim) {
+      sh[k][dim] = dim < d ? 1 : ops[k]->meta.coords.shape[dim-d];
+      st[k][dim] = dim < d ? 0 : ops[k]->meta.coords.strides[dim-d];
+      if (!(sh[k][dim] == rs[dim] || sh[k][dim] == 1)) return false;
+    }
+  }
+  static const mag_vectorize_flags_t cf[3] = {MAG_VAX_CX, MAG_VAX_CY, MAG_VAX_CZ};
+  static const mag_vectorize_flags_t ff[3] = {MAG_VAX_FX, MAG_VAX_FY, MAG_VAX_FZ};
+  mag_vectorize_flags_t flags = MAG_VAX_CX|MAG_VAX_CY|MAG_VAX_CZ|MAG_VAX_FX|MAG_VAX_FY|MAG_VAX_FZ;
+  int64_t inner = 1;
+  int64_t dim = rank-1;
+  for (; dim >= 0; --dim) {
+    if (rs[dim] == 1) continue;
+    if (rt[dim] != inner) break;
+    mag_vectorize_flags_t nf = flags;
+    bool ok = true;
+    for (int k=0; k < 3; ++k) {
+      nf &= sh[k][dim] == 1 || st[k][dim] == 0 ? ~ff[k] : ~cf[k];
+      if (st[k][dim] != inner) nf &= ~ff[k];
+      if (!(nf & (cf[k]|ff[k]))) { ok = false; break; }
+    }
+    if (!ok) break;
+    flags = nf;
+    inner *= rs[dim];
+  }
+  if (inner <= 1) return false;
+  p->inner = inner;
+  p->flags = flags;
+  p->outer_rank = dim+1;
+  for (int64_t kax=0; kax <= dim; ++kax) {
+    p->shape[kax] = rs[kax];
+    p->rstr[kax] = rs[kax] == 1 ? 0 : rt[kax];
+    p->xstr[kax] = sh[0][kax] == 1 ? 0 : st[0][kax];
+    p->ystr[kax] = sh[1][kax] == 1 ? 0 : st[1][kax];
+    p->zstr[kax] = sh[2][kax] == 1 ? 0 : st[2][kax];
+  }
+  return true;
+}
+
+void mag_ternary_vectorization_plan_step(const mag_ternary_vectorization_plan_t *p, int64_t o, int64_t *rb, int64_t *xb, int64_t *yb, int64_t *zb) {
+  int64_t ri=0, xi=0, yi=0, zi=0;
+  for (int64_t dim=p->outer_rank-1; dim >= 0; --dim) {
+    int64_t ax = o%p->shape[dim];
+    o /= p->shape[dim];
+    ri += ax*p->rstr[dim];
+    xi += ax*p->xstr[dim];
+    yi += ax*p->ystr[dim];
+    zi += ax*p->zstr[dim];
+  }
+  *rb = ri;
+  *xb = xi;
+  *yb = yi;
+  *zb = zi;
+}
+
 static int64_t mag_stride_mag(int64_t s) { return s < 0 ? -s : s; }
 
 bool mag_tile_plan_init(mag_tile_plan_t *p, const mag_tensor_t *r, const int64_t *rt, const int64_t *xt, const int64_t *yt, int64_t tile) {

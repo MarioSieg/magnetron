@@ -139,6 +139,7 @@ static MAG_AINLINE float mag_float16_to_float32(mag_float16_t x) {
 #include "mag_cpu_kernels_cast.h"
 #include "mag_cpu_kernels_binary.h"
 #include "mag_cpu_kernels_fill.h"
+#include "mag_cpu_kernels_matmul_traits.h"
 #include "mag_cpu_kernels_matmul_dot.h"
 #include "mag_cpu_kernels_matmul_gemv_vec_mat.h"
 #include "mag_cpu_kernels_matmul_gemv_mat_vec.h"
@@ -152,6 +153,7 @@ static MAG_AINLINE float mag_float16_to_float32(mag_float16_t x) {
 #include "mag_cpu_kernels_index.h"
 #include "mag_cpu_kernels_conv.h"
 #include "mag_cpu_kernels_interp.h"
+#include "mag_cpu_kernels_norm.h"
 
 static mag_status_t mag_nop(mag_error_t *err, const mag_kernel_payload_t *payload) {
   (void)err, (void)payload;
@@ -746,6 +748,12 @@ static mag_status_t (*const mag_lut_eval_kernels[MAG_OP__NUM][MAG_DTYPE__NUM])(m
     [MAG_DTYPE_BFLOAT16] = &mag_softmax_bfloat16,
     [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_softmax_float8_e4m3fn,
   },
+  [MAG_OP_RMS_NORM] = {
+    [MAG_DTYPE_FLOAT32] = &mag_rms_norm_float32,
+    [MAG_DTYPE_FLOAT16] = &mag_rms_norm_float16,
+    [MAG_DTYPE_BFLOAT16] = &mag_rms_norm_bfloat16,
+    [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_rms_norm_float8_e4m3fn,
+  },
   [MAG_OP_SIGMOID] = {
     [MAG_DTYPE_FLOAT32] = &mag_sigmoid_float32,
     [MAG_DTYPE_FLOAT16] = &mag_sigmoid_float16,
@@ -1171,6 +1179,12 @@ static mag_status_t (*const mag_lut_eval_kernels[MAG_OP__NUM][MAG_DTYPE__NUM])(m
     [MAG_DTYPE_INT32] = &mag_clamp_int32,
     [MAG_DTYPE_UINT64] = &mag_clamp_uint64,
     [MAG_DTYPE_INT64] = &mag_clamp_int64,
+  },
+  [MAG_OP_LERP] = {
+    [MAG_DTYPE_FLOAT32] = &mag_lerp_float32,
+    [MAG_DTYPE_FLOAT16] = &mag_lerp_float16,
+    [MAG_DTYPE_BFLOAT16] = &mag_lerp_bfloat16,
+    [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_lerp_float8_e4m3fn,
   },
   [MAG_OP_PAD] = {
     [MAG_DTYPE_FLOAT32] = &mag_pad_float32,

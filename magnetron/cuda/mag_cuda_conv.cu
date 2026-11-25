@@ -528,11 +528,18 @@ namespace mag {
     return MAG_OK;
   }
 
+  [[nodiscard]] static bool conv_is_depthwise(const mag_command_t &cmd) noexcept {
+    int64_t groups = cmd.params->conv.groups;
+    return groups > 1 && cmd.in[0]->meta.coords.shape[1] == groups;
+  }
+
   template <typename T>
   static mag_status_t conv_dispatch_typed(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream, int which) {
     if (!mag_tensor_numel(cmd.out[0])) return MAG_OK;
     bool handled = false;
     if (which != 2 && !mag_tensor_numel(cmd.in[0])) return launch_conv<T>(err, cmd, stream, which == 1);
+    if (conv_is_depthwise(cmd))
+      return which == 2 ? launch_conv_wgrad<T>(err, cmd, stream) : launch_conv<T>(err, cmd, stream, which == 1);
     mag_status_t st = which == 2
       ? launch_conv_wgrad_gemm<T>(err, cmd, stream, handled)
       : launch_conv_gemm<T>(err, cmd, stream, which == 1, handled);

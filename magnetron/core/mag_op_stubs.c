@@ -19,6 +19,7 @@
 #include "mag_interp_plan.h"
 #include "mag_op_helpers.h"
 #include "mag_math.h"
+#include "mag_hash.h"
 #include "mag_immapi.h"
 
 /* Create a new tensor. The must be created on the same thread as the context. */
@@ -114,6 +115,88 @@ mag_status_t mag_scalar(mag_error_t *err, mag_tensor_t **out_result, mag_context
   mag_status_t stat = mag_empty_scalar(err, out_result, ctx, type, device);
   if (mag_iserr(stat)) return stat;
   return mag_fill_(err, *out_result, value);
+}
+
+#define MAG_SCALAR_CONST_TAG_MASK ((uintptr_t)3)
+mag_static_assert(MAG_SCALAR_TYPE_U64 <= 3 && __alignof__(mag_tensor_t) > 3); /* must fit in ptre alignment bits  */
+
+static MAG_AINLINE uint64_t mag_scalar_const_key(mag_device_id_t device, mag_dtype_t dtype, mag_scalar_type_t type) {
+  return (uint64_t)device.is_virtual|(uint64_t)device.device_ordinal<<1|(uint64_t)device.type<<16|(uint64_t)(uint8_t)dtype<<24|(uint64_t)(uint8_t)type<<32;
+}
+
+static mag_scalar_const_slot_t *mag_scalar_const_probe(mag_context_t *ctx, uint64_t bits, mag_device_id_t device, mag_dtype_t dtype, mag_scalar_type_t type) {
+  uint32_t i = MAG_SCALAR_CONST_MASK&(uint32_t)mag_hmix64(bits^mag_hmix64(mag_scalar_const_key(device, dtype, type)));
+  for (;;) {
+    mag_scalar_const_slot_t *slot = ctx->scalar_consts + i;
+    if (!slot->tagged) return slot;
+    if (slot->bits == bits && (slot->tagged&MAG_SCALAR_CONST_TAG_MASK) == (uintptr_t)type) {
+      const mag_tensor_t *t = (mag_tensor_t *)(slot->tagged&~(uintptr_t)3);
+      if (t->meta.dtype == dtype && mag_device_id_eq(mag_tensor_device_id(t), device)) return slot;
+    }
+    i = MAG_SCALAR_CONST_MASK&(i+1);
+  }
+}
+
+static uint32_t mag_scalar_const_take_all(mag_context_t *ctx, mag_tensor_t **dead) {
+  uint32_t n = 0;
+  for (uint32_t i=0; i < MAG_SCALAR_CONST_CAP; ++i) {
+    if (!ctx->scalar_consts[i].tagged) continue;
+    dead[n++] = (mag_tensor_t *)((ctx->scalar_consts+i)->tagged&~(uintptr_t)3);
+    ctx->scalar_consts[i].tagged = 0;
+  }
+  ctx->scalar_const_count = 0;
+  return n;
+}
+
+void mag_ctx_clear_scalar_consts(mag_context_t *ctx) {
+  mag_tensor_t *dead[MAG_SCALAR_CONST_CAP];
+  mag_lock_acquire(&ctx->scalar_const_lock);
+  uint32_t n = mag_scalar_const_take_all(ctx, dead);
+  mag_lock_release(&ctx->scalar_const_lock);
+  for (uint32_t i=0; i < n; ++i) mag_tensor_decref(dead[i]);
+}
+
+uint32_t mag_ctx_num_scalar_consts(mag_context_t *ctx) {
+  mag_lock_acquire(&ctx->scalar_const_lock);
+  uint32_t n = ctx->scalar_const_count;
+  mag_lock_release(&ctx->scalar_const_lock);
+  return n;
+}
+
+mag_status_t mag_scalar_const(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, mag_scalar_t value, mag_device_id_t device) {
+  *out_result = NULL;
+  uint64_t bits = value.value.uint64;
+  mag_lock_acquire(&ctx->scalar_const_lock);
+  mag_scalar_const_slot_t *slot = mag_scalar_const_probe(ctx, bits, device, type, value.type);
+  if (slot->tagged) {
+    mag_tensor_t *hit_ullrich = (mag_tensor_t *)(slot->tagged&~(uintptr_t)3);
+    mag_tensor_incref(hit_ullrich);
+    *out_result = hit_ullrich;
+    mag_lock_release(&ctx->scalar_const_lock);
+    return MAG_OK;
+  }
+  mag_lock_release(&ctx->scalar_const_lock);
+  mag_tensor_t *fresh = NULL;
+  mag_status_t stat = mag_scalar(err, &fresh, ctx, type, value, device);
+  if (mag_iserr(stat)) return stat;
+  fresh->storage->flags&=~MAG_STORAGE_FLAG_ACCESS_W;
+  mag_tensor_t *dead[MAG_SCALAR_CONST_CAP];
+  uint32_t ndead = 0;
+  mag_lock_acquire(&ctx->scalar_const_lock);
+  if (ctx->scalar_const_count >= MAG_SCALAR_CONST_CAP/4*3) ndead = mag_scalar_const_take_all(ctx, dead);
+  slot = mag_scalar_const_probe(ctx, bits, device, type, value.type);
+  if (slot->tagged) {
+    dead[ndead++] = fresh;
+    fresh = (mag_tensor_t *)(slot->tagged&~(uintptr_t)3);
+  } else {
+    *slot = (mag_scalar_const_slot_t){.tagged=(uintptr_t)fresh|(uintptr_t)value.type, .bits=bits};
+    ++ctx->scalar_const_count;
+  }
+  mag_tensor_incref(fresh);
+  mag_lock_release(&ctx->scalar_const_lock);
+  for (uint32_t i=0; i < ndead; ++i) mag_tensor_decref(dead[i]);
+  *out_result = fresh;
+  return MAG_OK;
 }
 
 mag_status_t mag_full(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, int64_t rank, const int64_t *shape, mag_scalar_t value, mag_device_id_t device) {
@@ -406,6 +489,8 @@ static mag_status_t mag_transfer_dense(
   mag_tensor_t *dst,
   mag_tensor_t *src
 ) {
+  if (mag_unlikely(!(dst->storage->flags & MAG_STORAGE_FLAG_ACCESS_W)))
+    return mag_set_error(err, MAG_ERR_PARAM, "transfer: destination is read-only (a shared scalar constant or a read-only borrowed buffer).");
   mag_device_t *src_dvc = src->meta.device;
   mag_device_t *dst_dvc = dst->meta.device;
   int tra_flags=0;
@@ -778,7 +863,7 @@ mag_status_t mag_flip(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t 
 
 mag_status_t mag_contiguous(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x) {
   if (!x->meta.storage_offset && mag_tensor_is_contiguous(x)) {
-    mag_rc_incref(x); /* Borrow +1 ref for caller; *out may alias x — caller must mag_tensor_decref(*out) once */
+    mag_rc_incref(x);
     *out_result = x;
     return MAG_OK;
   }
@@ -2193,7 +2278,7 @@ static mag_status_t mag_pow_scalar_impl(mag_error_t *err, mag_tensor_t **out_res
     if (mag_pow_rewrite(&stat, err, out_result, x, e, inplace)) return stat;
   }
   mag_tensor_t *yt = NULL;
-  stat = mag_scalar(err, &yt, x->ctx, dt, y, mag_tensor_device_id(x));
+  stat = mag_scalar_const(err, &yt, x->ctx, dt, y, mag_tensor_device_id(x));
   if (mag_iserr(stat)) return stat;
   stat = mag_op_stub_binary(err, out_result, MAG_OP_POW, x, yt, inplace ? MAG_BINOP_INPLACE : 0);
   mag_tensor_decref(yt);
@@ -2288,45 +2373,73 @@ mag_status_t mag_clamp_max(mag_error_t *err, mag_tensor_t **out_result, mag_tens
   return mag_min(err, out_result, x, max);
 }
 
-mag_status_t mag_lerp(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *start, mag_tensor_t *end, mag_tensor_t *weight) { /* TODO: this op deserves dedicated kernel */
+static mag_status_t mag_lerp_impl(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *start, mag_tensor_t *end, mag_tensor_t *weight, bool inplace) {
   *out_result = NULL;
   if (mag_unlikely(!mag_tensor_is_floating_point_typed(start) || !mag_tensor_is_floating_point_typed(end) || !mag_tensor_is_floating_point_typed(weight)))
     return mag_set_error(err, MAG_ERR_PARAM, "lerp: requires floating-point tensors, but got %s, %s and %s.", mag_type_trait(start->meta.dtype)->name, mag_type_trait(end->meta.dtype)->name, mag_type_trait(weight->meta.dtype)->name);
-  mag_dtype_t ct = MAG_DTYPE_FLOAT32;
-  mag_tensor_t *s = NULL, *e = NULL, *w = NULL, *d = NULL, *lo = NULL, *one = NULL, *omw = NULL, *hs = NULL, *hi = NULL, *aw = NULL, *half = NULL, *mask = NULL, *ws = NULL, *sum = NULL;
+  int64_t dims[MAG_MAX_DIMS];
+  int64_t rank;
+  const mag_coords_t *coords[3] = {&start->meta.coords, &end->meta.coords, &weight->meta.coords};
+  if (mag_unlikely(!mag_coords_broadcast_multi_shape(coords, sizeof(coords)/sizeof(*coords), dims, &rank))) {
+    char ss[MAG_FMT_DIM_BUF_SIZE];
+    char se[MAG_FMT_DIM_BUF_SIZE];
+    char sw[MAG_FMT_DIM_BUF_SIZE];
+    mag_fmt_shape(&ss, &start->meta.coords.shape, start->meta.coords.rank);
+    mag_fmt_shape(&se, &end->meta.coords.shape, end->meta.coords.rank);
+    mag_fmt_shape(&sw, &weight->meta.coords.shape, weight->meta.coords.rank);
+    return mag_set_error(err, MAG_ERR_BROADCAST,
+      "lerp: cannot broadcast shapes %s, %s and %s.\n"
+      "    Hint: ensure that start, end and weight are broadcast-compatible.",
+      ss, se, sw);
+  }
   mag_status_t stat;
-  if (mag_iserr(stat = mag_cast(err, &s, start, ct))) goto cleanup;
-  if (mag_iserr(stat = mag_cast(err, &e, end, ct))) goto cleanup;
-  if (mag_iserr(stat = mag_cast(err, &w, weight, ct))) goto cleanup;
-  if (mag_iserr(stat = mag_sub(err, &d, e, s))) goto cleanup;
-  if (mag_iserr(stat = mag_mul(err, &ws, d, w))) goto cleanup;
-  if (mag_iserr(stat = mag_add(err, &lo, s, ws))) goto cleanup;
-  if (mag_iserr(stat = mag_scalar(err, &one, start->ctx, ct, mag_scalar_from_float64(1.0), mag_tensor_device_id(start)))) goto cleanup;
-  if (mag_iserr(stat = mag_sub(err, &omw, one, w))) goto cleanup;
-  if (mag_iserr(stat = mag_mul(err, &hs, d, omw))) goto cleanup;
-  if (mag_iserr(stat = mag_sub(err, &hi, e, hs))) goto cleanup;
-  if (mag_iserr(stat = mag_abs(err, &aw, w))) goto cleanup;
-  if (mag_iserr(stat = mag_scalar(err, &half, start->ctx, ct, mag_scalar_from_float64(0.5), mag_tensor_device_id(start)))) goto cleanup;
-  if (mag_iserr(stat = mag_lt(err, &mask, aw, half))) goto cleanup;
-  if (mag_iserr(stat = mag_where(err, &sum, mask, lo, hi))) goto cleanup;
-  stat = mag_cast(err, out_result, sum, start->meta.dtype);
-cleanup:;
-  mag_tensor_t *all[] = {s, e, w, d, lo, one, omw, hs, hi, aw, half, mask, ws, sum};
-  for (size_t i=0; i < sizeof(all)/sizeof(*all); ++i) if (all[i]) mag_tensor_decref(all[i]);
+  mag_tensor_t *result = NULL;
+  if (inplace) {
+    if (mag_unlikely(rank != start->meta.coords.rank || memcmp(dims, start->meta.coords.shape, sizeof(*dims)*rank) != 0)) {
+      char ss[MAG_FMT_DIM_BUF_SIZE];
+      char sr[MAG_FMT_DIM_BUF_SIZE];
+      mag_fmt_shape(&ss, &start->meta.coords.shape, start->meta.coords.rank);
+      mag_fmt_shape(&sr, &dims, rank);
+      return mag_set_error(err, MAG_ERR_PARAM, "lerp_: in-place lerp would change the shape of start from %s to %s; the broadcast result must match start.", ss, sr);
+    }
+    stat = mag_check_inplace_grad_ok(err, start);
+    if (mag_iserr(stat)) return stat;
+    result = start;
+    mag_tensor_incref(result);
+  } else {
+    stat = rank ? mag_empty(err, &result, start->ctx, start->meta.dtype, rank, dims, mag_tensor_device_id(start)) : mag_empty_scalar(err, &result, start->ctx, start->meta.dtype, mag_tensor_device_id(start));
+    if (mag_iserr(stat)) return stat;
+  }
+  mag_tensor_t *e = end, *w = weight;
+  mag_tensor_t *tmp_e = NULL, *tmp_w = NULL;
+  if (end->meta.dtype != start->meta.dtype) {
+    if (mag_iserr(stat = mag_cast(err, &tmp_e, end, start->meta.dtype))) goto cleanup;
+    e = tmp_e;
+  }
+  if (weight->meta.dtype != start->meta.dtype) {
+    if (mag_iserr(stat = mag_cast(err, &tmp_w, weight, start->meta.dtype))) goto cleanup;
+    w = tmp_w;
+  }
+  mag_tensor_t *in[3] = {start, e, w};
+  if (mag_iserr(stat = mag_check_dtype_and_device_compat(err, MAG_OP_LERP, in, 0))) goto cleanup;
+  if (mag_iserr(stat = mag_dispatch(err, MAG_OP_LERP, inplace, in, sizeof(in)/sizeof(*in), &result, 1, NULL))) goto cleanup;
+  if (tmp_e) mag_tensor_decref(tmp_e);
+  if (tmp_w) mag_tensor_decref(tmp_w);
+  *out_result = result;
+  return MAG_OK;
+cleanup:
+  if (tmp_e) mag_tensor_decref(tmp_e);
+  if (tmp_w) mag_tensor_decref(tmp_w);
+  if (result) mag_tensor_decref(result);
   return stat;
 }
 
-mag_status_t mag_lerp_(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *start, mag_tensor_t *end, mag_tensor_t *weight) { /* TODO: this op deserves dedicated kernel */
-  *out_result = NULL;
-  mag_tensor_t *result = NULL;
-  mag_status_t stat = mag_lerp(err, &result, start, end, weight);
-  if (mag_iserr(stat)) return stat;
-  stat = mag_copy_(err, start, result);
-  mag_tensor_decref(result);
-  if (mag_iserr(stat)) return stat;
-  mag_tensor_incref(start);
-  *out_result = start;
-  return MAG_OK;
+mag_status_t mag_lerp(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *start, mag_tensor_t *end, mag_tensor_t *weight) {
+  return mag_lerp_impl(err, out_result, start, end, weight, false);
+}
+
+mag_status_t mag_lerp_(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *start, mag_tensor_t *end, mag_tensor_t *weight) {
+  return mag_lerp_impl(err, out_result, start, end, weight, true);
 }
 
 mag_status_t mag_matmul(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *y) {
@@ -2355,6 +2468,39 @@ mag_status_t mag_matmul(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_
   if (mag_iserr(stat)) return stat;
   *out_result = result;
   return MAG_OK;
+}
+
+mag_status_t mag_rms_norm(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *weight, double eps, double weight_offset) {
+  *out_result = NULL;
+  if (mag_unlikely(!x))
+    return mag_set_error(err, MAG_ERR_PARAM, "rms_norm: input tensor must not be NULL.");
+  if (mag_unlikely(!(mag_dtype_bit(x->meta.dtype) & MAG_DTYPE_MASK_FP)))
+    return mag_set_error(err, MAG_ERR_PARAM, "rms_norm: requires a floating point input, but got %s.", mag_type_trait(x->meta.dtype)->name);
+  if (mag_unlikely(x->meta.coords.rank < 1))
+    return mag_set_error(err, MAG_ERR_RANK, "rms_norm: input must have rank >= 1.");
+  if (mag_unlikely(!(eps >= 0.0) || !isfinite(eps) || !isfinite(weight_offset)))
+    return mag_set_error(err, MAG_ERR_PARAM, "rms_norm: eps must be finite and >= 0 and weight_offset finite, but got eps=%g, weight_offset=%g.", eps, weight_offset);
+  int64_t dim = x->meta.coords.shape[x->meta.coords.rank-1];
+  if (weight) {
+    if (mag_unlikely(weight->meta.coords.rank != 1 || weight->meta.coords.shape[0] != dim))
+      return mag_set_error(err, MAG_ERR_SHAPE, "rms_norm: weight must be 1D of size %" PRIi64 " (the last dim of the input).", dim);
+    if (mag_unlikely(!(mag_dtype_bit(weight->meta.dtype) & MAG_DTYPE_MASK_FP)))
+      return mag_set_error(err, MAG_ERR_PARAM, "rms_norm: weight must be floating point, but got %s.", mag_type_trait(weight->meta.dtype)->name);
+  }
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  mag_tensor_t *ins[2] = {mag__contiguous(&s, x), NULL};
+  uint32_t num_in = 1;
+  if (weight) {
+    ins[1] = weight->meta.dtype == x->meta.dtype ? mag__contiguous(&s, weight) : mag__cast(&s, weight, x->meta.dtype);
+    num_in = 2;
+  }
+  if (!mag_imm_ok(&s)) return mag_imm_end(&s);
+  if (!mag_imm_check(&s, mag_check_dtype_and_device_compat(err, MAG_OP_RMS_NORM, ins, num_in))) return mag_imm_end(&s);
+  mag_tensor_t *r = mag__empty_like(&s, ins[0]);
+  mag_op_params_t params = {.rms_norm = {.eps = eps, .weight_offset = weight ? weight_offset : 0.0}};
+  if (mag_imm_ok(&s) && dim > 0) mag_imm_check(&s, mag_dispatch(err, MAG_OP_RMS_NORM, false, ins, num_in, &r, 1, &params));
+  return mag_imm_finalize(&s, out_result, r);
 }
 
 mag_status_t mag_repeat_back(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *y) {
@@ -2716,6 +2862,8 @@ mag_status_t mag_copy_raw_(mag_error_t *err, mag_tensor_t *tensor, const void *d
       return mag_set_error(err, MAG_ERR_PARAM, "copy_raw: buffer size (%" PRIu64 " bytes) does not match the tensor size (%" PRIu64 " bytes).", (uint64_t)size_bytes, (uint64_t)mag_tensor_numbytes(tensor));
   if (mag_unlikely(!mag_tensor_is_contiguous(tensor)))
       return mag_set_error(err, MAG_ERR_PARAM, "copy_raw: tensor must be contiguous to load from a raw buffer.");
+  if (mag_unlikely(!(tensor->storage->flags & MAG_STORAGE_FLAG_ACCESS_W)))
+      return mag_set_error(err, MAG_ERR_PARAM, "copy_raw: tensor is read-only (a shared scalar constant or a read-only borrowed buffer).");
   mag_status_t stat = mag_sto_sync_barrier_w(err, tensor->storage); /* Queued commands may still read or write the tensor */
   if (mag_iserr(stat)) return stat;
   void *dst = (void *)mag_tensor_data_ptr_mut(tensor);

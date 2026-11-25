@@ -22,6 +22,7 @@
 #include "mag_cuda_misc.cuh"
 #include "mag_cuda_conv.cuh"
 #include "mag_cuda_interp.cuh"
+#include "mag_cuda_norm.cuh"
 
 namespace mag {
   static constexpr mag_status_t(*k_kernel_dispatch_table[])(mag_error_t *, const mag_command_t &, cudaStream_t) = {
@@ -120,6 +121,7 @@ namespace mag {
     [MAG_OP_MIN] = &binary_op_min,
     [MAG_OP_MAX] = &binary_op_max,
     [MAG_OP_CLAMP] = &binary_op_clamp,
+    [MAG_OP_LERP] = &binary_op_lerp,
     [MAG_OP_PAD] = &misc_op_pad,
     [MAG_OP_EYE] = &fill_op_eye,
     [MAG_OP_CUSUM] = &misc_op_cusum,
@@ -137,6 +139,7 @@ namespace mag {
     [MAG_OP_CONV_WGRAD] = &conv_op_conv_wgrad,
     [MAG_OP_INTERPOLATE] = &interp_op_interpolate,
     [MAG_OP_INTERPOLATE_BACK] = &interp_op_interpolate_back,
+    [MAG_OP_RMS_NORM] = &norm_op_rms_norm,
     [MAG_OP_STRIDED_VIEW] = +[](mag_error_t *, const mag_command_t &, cudaStream_t) -> mag_status_t { return MAG_OK; },
   };
   static_assert(std::size(k_kernel_dispatch_table) == MAG_OP__NUM, "Dispatch table size mismatch");

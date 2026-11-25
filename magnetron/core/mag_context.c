@@ -231,6 +231,7 @@ void mag_ctx_destroy(mag_context_t *ctx, bool suppress_leak_detection) { /* Dest
   mag_error_t sync_err = {0};
   if (mag_iserr(mag_ctx_sync(&sync_err, ctx))) /* Drain async queues before cleanly shutting down */
     mag_log_error("context: async device reported an error during shutdown: %s", sync_err.message);
+  mag_ctx_clear_scalar_consts(ctx); /* The context owns these, they are not leaks */
 #ifdef MAG_DEBUG
   mag_leak_detector_dump_results(ctx);  /* Provide detailed leak check info */
 #endif
@@ -365,9 +366,10 @@ mag_status_t mag_ctx_best_device(mag_error_t *err, mag_context_t *ctx, mag_backe
   return MAG_OK;
 }
 
-bool mag_ctx_tensors_alive(mag_context_t* ctx) {
-  return mag_atomic64_load(&ctx->telemetry.num_alive_tensors, MAG_MO_ACQUIRE) > 0
-    || mag_atomic64_load(&ctx->telemetry.num_alive_storages, MAG_MO_ACQUIRE) > 0;
+bool mag_ctx_tensors_alive(mag_context_t* ctx) { /* Cached scalar constants are owned by the context and do not count */
+  int64_t consts = (int64_t)mag_ctx_num_scalar_consts(ctx);
+  return mag_atomic64_load(&ctx->telemetry.num_alive_tensors, MAG_MO_ACQUIRE) > consts
+    || mag_atomic64_load(&ctx->telemetry.num_alive_storages, MAG_MO_ACQUIRE) > consts;
 }
 
 mag_dtype_t mag_ctx_default_dtype(mag_context_t *ctx) { /* TODO: maybe remove ctx here */
