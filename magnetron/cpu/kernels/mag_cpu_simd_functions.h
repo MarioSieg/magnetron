@@ -193,7 +193,16 @@ static MAG_AINLINE mag_vf32_t mag_vf32_gelu_approx(mag_vf32_t x) {
 }
 
 static MAG_AINLINE mag_vf32_t mag_vf32_relu(mag_vf32_t x) {
-  return mag_vf32_blend(mag_vf32_cmplt(x, mag_vf32_zero()), mag_vf32_zero(), x); /* Cannot use max(x,0), amd64 max drops NaN, we need to propagate it */
+  return mag_vf32_blend(mag_vf32_cmplt(x, mag_vf32_zero()), mag_vf32_zero(), x);
+}
+
+static MAG_AINLINE mag_vf32_t mag_vf32_softplus(mag_vf32_t x) {
+  mag_vf32_t one = mag_vf32_splat(1.0f);
+  mag_vf32_t e = mag_vf32_exp(mag_vf32_sub(mag_vf32_zero(), mag_vf32_abs(x)));
+  mag_vf32_t u = mag_vf32_add(one, e);
+  mag_vf32_t d = mag_vf32_sub(u, one);
+  mag_vf32_t l1p = mag_vf32_blend(mag_vf32_cmpeq(d, mag_vf32_zero()), e, mag_vf32_mul(mag_vf32_log(u), mag_vf32_div(e, d)));
+  return mag_vf32_add(mag_vf32_relu(x), l1p);
 }
 
 static MAG_AINLINE mag_vf32_t mag_vf32_step(mag_vf32_t x) {
@@ -202,7 +211,7 @@ static MAG_AINLINE mag_vf32_t mag_vf32_step(mag_vf32_t x) {
 
 static MAG_AINLINE mag_vf32_t mag_vf32_hard_sigmoid(mag_vf32_t x) {
   mag_vf32_t y = mag_vf32_mul(mag_vf32_add(x, mag_vf32_splat(3.0f)), mag_vf32_splat(1.0f / 6.0f));
-  y = mag_vf32_blend(mag_vf32_cmplt(y, mag_vf32_zero()), mag_vf32_zero(), y); /* NaN propagating clamp */
+  y = mag_vf32_blend(mag_vf32_cmplt(y, mag_vf32_zero()), mag_vf32_zero(), y);
   return mag_vf32_blend(mag_vf32_cmpgt(y, mag_vf32_splat(1.0f)), mag_vf32_splat(1.0f), y);
 }
 

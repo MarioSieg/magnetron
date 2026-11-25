@@ -160,6 +160,7 @@ typedef union mag_op_params_t {
   struct {
     double eps;
     double weight_offset;
+    double sq_scale;
   } rms_norm;
 } mag_op_params_t;
 
@@ -278,6 +279,7 @@ typedef union mag_op_params_t {
   _(INTERPOLATE, 1, 1, ALL, MAG_OP_FLAG_SUPPORT_CPU_MULTITHREADING|MAG_OP_FLAG_GRAD_READS_IN, interpolate)__\
   _(INTERPOLATE_BACK, 1, 1, FP, MAG_OP_FLAG_SUPPORT_CPU_MULTITHREADING, NULL)__\
   _(RMS_NORM, MAG_OP_INOUT_DYN, 1, FP, MAG_OP_FLAG_SUPPORT_CPU_MULTITHREADING|MAG_OP_FLAG_GRAD_READS_IN, rms_norm)__\
+  _(SOFTPLUS, 1, 1, FP, MAG_OP_FLAGS_COMMON|MAG_OP_FLAG_GRAD_READS_IN, softplus)__\
   _(STRIDED_VIEW, 1, 1, ALL, MAG_OP_FLAG_META, strided_view)__
 
 /* Standard opcodes, not including initialization operators. */

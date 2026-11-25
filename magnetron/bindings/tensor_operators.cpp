@@ -1787,6 +1787,7 @@ namespace mag::bindings {
     bind_unary_pair(cls, sigmoid, MAG_OP_SIGMOID, "Sigmoid 1/(1+exp(-x)).");
     bind_unary_pair(cls, hard_sigmoid, MAG_OP_HARD_SIGMOID, "Hard sigmoid approximation.");
     bind_unary_pair(cls, silu, MAG_OP_SILU, "SiLU (Swish) x*sigmoid(x).");
+    bind_unary_pair(cls, softplus, MAG_OP_SOFTPLUS, "Softplus log(1 + exp(x)).");
     bind_unary_pair(cls, relu, MAG_OP_RELU, "ReLU max(0, x).");
     bind_unary_pair(cls, gelu, MAG_OP_GELU, "GELU activation.");
     bind_unary_pair(cls, gelu_approx, MAG_OP_GELU_APPROX, "GELU approximate form.");
@@ -1902,6 +1903,11 @@ namespace mag::bindings {
       return tensor_wrapper{out};
     }, "weight"_a = nb::none(), "eps"_a = 1e-6, "weight_offset"_a = 0.0,
     "Fused RMS norm over the last dim: x / sqrt(mean(x**2) + eps) * (weight_offset + weight), float32 accumulation, returns the dtype of x.");
+
+    cls.def("l2_norm", [](const tensor_wrapper &self, int64_t dim, double eps) -> tensor_wrapper {
+      return call_op_maybe_without_gil(self, mag_l2_norm, *self, dim, eps);
+    }, "dim"_a = -1, "eps"_a = 1e-6,
+    "L2 norm along dim: x * rsqrt(sum(x**2) + eps).");
 
     // Special / DSP stuff
 

@@ -36,6 +36,7 @@ extern mag_status_t mag_op_backward_exp(mag_error_t *err, mag_au_state_t *node, 
 extern mag_status_t mag_op_backward_softmax(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads);
 extern mag_status_t mag_op_backward_sigmoid(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads);
 extern mag_status_t mag_op_backward_silu(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads);
+extern mag_status_t mag_op_backward_softplus(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads);
 extern mag_status_t mag_op_backward_tanh(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads);
 extern mag_status_t mag_op_backward_relu(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads);
 extern mag_status_t mag_op_backward_gelu(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads);

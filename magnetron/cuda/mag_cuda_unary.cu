@@ -746,6 +746,16 @@ namespace mag {
   };
 
   template <typename T>
+  struct op_softplus {
+    using In = T;
+    using Out = T;
+    [[nodiscard]] __device__ __forceinline__ Out operator()(In x) const {
+      auto xf32 = static_cast<float>(x);
+      return static_cast<Out>((xf32 > 0.f ? xf32 : 0.f) + log1pf(__expf(-fabsf(xf32))));
+    }
+  };
+
+  template <typename T>
   struct op_relu {
     using In = T;
     using Out = T;
@@ -1023,6 +1033,7 @@ namespace mag {
   mag_status_t unary_op_sigmoid(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return impl_unary_op_fp<op_sigmoid>(err, cmd.out[0], cmd.in[0], stream); }
   mag_status_t unary_op_hard_sigmoid(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return impl_unary_op_fp<op_hard_sigmoid>(err, cmd.out[0], cmd.in[0], stream); }
   mag_status_t unary_op_silu(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return impl_unary_op_fp<op_silu>(err, cmd.out[0], cmd.in[0], stream); }
+  mag_status_t unary_op_softplus(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return impl_unary_op_fp<op_softplus>(err, cmd.out[0], cmd.in[0], stream); }
   mag_status_t unary_op_relu(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return impl_unary_op_fp<op_relu>(err, cmd.out[0], cmd.in[0], stream); }
   mag_status_t unary_op_gelu(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return impl_unary_op_fp<op_gelu>(err, cmd.out[0], cmd.in[0], stream); }
   mag_status_t unary_op_gelu_approx(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return impl_unary_op_fp<op_gelu_approx>(err, cmd.out[0], cmd.in[0], stream); }

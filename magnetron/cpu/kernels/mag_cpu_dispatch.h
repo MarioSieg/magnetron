@@ -766,6 +766,12 @@ static mag_status_t (*const mag_lut_eval_kernels[MAG_OP__NUM][MAG_DTYPE__NUM])(m
     [MAG_DTYPE_BFLOAT16] = &mag_hard_sigmoid_bfloat16,
     [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_hard_sigmoid_float8_e4m3fn,
   },
+  [MAG_OP_SOFTPLUS] = {
+    [MAG_DTYPE_FLOAT32] = &mag_softplus_float32,
+    [MAG_DTYPE_FLOAT16] = &mag_softplus_float16,
+    [MAG_DTYPE_BFLOAT16] = &mag_softplus_bfloat16,
+    [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_softplus_float8_e4m3fn,
+  },
   [MAG_OP_SILU] = {
     [MAG_DTYPE_FLOAT32] = &mag_silu_float32,
     [MAG_DTYPE_FLOAT16] = &mag_silu_float16,

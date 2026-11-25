@@ -196,6 +196,7 @@ static MAG_AINLINE float mag_fn_step_f32(float x) { return x > 0.f ? 1.f : 0.f; 
 static MAG_AINLINE float mag_fn_sigmoid_f32(float x) { return 1.f/(1.f+expf(-x)); }
 static MAG_AINLINE float mag_fn_hard_sigmoid_f32(float x) { float y = (x+3.f)*(1.f/6.f); return y < 0.f ? 0.f : y > 1.f ? 1.f : y; }
 static MAG_AINLINE float mag_fn_silu_f32(float x) { return x*mag_fn_sigmoid_f32(x); }
+static MAG_AINLINE float mag_fn_softplus_f32(float x) { return (x > 0.f ? x : 0.f) + log1pf(expf(-fabsf(x))); }
 static MAG_AINLINE float mag_fn_relu_f32(float x) { return x < 0.f ? 0.f : x; }
 static MAG_AINLINE float mag_fn_gelu_f32(float x) { return .5f*x*(1.f+erff(x*MAG_INVSQRT2)); }
 static MAG_AINLINE float mag_fn_gelu_approx_f32(float x) { return .5f*x*(1.f+tanhf(MAG_SQRT2OVERPI*(x+MAG_GELU_COEFF*x*x*x))); }
@@ -241,6 +242,7 @@ mag_def_float_wrappers(step)
 mag_def_float_wrappers(sigmoid)
 mag_def_float_wrappers(hard_sigmoid)
 mag_def_float_wrappers(silu)
+mag_def_float_wrappers(softplus)
 mag_def_float_wrappers(relu)
 mag_def_float_wrappers(gelu)
 mag_def_float_wrappers(gelu_approx)
@@ -261,6 +263,7 @@ static MAG_AINLINE mag_vf32_t mag_vec_cos_f32(mag_vf32_t x) { return mag_vf32_co
 static MAG_AINLINE mag_vf32_t mag_vec_tan_f32(mag_vf32_t x) { return mag_vf32_tan(x); }
 static MAG_AINLINE mag_vf32_t mag_vec_sigmoid_f32(mag_vf32_t x) { return mag_vf32_sigmoid(x); }
 static MAG_AINLINE mag_vf32_t mag_vec_silu_f32(mag_vf32_t x) { return mag_vf32_silu(x); }
+static MAG_AINLINE mag_vf32_t mag_vec_softplus_f32(mag_vf32_t x) { return mag_vf32_softplus(x); }
 static MAG_AINLINE mag_vf32_t mag_vec_gelu_approx_f32(mag_vf32_t x) { return mag_vf32_gelu_approx(x); }
 static MAG_AINLINE mag_vf32_t mag_vec_gelu_f32(mag_vf32_t x) { return mag_vf32_gelu(x); }
 static MAG_AINLINE mag_vf32_t mag_vec_erf_f32(mag_vf32_t x) { return mag_vf32_erf(x); }
@@ -405,6 +408,7 @@ mag_gen_float_unary_simd(step)
 mag_gen_float_unary_simd(sigmoid)
 mag_gen_float_unary_simd(hard_sigmoid)
 mag_gen_float_unary_simd(silu)
+mag_gen_float_unary_simd(softplus)
 mag_gen_float_unary_simd(relu)
 mag_gen_float_unary_simd(gelu)
 mag_gen_float_unary_simd(gelu_approx)

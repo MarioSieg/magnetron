@@ -25,7 +25,7 @@
     const T *bw = w ? (const T *)mag_tensor_data_ptr(w) : NULL; \
     float eps = (float)cmd->params->rms_norm.eps; \
     float off = (float)cmd->params->rms_norm.weight_offset; \
-    float inv_dim = 1.0f/(float)dim; \
+    float inv_dim = (float)cmd->params->rms_norm.sq_scale; \
     int64_t rows = numel/dim; \
     int64_t tc = payload->thread_num; \
     int64_t ti = payload->thread_idx; \

@@ -170,6 +170,12 @@ mag_status_t mag_op_backward_silu(mag_error_t *err, mag_au_state_t *node, mag_te
   return mag_imm_finalize(&s, grads, mag__mul(&s, node->grad, mag__mul(&s, sg, p)));
 }
 
+mag_status_t mag_op_backward_softplus(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads) {
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  return mag_imm_finalize(&s, grads, mag__mul(&s, node->grad, mag__sigmoid(&s, node->in[0])));
+}
+
 mag_status_t mag_op_backward_tanh(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads) {
   mag_imm_t s;
   mag_imm_start(&s, err);
@@ -607,7 +613,7 @@ mag_status_t mag_op_backward_rms_norm(mag_error_t *err, mag_au_state_t *node, ma
   if (!need_x && !need_w) return MAG_OK;
   int64_t rank = x->meta.coords.rank;
   int64_t last = rank-1;
-  double inv_dim = 1.0/(double)x->meta.coords.shape[last];
+  double inv_dim = node->params->rms_norm.sq_scale; /* Scale of the sum of squares: 1/D (RMS) or 1 (L2), dx = r*(dyg - c*xhat*sum(dyg*xhat)) */
   mag_imm_t s;
   mag_imm_start(&s, err);
   mag_tensor_t *xf = mag__cast(&s, x, MAG_DTYPE_FLOAT32);

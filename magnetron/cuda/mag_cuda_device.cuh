@@ -20,7 +20,7 @@
 #include <string>
 #include <type_traits>
 
-#include <cuda_runtime_api.h> /* CUDART_VERSION: nvcc pre-includes this for .cu, spell it out so the toolkit checks below cannot silently evaluate to 0. */
+#include <cuda_runtime_api.h>
 
 namespace mag {
   struct index_fault final {
@@ -105,7 +105,7 @@ namespace mag {
     [[nodiscard]] void *scratch() const noexcept { return m_scratch; }
     [[nodiscard]] index_fault *index_fault_ptr() const noexcept { return m_fault_dev; }
     [[nodiscard]] mag_status_t check_index_fault(mag_error_t *err) const;
-    [[nodiscard]] block_cache &cache() const noexcept { return m_cache;
+    [[nodiscard]] block_cache &cache() const noexcept { return m_cache; }
     void release_cached() const noexcept;
 
   protected:
