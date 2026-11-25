@@ -14,6 +14,7 @@
 
 #include <core/mag_def.h>
 
+#include <core/mag_float16.h>
 #include <core/mag_bfloat16.h>
 
 #include <float.h>
@@ -103,6 +104,50 @@ extern "C" {
 
 #define MAG_VF32_LANES ((int64_t)(sizeof(mag_vf32_t)/sizeof(float)))
 #define MAG_VBF16_LANES (MAG_VF32_LANES<<1)
+
+#if defined(_MSC_VER)
+typedef uint16_t __fp16; /* MSVC does not support __fp16. */
+#ifdef __AVX2__ /*MSVC does not define FMA and F16C with AVX 2*/
+#define __FMA__ 1
+#define __F16C__ 1
+#endif
+#endif
+
+static MAG_AINLINE mag_float16_t mag_float32_to_float16(float x) {
+#ifdef __F16C__
+#ifdef _MSC_VER
+  return (mag_float16_t){(uint16_t)_mm_extract_epi16(_mm_cvtps_ph(_mm_set_ss(x), 0), 0)};
+#else
+  return (mag_float16_t){_cvtss_sh(x, 0)};
+#endif
+#elif defined(__ARM_NEON) && !defined(_MSC_VER)
+  union {
+    __fp16 f;
+    uint16_t u;
+  } castor = {.f=(__fp16)x};
+  return (mag_float16_t){castor.u};
+#else
+  return mag_float16_from_float32_soft_fp(x);
+#endif
+}
+
+static MAG_AINLINE float mag_float16_to_float32(mag_float16_t x) {
+#ifdef __F16C__
+#ifdef _MSC_VER
+  return _mm_cvtss_f32(_mm_cvtph_ps(_mm_cvtsi32_si128(x.bits)));
+#else
+  return _cvtsh_ss(x.bits);
+#endif
+#elif defined(__ARM_NEON) && !defined(_MSC_VER)
+  union {
+    __fp16 f;
+    uint16_t u;
+  } castor = {.u=x.bits};
+  return castor.f;
+#else
+  return mag_float16_to_float32_soft_fp(x);
+#endif
+}
 
 #if (defined(__AVX512F__) && defined(__AVX512BF16__)) || defined(__ARM_FEATURE_BF16_VECTOR_ARITHMETIC)
   #define MAG_HAS_NATIVE_DPBF16 1
@@ -533,9 +578,9 @@ static MAG_AINLINE mag_vmask32_t mag_vf32_cmpne(mag_vf32_t x, mag_vf32_t y) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vmvnq_u32(vceqq_f32(x, y));
   #elif defined(__AVX512F__)
-    return _mm512_cmp_ps_mask(x, y, _CMP_NEQ_OQ);
+    return _mm512_cmp_ps_mask(x, y, _CMP_NEQ_UQ);
   #elif defined(__AVX2__)
-    return _mm256_castps_si256(_mm256_cmp_ps(x, y, _CMP_NEQ_OQ));
+    return _mm256_castps_si256(_mm256_cmp_ps(x, y, _CMP_NEQ_UQ));
   #elif defined(__SSE2__)
     return _mm_castps_si128(_mm_cmpneq_ps(x, y));
   #elif defined(__loongarch_asx)
@@ -1204,9 +1249,6 @@ static MAG_AINLINE void mag_vf32_storeu_bf16(mag_bfloat16_t *p, mag_vf32_t v) {
     rounded = vbslq_u32(is_nan, vdupq_n_u32(0x7fc00000u), rounded);
     uint16x4_t h = vmovn_u32(vshrq_n_u32(rounded, 16));
     vst1_u16((uint16_t *)p, h);
-  #elif defined(__AVX512F__) && defined(__AVX512BF16__)
-    __m256bh h = _mm512_cvtneps_pbh(v);
-    _mm256_storeu_si256((__m256i *)p, (__m256i)h);
   #elif defined(__AVX512F__)
     __m512i u = _mm512_castps_si512(v);
     __m512i bias = _mm512_add_epi32(_mm512_and_si512(_mm512_srli_epi32(u, 16), _mm512_set1_epi32(1)), _mm512_set1_epi32(0x7fff));
@@ -1373,7 +1415,9 @@ static MAG_AINLINE mag_vf32_t mag_vf32_loadu_float8_e4m3fn(const mag_float8_e4m3
     uint32x4_t mant = vandq_u32(abs, vdupq_n_u32(0x07));
     uint32x4_t norm = vorrq_u32(sign, vorrq_u32(vshlq_n_u32(vaddq_u32(exp, vdupq_n_u32(120)), 23), vshlq_n_u32(mant, 20)));
     uint32x4_t sub_bits = vorrq_u32(vreinterpretq_u32_f32(vmulq_f32(vcvtq_f32_u32(mant), vdupq_n_f32(0x1p-9f))), sign);
-    return vreinterpretq_f32_u32(vbslq_u32(vceqq_u32(abs, vdupq_n_u32(0)), sign, vbslq_u32(vmvnq_u32(vceqq_u32(exp, vdupq_n_u32(0))), norm, sub_bits)));
+    uint32x4_t bits = vbslq_u32(vceqq_u32(abs, vdupq_n_u32(0)), sign, vbslq_u32(vmvnq_u32(vceqq_u32(exp, vdupq_n_u32(0))), norm, sub_bits));
+    bits = vbslq_u32(vceqq_u32(abs, vdupq_n_u32(0x7f)), vorrq_u32(sign, vdupq_n_u32(0x7ff00000u)), bits); /* 0x7f/0xff are NaN */
+    return vreinterpretq_f32_u32(bits);
   #elif defined(__AVX512F__)
     __m512i x = _mm512_cvtepu8_epi32(_mm_loadu_si128((const __m128i *)p));
     __m512i sign = _mm512_slli_epi32(_mm512_and_si512(x, _mm512_set1_epi32(0x80)), 24);
@@ -1384,6 +1428,7 @@ static MAG_AINLINE mag_vf32_t mag_vf32_loadu_float8_e4m3fn(const mag_float8_e4m3
     __m512i sub_bits = _mm512_or_si512(_mm512_castps_si512(_mm512_mul_ps(_mm512_cvtepi32_ps(mant), _mm512_set1_ps(0x1p-9f))), sign);
     __m512i bits = _mm512_mask_blend_epi32(_mm512_cmpneq_epi32_mask(exp, _mm512_setzero_si512()), sub_bits, norm);
     bits = _mm512_mask_blend_epi32(_mm512_cmpeq_epi32_mask(abs, _mm512_setzero_si512()), bits, sign);
+    bits = _mm512_mask_blend_epi32(_mm512_cmpeq_epi32_mask(abs, _mm512_set1_epi32(0x7f)), bits, _mm512_or_si512(sign, _mm512_set1_epi32(0x7ff00000))); /* 0x7f/0xff are NaN */
     return _mm512_castsi512_ps(bits);
   #elif defined(__AVX2__)
     __m256i x = _mm256_cvtepu8_epi32(_mm_loadl_epi64((const __m128i *)p));
@@ -1393,7 +1438,9 @@ static MAG_AINLINE mag_vf32_t mag_vf32_loadu_float8_e4m3fn(const mag_float8_e4m3
     __m256i mant = _mm256_and_si256(abs, _mm256_set1_epi32(0x07));
     __m256i norm = _mm256_or_si256(sign, _mm256_or_si256( _mm256_slli_epi32(_mm256_add_epi32(exp, _mm256_set1_epi32(120)), 23), _mm256_slli_epi32(mant, 20)));
     __m256i sub_bits = _mm256_or_si256(_mm256_castps_si256(_mm256_mul_ps(_mm256_cvtepi32_ps(mant), _mm256_set1_ps(0x1p-9f))), sign);
-    return _mm256_castsi256_ps(_mm256_blendv_epi8(_mm256_blendv_epi8(norm, sub_bits, _mm256_cmpeq_epi32(exp, _mm256_setzero_si256())), sign, _mm256_cmpeq_epi32(abs, _mm256_setzero_si256())));
+    __m256i bits = _mm256_blendv_epi8(_mm256_blendv_epi8(norm, sub_bits, _mm256_cmpeq_epi32(exp, _mm256_setzero_si256())), sign, _mm256_cmpeq_epi32(abs, _mm256_setzero_si256()));
+    bits = _mm256_blendv_epi8(bits, _mm256_or_si256(sign, _mm256_set1_epi32(0x7ff00000)), _mm256_cmpeq_epi32(abs, _mm256_set1_epi32(0x7f))); /* 0x7f/0xff are NaN */
+    return _mm256_castsi256_ps(bits);
   #elif defined(__SSE4_1__)
     __m128i x = _mm_cvtepu8_epi32(_mm_cvtsi32_si128(*(int32_t *)p));
     __m128i sign = _mm_slli_epi32(_mm_and_si128(x, _mm_set1_epi32(0x80)), 24);
@@ -1402,7 +1449,9 @@ static MAG_AINLINE mag_vf32_t mag_vf32_loadu_float8_e4m3fn(const mag_float8_e4m3
     __m128i mant = _mm_and_si128(abs, _mm_set1_epi32(0x07));
     __m128i norm = _mm_or_si128(sign, _mm_or_si128( _mm_slli_epi32(_mm_add_epi32(exp, _mm_set1_epi32(120)), 23), _mm_slli_epi32(mant, 20)));
     __m128i sub_bits = _mm_or_si128(_mm_castps_si128(_mm_mul_ps(_mm_cvtepi32_ps(mant), _mm_set1_ps(0x1p-9f))), sign);
-    return _mm_castsi128_ps(_mm_blendv_epi8(_mm_blendv_epi8(norm, sub_bits, _mm_cmpeq_epi32(exp, _mm_setzero_si128())), sign, _mm_cmpeq_epi32(abs, _mm_setzero_si128())));
+    __m128i bits = _mm_blendv_epi8(_mm_blendv_epi8(norm, sub_bits, _mm_cmpeq_epi32(exp, _mm_setzero_si128())), sign, _mm_cmpeq_epi32(abs, _mm_setzero_si128()));
+    bits = _mm_blendv_epi8(bits, _mm_or_si128(sign, _mm_set1_epi32(0x7ff00000)), _mm_cmpeq_epi32(abs, _mm_set1_epi32(0x7f))); /* 0x7f/0xff are NaN */
+    return _mm_castsi128_ps(bits);
   #else
     mag_vf32_t r;
     for (int i=0; i < MAG_VF32_LANES; ++i)
@@ -2228,6 +2277,87 @@ static MAG_AINLINE mag_vi32_t mag_vi32_iota(void) {
 #else
     static MAG_AINLINE void mag_simd_prefetchw(const void *p) { (void)p; }
 #endif
+
+#if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64) || defined(__AVX512F__) || ((defined(__AVX2__) || defined(__SSE2__)) && defined(__FMA__))
+  #define MAG_VF32_FUSED_FMA 1
+#else
+  #define MAG_VF32_FUSED_FMA 0
+#endif
+
+static MAG_AINLINE mag_vf32_t mag_vf32_signmask(void) { return mag_vf32_reinterpret_from_vi32(mag_vi32_splat((int32_t)0x80000000u)); }
+static MAG_AINLINE mag_vf32_t mag_vf32_trunc_generic(mag_vf32_t x) {
+  mag_vmask32_t frac = mag_vf32_cmplt(mag_vf32_abs(x), mag_vf32_splat(0x1p23f));
+  mag_vf32_t t = mag_vf32_or(mag_vi32_to_f32(mag_vf32_trunc_to_vi32(x)), mag_vf32_and(x, mag_vf32_signmask()));
+  return mag_vf32_blend(frac, t, x);
+}
+static MAG_AINLINE mag_vf32_t mag_vf32_rint_generic(mag_vf32_t x) {
+  mag_vf32_t a = mag_vf32_abs(x);
+  mag_vf32_t r = mag_vf32_sub(mag_vf32_add(a, mag_vf32_splat(0x1p23f)), mag_vf32_splat(0x1p23f));
+  r = mag_vf32_or(r, mag_vf32_and(x, mag_vf32_signmask()));
+  return mag_vf32_blend(mag_vf32_cmplt(a, mag_vf32_splat(0x1p23f)), r, x);
+}
+#if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
+  static MAG_AINLINE mag_vf32_t mag_vf32_trunc(mag_vf32_t x) { return vrndq_f32(x); }
+  static MAG_AINLINE mag_vf32_t mag_vf32_floor(mag_vf32_t x) { return vrndmq_f32(x); }
+  static MAG_AINLINE mag_vf32_t mag_vf32_ceil(mag_vf32_t x) { return vrndpq_f32(x); }
+  static MAG_AINLINE mag_vf32_t mag_vf32_rint(mag_vf32_t x) { return vrndnq_f32(x); }
+#elif defined(__AVX512F__)
+  static MAG_AINLINE mag_vf32_t mag_vf32_trunc(mag_vf32_t x) { return _mm512_roundscale_ps(x, _MM_FROUND_TO_ZERO|_MM_FROUND_NO_EXC); }
+  static MAG_AINLINE mag_vf32_t mag_vf32_floor(mag_vf32_t x) { return _mm512_roundscale_ps(x, _MM_FROUND_TO_NEG_INF|_MM_FROUND_NO_EXC); }
+  static MAG_AINLINE mag_vf32_t mag_vf32_ceil(mag_vf32_t x) { return _mm512_roundscale_ps(x, _MM_FROUND_TO_POS_INF|_MM_FROUND_NO_EXC); }
+  static MAG_AINLINE mag_vf32_t mag_vf32_rint(mag_vf32_t x) { return _mm512_roundscale_ps(x, _MM_FROUND_TO_NEAREST_INT|_MM_FROUND_NO_EXC); }
+#elif defined(__AVX2__)
+  static MAG_AINLINE mag_vf32_t mag_vf32_trunc(mag_vf32_t x) { return _mm256_round_ps(x, _MM_FROUND_TO_ZERO|_MM_FROUND_NO_EXC); }
+  static MAG_AINLINE mag_vf32_t mag_vf32_floor(mag_vf32_t x) { return _mm256_round_ps(x, _MM_FROUND_TO_NEG_INF|_MM_FROUND_NO_EXC); }
+  static MAG_AINLINE mag_vf32_t mag_vf32_ceil(mag_vf32_t x) { return _mm256_round_ps(x, _MM_FROUND_TO_POS_INF|_MM_FROUND_NO_EXC); }
+  static MAG_AINLINE mag_vf32_t mag_vf32_rint(mag_vf32_t x) { return _mm256_round_ps(x, _MM_FROUND_TO_NEAREST_INT|_MM_FROUND_NO_EXC); }
+#elif defined(__SSE4_1__)
+  static MAG_AINLINE mag_vf32_t mag_vf32_trunc(mag_vf32_t x) { return _mm_round_ps(x, _MM_FROUND_TO_ZERO|_MM_FROUND_NO_EXC); }
+  static MAG_AINLINE mag_vf32_t mag_vf32_floor(mag_vf32_t x) { return _mm_round_ps(x, _MM_FROUND_TO_NEG_INF|_MM_FROUND_NO_EXC); }
+  static MAG_AINLINE mag_vf32_t mag_vf32_ceil(mag_vf32_t x) { return _mm_round_ps(x, _MM_FROUND_TO_POS_INF|_MM_FROUND_NO_EXC); }
+  static MAG_AINLINE mag_vf32_t mag_vf32_rint(mag_vf32_t x) { return _mm_round_ps(x, _MM_FROUND_TO_NEAREST_INT|_MM_FROUND_NO_EXC); }
+#elif defined(__SSE2__) || defined(__loongarch_asx) || defined(__loongarch_sx)
+  static MAG_AINLINE mag_vf32_t mag_vf32_trunc(mag_vf32_t x) { return mag_vf32_trunc_generic(x); }
+  static MAG_AINLINE mag_vf32_t mag_vf32_floor(mag_vf32_t x) {
+    mag_vf32_t t = mag_vf32_trunc_generic(x);
+    return mag_vf32_blend(mag_vf32_cmpgt(t, x), mag_vf32_sub(t, mag_vf32_splat(1.f)), t);
+  }
+  static MAG_AINLINE mag_vf32_t mag_vf32_ceil(mag_vf32_t x) {
+    mag_vf32_t t = mag_vf32_trunc_generic(x);
+    return mag_vf32_blend(mag_vf32_cmplt(t, x), mag_vf32_add(t, mag_vf32_splat(1.f)), t);
+  }
+  static MAG_AINLINE mag_vf32_t mag_vf32_rint(mag_vf32_t x) { return mag_vf32_rint_generic(x); }
+#else
+  static MAG_AINLINE mag_vf32_t mag_vf32_trunc(mag_vf32_t x) { return truncf(x); }
+  static MAG_AINLINE mag_vf32_t mag_vf32_floor(mag_vf32_t x) { return floorf(x); }
+  static MAG_AINLINE mag_vf32_t mag_vf32_ceil(mag_vf32_t x) { return ceilf(x); }
+  static MAG_AINLINE mag_vf32_t mag_vf32_rint(mag_vf32_t x) { return rintf(x); }
+#endif
+
+static MAG_AINLINE void mag_vmask32_store_u8(uint8_t *p, mag_vmask32_t m) {
+  #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
+    uint16x4_t h = vmovn_u32(vandq_u32(m, vdupq_n_u32(1)));
+    uint8x8_t b = vmovn_u16(vcombine_u16(h, h));
+    vst1_lane_u32((uint32_t *)p, vreinterpret_u32_u8(b), 0);
+  #elif defined(__AVX512F__)
+    _mm_storeu_si128((__m128i *)p, _mm512_cvtepi32_epi8(_mm512_maskz_set1_epi32(m, 1)));
+  #elif defined(__AVX2__)
+    __m256i v = _mm256_and_si256(m, _mm256_set1_epi32(1));
+    __m128i h = _mm_packus_epi32(_mm256_castsi256_si128(v), _mm256_extracti128_si256(v, 1));
+    _mm_storel_epi64((__m128i *)p, _mm_packus_epi16(h, h));
+  #elif defined(__SSE2__)
+    __m128i v = _mm_and_si128(m, _mm_set1_epi32(1));
+    __m128i h = _mm_packs_epi32(v, v);
+    int32_t b = _mm_cvtsi128_si32(_mm_packus_epi16(h, h));
+    memcpy(p, &b, sizeof(b));
+  #elif defined(__loongarch_asx) || defined(__loongarch_sx)
+    int32_t tmp[MAG_VF32_LANES];
+    mag_vi32_storeu(tmp, mag_vi32_from_vmask32(m));
+    for (int i=0; i < MAG_VF32_LANES; ++i) p[i] = tmp[i] != 0;
+  #else
+    *p = m != 0;
+  #endif
+}
 
 #ifdef __cplusplus
 }

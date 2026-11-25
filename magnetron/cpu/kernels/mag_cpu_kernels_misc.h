@@ -835,7 +835,7 @@ mag_gen_stub_nonzero(int64_t, int64, mag_nonzero_pred_arith)
 #undef MAG_SORT_RUN
 #undef mag_sort_never_nan
 
-#define mag_gen_stub_where(T, TF) \
+#define mag_gen_stub_where(T, TF, U) \
   static mag_status_t MAG_HOTPROC mag_where_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
@@ -843,16 +843,55 @@ mag_gen_stub_nonzero(int64_t, int64, mag_nonzero_pred_arith)
     const mag_tensor_t *x = payload->cmd->in[1]; \
     const mag_tensor_t *y = payload->cmd->in[2]; \
     mag_assert2(cond->meta.dtype == MAG_DTYPE_BOOLEAN); \
-    T *br = (T *)mag_tensor_data_ptr_mut(r); \
+    U *br = (U *)mag_tensor_data_ptr_mut(r); \
     const uint8_t *bc = (const uint8_t *)mag_tensor_data_ptr(cond); \
-    const T *bx = (const T *)mag_tensor_data_ptr(x); \
-    const T *by = (const T *)mag_tensor_data_ptr(y); \
+    const U *bx = (const U *)mag_tensor_data_ptr(x); \
+    const U *by = (const U *)mag_tensor_data_ptr(y); \
     int64_t tc = payload->thread_num; \
     int64_t ti = payload->thread_idx; \
     int64_t total = r->meta.numel; \
     int64_t chunk = (total + tc - 1)/tc; \
     int64_t ra = ti*chunk; \
     int64_t rb = mag_vmin(ra + chunk, total); \
+    if (mag_unlikely(rb <= ra)) return MAG_OK; \
+    if (mag_all_shapes_equal_and_contig((const mag_tensor_t *[4]){r, cond, x, y}, 4)) { \
+      for (int64_t i=ra; i < rb; ++i) br[i] = bc[i] ? bx[i] : by[i]; \
+      return MAG_OK; \
+    } \
+    mag_ternary_vectorization_plan_t plan; \
+    if (mag_ternary_vectorization_plan_init(&plan, r, cond, x, y)) { \
+      bool cc = plan.flags & MAG_VAX_CX, cx = plan.flags & MAG_VAX_CY, cy = plan.flags & MAG_VAX_CZ; \
+      for (int64_t i=ra; i < rb; ) { \
+        int64_t o = i/plan.inner; \
+        int64_t j = i - o*plan.inner; \
+        int64_t run = mag_vmin(plan.inner-j, rb-i); \
+        int64_t rbo, cb, xb, yb; \
+        mag_ternary_vectorization_plan_step(&plan, o, &rbo, &cb, &xb, &yb); \
+        const uint8_t *pc = bc + cb + (cc ? 0 : j); \
+        const U *px = bx + xb + (cx ? 0 : j); \
+        const U *py = by + yb + (cy ? 0 : j); \
+        U *pr = br + rbo + j; \
+        if (cc) { \
+          const U *src = *pc ? px : py; \
+          bool csrc = *pc ? cx : cy; \
+          if (csrc) { U v = *src; for (int64_t t=0; t < run; ++t) pr[t] = v; } \
+          else memcpy(pr, src, (size_t)run*sizeof(U)); \
+        } else if (!cx && !cy) { \
+          for (int64_t t=0; t < run; ++t) pr[t] = pc[t] ? px[t] : py[t]; \
+        } else if (cx && cy) { \
+          U vx = *px, vy = *py; \
+          for (int64_t t=0; t < run; ++t) pr[t] = pc[t] ? vx : vy; \
+        } else if (cx) { \
+          U vx = *px; \
+          for (int64_t t=0; t < run; ++t) pr[t] = pc[t] ? vx : py[t]; \
+        } else { \
+          U vy = *py; \
+          for (int64_t t=0; t < run; ++t) pr[t] = pc[t] ? px[t] : vy; \
+        } \
+        i += run; \
+      } \
+      return MAG_OK; \
+    } \
     mag_coords_iter_t cr, cc, cx, cy; \
     mag_coords_iter_init(&cr, &r->meta.coords); \
     mag_coords_iter_init(&cc, &cond->meta.coords); \
@@ -870,22 +909,35 @@ mag_gen_stub_nonzero(int64_t, int64, mag_nonzero_pred_arith)
     return MAG_OK; \
   }
 
-mag_gen_stub_where(float, float32)
-mag_gen_stub_where(mag_float16_t, float16)
-mag_gen_stub_where(mag_bfloat16_t, bfloat16)
-mag_gen_stub_where(mag_float8_e4m3fn_t, float8_e4m3fn)
-mag_gen_stub_where(uint8_t, uint8)
-mag_gen_stub_where(int8_t, int8)
-mag_gen_stub_where(uint16_t, uint16)
-mag_gen_stub_where(int16_t, int16)
-mag_gen_stub_where(uint32_t, uint32)
-mag_gen_stub_where(int32_t, int32)
-mag_gen_stub_where(uint64_t, uint64)
-mag_gen_stub_where(int64_t, int64)
+mag_gen_stub_where(float, float32, uint32_t)
+mag_gen_stub_where(mag_float16_t, float16, uint16_t)
+mag_gen_stub_where(mag_bfloat16_t, bfloat16, uint16_t)
+mag_gen_stub_where(mag_float8_e4m3fn_t, float8_e4m3fn, uint8_t)
+mag_gen_stub_where(uint8_t, uint8, uint8_t)
+mag_gen_stub_where(int8_t, int8, uint8_t)
+mag_gen_stub_where(uint16_t, uint16, uint16_t)
+mag_gen_stub_where(int16_t, int16, uint16_t)
+mag_gen_stub_where(uint32_t, uint32, uint32_t)
+mag_gen_stub_where(int32_t, int32, uint32_t)
+mag_gen_stub_where(uint64_t, uint64, uint64_t)
+mag_gen_stub_where(int64_t, int64, uint64_t)
 
 #undef mag_gen_stub_where
 
-#define mag_gen_stub_clamp_cvt(T, TF, CVT, FROMF32) \
+static MAG_AINLINE float mag_fn_clamp_f32(float v, float lo, float hi) {
+  float o = (v < lo ? lo : v) > hi ? hi : (v < lo ? lo : v);
+  if (lo != lo || hi != hi) o = lo != lo ? lo : hi;
+  return o;
+}
+
+static MAG_AINLINE mag_vf32_t mag_vec_clamp_f32(mag_vf32_t v, mag_vf32_t lo, mag_vf32_t hi) {
+  mag_vf32_t a = mag_vf32_blend(mag_vf32_cmplt(v, lo), lo, v);
+  mag_vf32_t o = mag_vf32_blend(mag_vf32_cmpgt(a, hi), hi, a);
+  o = mag_vf32_blend(mag_vf32_cmpne(hi, hi), hi, o);
+  return mag_vf32_blend(mag_vf32_cmpne(lo, lo), lo, o);
+}
+
+#define mag_gen_stub_clamp_cvt(T, TF, CVT, FROMF32, LOAD, STORE) \
   static mag_status_t MAG_HOTPROC mag_clamp_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
@@ -902,6 +954,42 @@ mag_gen_stub_where(int64_t, int64)
     int64_t chunk = (total + tc - 1) / tc; \
     int64_t ra = ti * chunk; \
     int64_t rb = mag_vmin(ra + chunk, total); \
+    if (mag_unlikely(rb <= ra)) return MAG_OK; \
+    if (mag_all_shapes_equal_and_contig((const mag_tensor_t *[4]){r, x, mn, mx}, 4)) { \
+      int64_t i = ra; \
+      for (; i+MAG_VF32_LANES <= rb; i += MAG_VF32_LANES) STORE(br+i, mag_vec_clamp_f32(LOAD(bx+i), LOAD(bmn+i), LOAD(bmx+i))); \
+      for (; i < rb; ++i) br[i] = FROMF32(mag_fn_clamp_f32(CVT(bx[i]), CVT(bmn[i]), CVT(bmx[i]))); \
+      return MAG_OK; \
+    } \
+    mag_ternary_vectorization_plan_t plan; \
+    if (mag_ternary_vectorization_plan_init(&plan, r, x, mn, mx)) { \
+      bool cx = plan.flags & MAG_VAX_CX, cl = plan.flags & MAG_VAX_CY, ch = plan.flags & MAG_VAX_CZ; \
+      for (int64_t i=ra; i < rb; ) { \
+        int64_t o = i/plan.inner; \
+        int64_t j = i - o*plan.inner; \
+        int64_t run = mag_vmin(plan.inner-j, rb-i); \
+        int64_t rbo, xb, lb, hb; \
+        mag_ternary_vectorization_plan_step(&plan, o, &rbo, &xb, &lb, &hb); \
+        const T *px = bx + xb + (cx ? 0 : j); \
+        const T *pl = bmn + lb + (cl ? 0 : j); \
+        const T *ph = bmx + hb + (ch ? 0 : j); \
+        T *pr = br + rbo + j; \
+        float fx = CVT(*px), fl = CVT(*pl), fh = CVT(*ph); \
+        mag_vf32_t vx = mag_vf32_splat(fx), vl = mag_vf32_splat(fl), vh = mag_vf32_splat(fh); \
+        int64_t t = 0; \
+        if (cx && cl && ch) { \
+          T v = FROMF32(mag_fn_clamp_f32(fx, fl, fh)); \
+          for (; t < run; ++t) pr[t] = v; \
+        } else { \
+          for (; t+MAG_VF32_LANES <= run; t += MAG_VF32_LANES) \
+            STORE(pr+t, mag_vec_clamp_f32(cx ? vx : LOAD(px+t), cl ? vl : LOAD(pl+t), ch ? vh : LOAD(ph+t))); \
+          for (; t < run; ++t) \
+            pr[t] = FROMF32(mag_fn_clamp_f32(cx ? fx : CVT(px[t]), cl ? fl : CVT(pl[t]), ch ? fh : CVT(ph[t]))); \
+        } \
+        i += run; \
+      } \
+      return MAG_OK; \
+    } \
     mag_coords_iter_t cr, cx, cmn, cmx; \
     mag_coords_iter_init(&cr, &r->meta.coords); \
     mag_coords_iter_init(&cx, &x->meta.coords); \
@@ -910,20 +998,15 @@ mag_gen_stub_where(int64_t, int64)
     for (int64_t i = ra; i < rb; ++i) { \
       int64_t ri, xi, mni, mxi; \
       mag_coords_iter_offset4(&cr, &cx, &cmn, &cmx, i, &ri, &xi, &mni, &mxi); \
-      float v = CVT(bx[xi]); \
-      float lo = CVT(bmn[mni]); \
-      float hi = CVT(bmx[mxi]); \
-      float o = (v < lo ? lo : v) > hi ? hi : (v < lo ? lo : v); \
-      if (lo != lo || hi != hi) o = lo != lo ? lo : hi;  \
-      br[ri] = FROMF32(o); \
+      br[ri] = FROMF32(mag_fn_clamp_f32(CVT(bx[xi]), CVT(bmn[mni]), CVT(bmx[mxi]))); \
     } \
     return MAG_OK; \
   }
 
-mag_gen_stub_clamp_cvt(float, float32, mag_cvt_nop, mag_cvt_nop)
-mag_gen_stub_clamp_cvt(mag_float16_t, float16, mag_float16_to_float32, mag_float32_to_float16)
-mag_gen_stub_clamp_cvt(mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, mag_float32_to_bfloat16)
-mag_gen_stub_clamp_cvt(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, mag_float32_to_float8_e4m3fn)
+mag_gen_stub_clamp_cvt(float, float32, mag_cvt_nop, mag_cvt_nop, mag_vf32_loadu, mag_vf32_storeu)
+mag_gen_stub_clamp_cvt(mag_float16_t, float16, mag_float16_to_float32, mag_float32_to_float16, mag_vf32_loadu_f16, mag_vf32_storeu_f16)
+mag_gen_stub_clamp_cvt(mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, mag_float32_to_bfloat16, mag_vf32_loadu_bf16, mag_vf32_storeu_bf16)
+mag_gen_stub_clamp_cvt(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, mag_float32_to_float8_e4m3fn, mag_vf32_loadu_float8_e4m3fn, mag_vf32_storeu_float8_e4m3fn)
 
 #undef mag_gen_stub_clamp_cvt
 

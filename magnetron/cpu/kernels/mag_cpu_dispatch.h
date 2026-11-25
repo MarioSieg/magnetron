@@ -58,49 +58,6 @@ extern MAG_THREAD_LOCAL mag_scratch_arena_t mag_tls_arena; /* 4 MiB keep before 
 #define MAG_VREG_WIDTH 16
 #endif
 
-#if defined(_MSC_VER)
-typedef uint16_t __fp16; /* MSVC does not support __fp16. */
-#ifdef __AVX2__ /*MSVC does not define FMA and F16C with AVX 2*/
-#define __FMA__ 1
-#define __F16C__ 1
-#endif
-#endif
-
-static MAG_AINLINE mag_float16_t mag_float32_to_float16(float x) {
-#ifdef __F16C__
-#ifdef _MSC_VER
-  return (mag_float16_t){(uint16_t)_mm_extract_epi16(_mm_cvtps_ph(_mm_set_ss(x), 0), 0)};
-#else
-  return (mag_float16_t){_cvtss_sh(x, 0)};
-#endif
-#elif defined(__ARM_NEON) && !defined(_MSC_VER)
-  union {
-    __fp16 f;
-    uint16_t u;
-  } castor = {.f=(__fp16)x};
-  return (mag_float16_t){castor.u};
-#else
-  return mag_float16_from_float32_soft_fp(x);
-#endif
-}
-
-static MAG_AINLINE float mag_float16_to_float32(mag_float16_t x) {
-#ifdef __F16C__
-#ifdef _MSC_VER
-  return _mm_cvtss_f32(_mm_cvtph_ps(_mm_cvtsi32_si128(x.bits)));
-#else
-  return _cvtsh_ss(x.bits);
-#endif
-#elif defined(__ARM_NEON) && !defined(_MSC_VER)
-  union {
-    __fp16 f;
-    uint16_t u;
-  } castor = {.u=x.bits};
-  return castor.f;
-#else
-  return mag_float16_to_float32_soft_fp(x);
-#endif
-}
 
 #define mag_float32_to_bfloat16(x) (mag_bfloat16_from_float32_soft_fp(x)) /* No hardware acceleration here, use soft-fp conversions */
 #define mag_bfloat16_to_float32(x) (mag_bfloat16_to_float32_soft_fp(x)) /* No hardware acceleration here, use soft-fp conversions */

@@ -281,6 +281,18 @@ static MAG_AINLINE mag_vf32_t mag_vec_abs_f32(mag_vf32_t x) { return mag_vf32_ab
 static MAG_AINLINE mag_vf32_t mag_vec_neg_f32(mag_vf32_t x) { return mag_vf32_sub(mag_vf32_zero(), x); }
 static MAG_AINLINE mag_vf32_t mag_vec_sqr_f32(mag_vf32_t x) { return mag_vf32_mul(x, x); }
 static MAG_AINLINE mag_vf32_t mag_vec_sqrt_f32(mag_vf32_t x) { return mag_vf32_sqrt(x); }
+static MAG_AINLINE mag_vf32_t mag_vec_rsqrt_f32(mag_vf32_t x) { return mag_vf32_div(mag_vf32_splat(1.f), mag_vf32_sqrt(x)); }
+static MAG_AINLINE mag_vf32_t mag_vec_log1p_f32(mag_vf32_t x) { return mag_vf32_log1p(x); }
+static MAG_AINLINE mag_vf32_t mag_vec_log2_f32(mag_vf32_t x) { return mag_vf32_log2(x); }
+static MAG_AINLINE mag_vf32_t mag_vec_log10_f32(mag_vf32_t x) { return mag_vf32_log10(x); }
+static MAG_AINLINE mag_vf32_t mag_vec_exp2_f32(mag_vf32_t x) { return mag_vf32_exp2(x); }
+static MAG_AINLINE mag_vf32_t mag_vec_expm1_f32(mag_vf32_t x) { return mag_vf32_expm1(x); }
+static MAG_AINLINE mag_vf32_t mag_vec_sinh_f32(mag_vf32_t x) { return mag_vf32_sinh(x); }
+static MAG_AINLINE mag_vf32_t mag_vec_cosh_f32(mag_vf32_t x) { return mag_vf32_cosh(x); }
+static MAG_AINLINE mag_vf32_t mag_vec_floor_f32(mag_vf32_t x) { return mag_vf32_floor(x); }
+static MAG_AINLINE mag_vf32_t mag_vec_ceil_f32(mag_vf32_t x) { return mag_vf32_ceil(x); }
+static MAG_AINLINE mag_vf32_t mag_vec_round_f32(mag_vf32_t x) { return mag_vf32_rint(x); }
+static MAG_AINLINE mag_vf32_t mag_vec_trunc_f32(mag_vf32_t x) { return mag_vf32_trunc(x); }
 static MAG_AINLINE mag_vf32_t mag_vec_sgn_f32(mag_vf32_t x) {
   return mag_vf32_sub(
     mag_vf32_blend(mag_vf32_cmpgt(x, mag_vf32_zero()), mag_vf32_splat(1.f), mag_vf32_zero()),
@@ -373,15 +385,15 @@ static MAG_AINLINE void mag_vf32_storeu_f32(float *p, mag_vf32_t v) { mag_vf32_s
   mag_gen_unary_simd(mag_float8_e4m3fn_t, float8_e4m3fn, f8_e4m3fn, mag_vf32_loadu_float8_e4m3fn, mag_vf32_storeu_float8_e4m3fn, name)
 
 mag_gen_float_unary_simd(log)
-mag_gen_float_unary_scalar(log10)
-mag_gen_float_unary_scalar(log1p)
-mag_gen_float_unary_scalar(log2)
+mag_gen_float_unary_simd(log10)
+mag_gen_float_unary_simd(log1p)
+mag_gen_float_unary_simd(log2)
 mag_gen_float_unary_simd(sqrt)
 mag_gen_float_unary_simd(sin)
 mag_gen_float_unary_simd(cos)
 mag_gen_float_unary_simd(tan)
-mag_gen_float_unary_scalar(sinh)
-mag_gen_float_unary_scalar(cosh)
+mag_gen_float_unary_simd(sinh)
+mag_gen_float_unary_simd(cosh)
 mag_gen_float_unary_simd(tanh)
 mag_gen_float_unary_scalar(asin)
 mag_gen_float_unary_scalar(acos)
@@ -392,18 +404,18 @@ mag_gen_float_unary_scalar(atanh)
 mag_gen_float_unary_simd(erf)
 mag_gen_float_unary_scalar(erfc)
 mag_gen_float_unary_simd(exp)
-mag_gen_float_unary_scalar(exp2)
-mag_gen_float_unary_scalar(expm1)
-mag_gen_float_unary_scalar(floor)
-mag_gen_float_unary_scalar(ceil)
-mag_gen_float_unary_scalar(round)
-mag_gen_float_unary_scalar(trunc)
+mag_gen_float_unary_simd(exp2)
+mag_gen_float_unary_simd(expm1)
+mag_gen_float_unary_simd(floor)
+mag_gen_float_unary_simd(ceil)
+mag_gen_float_unary_simd(round)
+mag_gen_float_unary_simd(trunc)
 mag_gen_float_unary_simd(abs)
 mag_gen_float_unary_simd(sgn)
 mag_gen_float_unary_simd(neg)
 mag_gen_float_unary_simd(sqr)
 mag_gen_float_unary_simd(rcp)
-mag_gen_float_unary_scalar(rsqrt)
+mag_gen_float_unary_simd(rsqrt)
 mag_gen_float_unary_simd(step)
 mag_gen_float_unary_simd(sigmoid)
 mag_gen_float_unary_simd(hard_sigmoid)

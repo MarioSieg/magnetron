@@ -19,7 +19,6 @@
 
 #include <string>
 #include <type_traits>
-
 #include <cuda_runtime_api.h>
 
 namespace mag {
@@ -73,7 +72,6 @@ namespace mag {
     physical_device &operator=(physical_device &&) = default;
     virtual ~physical_device();
 
-    /* Creates no CUDA context: every query it makes is context-free, so enumerating all GPUs is cheap. */
     [[nodiscard]] static mag_status_t create(
       mag_error_t *err,
       std::shared_ptr<physical_device> &out,
@@ -81,7 +79,7 @@ namespace mag {
       int ordinal
     );
 
-    [[nodiscard]] mag_status_t ensure_initialized(mag_error_t *err) const; // Lazy on purpose on a 8xB200 box it's very slow to init all devices on boot
+    [[nodiscard]] mag_status_t ensure_initialized(mag_error_t *err) const;
 
     [[nodiscard]] size_t vram() const noexcept { return m_vram; }
     [[nodiscard]] uint32_t compute_capability() const noexcept { return m_cl; }
