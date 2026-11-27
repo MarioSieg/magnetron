@@ -1,3 +1,4 @@
+#include <stdlib.h>
 /*
 ** +---------------------------------------------------------------------+
 ** | (c) 2026 Mario Sieg <mario.sieg.64@gmail.com>                       |
@@ -24,7 +25,8 @@
 static uint32_t mag_cpu_matmul_worker_cap(const mag_command_t *cmd, const mag_cpu_device_t *cpu_dvc) {
   const mag_tensor_t *x = cmd->in[0];
   double flops = 2.0*(double)cmd->out[0]->meta.numel*(double)x->meta.coords.shape[x->meta.coords.rank-1];
-  return flops >= MAG_MATMUL_SMT_FLOPS_THRESHOLD ? cpu_dvc->num_allocated_workers : cpu_dvc->num_core_workers;
+  static double thr = -1; if (thr < 0) { const char *e = getenv("MAG_DBG_SMT_GF"); thr = e ? atof(e)*1e9 : MAG_MATMUL_SMT_FLOPS_THRESHOLD; }
+  return flops >= thr ? cpu_dvc->num_allocated_workers : cpu_dvc->num_core_workers;
 }
 
 static uint32_t mag_cpu_matmul_static_workers(const mag_command_t *cmd, const mag_cpu_device_t *cpu_dvc) {
@@ -99,7 +101,7 @@ mag_op_thread_scaling_info mag_cpu_get_op_thread_scaling_info(mag_opcode_t op) {
     [MAG_OP_CEIL] = {0.5, 10000, 16384},
     [MAG_OP_ROUND] = {0.5, 10000, 16384},
     [MAG_OP_TRUNC] = {0.5, 10000, 16384},
-    [MAG_OP_SOFTMAX] = {0.9, 8192},
+    [MAG_OP_SOFTMAX] = {0.9, 8192, 16384},
     [MAG_OP_RMS_NORM] = {0.9, 8192},
     [MAG_OP_SIGMOID] = {0.5, 8192, 16384},
     [MAG_OP_HARD_SIGMOID] = {0.5, 10000, 16384},

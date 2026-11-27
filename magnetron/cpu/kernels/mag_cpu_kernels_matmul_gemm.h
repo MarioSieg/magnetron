@@ -288,6 +288,42 @@ mag_mm_instantiate_storage(mag_gemm_panel_impl)
     #undef mag_gemm_bdp_dp
     #undef mag_gemm_bdp_dp_row
   }
+
+  static MAG_HOTPROC void mag_gemm_ukernel_bf16dp_da(int64_t kc, const mag_bfloat16_t *restrict a, int64_t lda, const void *pbp, const float *cin, int64_t ldcin, void *out, int64_t ldo, int64_t nv, mag_dtype_t odt) {
+    const mag_bfloat16_t *restrict bp = (const mag_bfloat16_t *)pbp;
+    const mag_bfloat16_t *restrict a4 = a + 4*lda;
+    int64_t lda3 = 3*lda;
+    int64_t npairs = kc>>1;
+    int64_t mv = MAG_GEMM_MR;
+    mag_vf32_t acc[MAG_GEMM_MR][MAG_GEMM_NRV];
+    #define mag_gemm_bda_zero(i, j) acc[i][j] = mag_vf32_zero();
+    #define mag_gemm_bda_zero_row(i) mag_gemm_unroll_nrv(mag_gemm_bda_zero, i)
+    mag_gemm_unroll_mr(mag_gemm_bda_zero_row)
+    #if MAG_GEMM_MR == 8
+      #define mag_gemm_bda_row(i) ((i) == 0 ? a : (i) == 1 ? a+lda : (i) == 2 ? a+2*lda : (i) == 3 ? a+lda3 : (i) == 4 ? a4 : (i) == 5 ? a4+lda : (i) == 6 ? a4+2*lda : a4+lda3)
+    #else
+      #define mag_gemm_bda_row(i) (a + (i)*lda)
+    #endif
+    for (int64_t kp=0; kp < npairs; ++kp) {
+      mag_vbf16_t b[MAG_GEMM_NRV];
+      #define mag_gemm_bda_loadb(i, j) b[j] = mag_vbf16_loadu(bp + (j)*MAG_VBF16_LANES);
+      mag_gemm_unroll_nrv(mag_gemm_bda_loadb, 0)
+      #define mag_gemm_bda_dp(i, j) acc[i][j] = mag_vf32_dpbf16(acc[i][j], av, b[j]);
+      #define mag_gemm_bda_dp_row(i) { \
+        mag_vbf16_t av = mag_vbf16_broadcast_pair(mag_gemm_bda_row(i) + 2*kp); \
+        mag_gemm_unroll_nrv(mag_gemm_bda_dp, i) \
+      }
+      mag_gemm_unroll_mr(mag_gemm_bda_dp_row)
+      bp += MAG_GEMM_NR<<1;
+    }
+    mag_gemm_uk_epilogue(acc)
+    #undef mag_gemm_bda_zero
+    #undef mag_gemm_bda_zero_row
+    #undef mag_gemm_bda_row
+    #undef mag_gemm_bda_loadb
+    #undef mag_gemm_bda_dp
+    #undef mag_gemm_bda_dp_row
+  }
 #endif
 
 typedef void (mag_gemm_pack_a_t)(float *restrict ap, const void *px, int64_t mc, int64_t kc, int64_t sx0, int64_t sx1);
@@ -671,6 +707,46 @@ static void mag_gemm_pick_tiles(int64_t tc, int64_t batch, int64_t M, int64_t N,
   *pnt = nt;
 }
 
+#ifndef MAG_GEMM_MC_DA
+  #define MAG_GEMM_MC_DA 512
+#endif
+
+static void mag_gemm_pick_tiles_da(int64_t tc, int64_t M, int64_t N, int64_t K, int64_t *pmt, int64_t *pnt) {
+  int64_t mt = mag_vmin((int64_t)MAG_GEMM_MC_DA, mag_gemm_round_up(M, MAG_GEMM_MR));
+  int64_t nt = mag_vmin((int64_t)MAG_GEMM_NC, mag_gemm_round_up(N, MAG_GEMM_NR));
+  int64_t want = MAG_GEMM_TILES_PER_THREAD*tc;
+  while (tc > 1 && ((M + mt-1)/mt)*((N + nt-1)/nt) < want) {
+    int64_t nmt = mt, nnt = nt;
+    if (nt > MAG_GEMM_MIN_NT) nnt = mag_vmax((int64_t)MAG_GEMM_MIN_NT, mag_gemm_round_up((nt+1)/2, MAG_GEMM_NR));
+    else if (mt > MAG_GEMM_MIN_MT) nmt = mag_vmax((int64_t)MAG_GEMM_MIN_MT, mag_gemm_round_up((mt+1)/2, MAG_GEMM_MR));
+    else break;
+    if (2*mag_vmin(nmt, M)*mag_vmin(nnt, N)*K < MAG_GEMM_MIN_TILE_FLOPS) break;
+    mt = nmt;
+    nt = nnt;
+  }
+  *pmt = mt;
+  *pnt = nt;
+}
+
+/* Tiles for the packed-A path: A is repacked once per column tile and B once per row tile; pick the grid with enough tiles that minimizes total repacking. */
+static void mag_gemm_pick_tiles_pk(int64_t tc, int64_t M, int64_t N, int64_t K, int64_t *pmt, int64_t *pnt) {
+  int64_t want = MAG_GEMM_TILES_PER_THREAD*tc;
+  int64_t best = INT64_MAX, bmt = mag_vmin((int64_t)MAG_GEMM_MC, mag_gemm_round_up(M, MAG_GEMM_MR)), bnt = mag_vmin((int64_t)MAG_GEMM_NC, mag_gemm_round_up(N, MAG_GEMM_NR));
+  for (int64_t mt=MAG_GEMM_MIN_MT; mt <= MAG_GEMM_MC; mt += MAG_GEMM_MR) {
+    int64_t tm = (M + mt-1)/mt;
+    for (int64_t nt=MAG_GEMM_MIN_NT; nt <= MAG_GEMM_NC; nt += MAG_GEMM_NR) {
+      int64_t tn = (N + nt-1)/nt;
+      if (tm*tn < want || 2*mag_vmin(mt, M)*mag_vmin(nt, N)*K < MAG_GEMM_MIN_TILE_FLOPS) continue;
+      int64_t cost = tn*M + tm*N;
+      if (cost < best) { best = cost; bmt = mt; bnt = nt; }
+      if (mt >= M) break;
+    }
+    if (mt >= M) break;
+  }
+  *pmt = bmt;
+  *pnt = bnt;
+}
+
 static MAG_HOTPROC void mag_gemm_tile(
   const mag_gemm_fmt_t *f,
   mag_dtype_t odt,
@@ -690,6 +766,10 @@ static MAG_HOTPROC void mag_gemm_tile(
   int64_t mbt = m1-m0;
   int64_t nct = n1-n0;
   int64_t ldc = mag_gemm_round_up(nct, MAG_GEMM_NR);
+  bool direct_a = false;
+  #if MAG_HAS_NATIVE_DPBF16
+    direct_a = f->pairs && sx1 == 1 && !(K & 1) && !(KC & 1);
+  #endif
   for (int64_t pc=0; pc < K; pc += KC) {
     int64_t kct = mag_vmin(KC, K-pc);
     int64_t kd = mag_gemm_kdepth(f, kct);
@@ -700,7 +780,7 @@ static MAG_HOTPROC void mag_gemm_tile(
     if (pack_b || pc)
       for (int64_t jr=0; jr < nct; jr += MAG_GEMM_NR)
         (*f->panel)(bp + jr/MAG_GEMM_NR*b_panel, yb + (pc*sy0 + (n0+jr)*sy1)*el, mag_vmin((int64_t)MAG_GEMM_NR, nct-jr), MAG_GEMM_NR, kct, sy1, sy0);
-    for (int64_t ir=0; ir < mbt; ir += MAG_GEMM_MR)
+    for (int64_t ir=direct_a ? mbt/MAG_GEMM_MR*MAG_GEMM_MR : 0; ir < mbt; ir += MAG_GEMM_MR)
       (*f->panel)(ap + ir/MAG_GEMM_MR*a_panel, xb + ((m0+ir)*sx0 + pc*sx1)*el, mag_vmin((int64_t)MAG_GEMM_MR, mbt-ir), MAG_GEMM_MR, kct, sx0, sx1);
     for (int64_t jr=0; jr < nct; jr += MAG_GEMM_NR) {
       const uint8_t *bpp = bp + jr/MAG_GEMM_NR*b_panel;
@@ -708,6 +788,14 @@ static MAG_HOTPROC void mag_gemm_tile(
       for (int64_t ir=0; ir < mbt; ir += MAG_GEMM_MR) {
         float *c = cc + ir*ldc + jr;
         const float *cin = first ? NULL : c;
+        #if MAG_HAS_NATIVE_DPBF16
+          if (direct_a && ir+MAG_GEMM_MR <= mbt) {
+            const mag_bfloat16_t *arow = (const mag_bfloat16_t *)xb + (m0+ir)*sx0 + pc;
+            if (last) mag_gemm_ukernel_bf16dp_da(kct, arow, sx0, bpp, cin, ldc, rt + (ir*N + jr)*oel, N, nv, odt);
+            else mag_gemm_ukernel_bf16dp_da(kct, arow, sx0, bpp, cin, ldc, c, ldc, MAG_GEMM_NR, MAG_DTYPE_FLOAT32);
+            continue;
+          }
+        #endif
         if (last) (*f->ukernel)(kct, ap + ir/MAG_GEMM_MR*a_panel, bpp, cin, ldc, rt + (ir*N + jr)*oel, N, mag_vmin((int64_t)MAG_GEMM_MR, mbt-ir), nv, odt);
         else (*f->ukernel)(kct, ap + ir/MAG_GEMM_MR*a_panel, bpp, cin, ldc, c, ldc, MAG_GEMM_MR, MAG_GEMM_NR, MAG_DTYPE_FLOAT32);
       }
@@ -789,7 +877,9 @@ static MAG_HOTPROC void mag_matmul_gemm_impl(
     return;
   }
   int64_t mt, nt;
-  mag_gemm_pick_tiles(tc, batch, M, N, K, el, !thin, &mt, &nt);
+  if (!thin && batch == 1 && fmt->pairs && sx1 == 1 && !(K & 1)) mag_gemm_pick_tiles_da(tc, M, N, K, &mt, &nt);
+  else if (!thin && batch == 1 && tc > 1 && M*N*K >= (16ll<<20)) mag_gemm_pick_tiles_pk(tc, M, N, K, &mt, &nt);
+  else mag_gemm_pick_tiles(tc, batch, M, N, K, el, !thin, &mt, &nt);
   int64_t tiles_m = (M + mt-1)/mt;
   int64_t tiles_n = (N + nt-1)/nt;
   int64_t tiles_per_batch = tiles_m*tiles_n;
@@ -809,11 +899,16 @@ static MAG_HOTPROC void mag_matmul_gemm_impl(
   bool b_reusable = !thin && K <= MAG_GEMM_KC;
   int64_t packed_batch = -1;
   int64_t packed_jc = -1;
-  for (int64_t t=payload->thread_idx; t < total; t = tc + mag_tile_sched_acquire_next(payload->tile_sched)) {
+
+  bool affine = batch > 1;
+  mag_tile_sched_t *sched = payload->tile_sched;
+  mag_tile_iter_t it = mag_tile_iter_init(payload->thread_idx, tc, total);
+  for (int64_t t = affine ? mag_tile_iter_next(sched, &it) : payload->thread_idx; t >= 0 && t < total;
+       t = affine ? mag_tile_iter_next(sched, &it) : tc + mag_tile_sched_acquire_next(sched)) {
     int64_t b = t/tiles_per_batch;
     int64_t rem = t%tiles_per_batch;
-    int64_t jc = rem/tiles_m;
-    int64_t ic = rem%tiles_m;
+    int64_t jc = affine ? rem%tiles_n : rem/tiles_m;
+    int64_t ic = affine ? rem/tiles_n : rem%tiles_m;
     void *tpr = pr;
     const void *tpx = px;
     const void *tpy = py;

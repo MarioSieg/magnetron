@@ -28,6 +28,8 @@ typedef mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) struct mag_tile_sched_t {
   mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) volatile mag_atomic64_t tile_idx;
   mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) volatile mag_atomic64_t arrive;
   void *scratch;
+  uint8_t *steal;       /* Per-thread claim cursors (one int64 every steal_stride bytes, zeroed per op), NULL when single threaded */
+  size_t steal_stride;
 } mag_tile_sched_t;
 
 static inline int64_t mag_tile_sched_acquire_next(mag_tile_sched_t *sched) {
@@ -52,6 +54,33 @@ static inline void mag_tile_sched_barrier_n(mag_tile_sched_t *sched, int64_t thr
     mag_cpu_pause();
     if (++spins > 4096) { mag_curr_thread_yield(); spins = 0; }
   }
+}
+
+typedef struct mag_tile_iter_t {
+  int64_t ti, tc, total, victim;
+} mag_tile_iter_t;
+
+static inline mag_tile_iter_t mag_tile_iter_init(int64_t ti, int64_t tc, int64_t total) {
+  return (mag_tile_iter_t){ti, tc, total, 0};
+}
+
+static inline int64_t mag_tile_iter_next(mag_tile_sched_t *sched, mag_tile_iter_t *it) {
+  if (!sched->steal || it->tc <= 1) {
+    if (it->tc <= 1) return it->victim < it->total ? it->victim++ : -1;
+    int64_t t = it->victim++ ? it->tc + mag_tile_sched_acquire_next(sched) : it->ti;
+    return t < it->total ? t : -1;
+  }
+  for (; it->victim < it->tc; ++it->victim) {
+    int64_t j = it->ti + it->victim;
+    if (j >= it->tc) j -= it->tc;
+    int64_t s0 = j*it->total/it->tc, s1 = (j+1)*it->total/it->tc;
+    if (s0 >= s1) continue;
+    volatile mag_atomic64_t *cur = (volatile mag_atomic64_t *)(sched->steal + (size_t)j*sched->steal_stride);
+    if (mag_atomic64_load(cur, MAG_MO_RELAXED) >= s1-s0) continue;
+    int64_t k = mag_atomic64_fetch_add(cur, 1, MAG_MO_RELAXED);
+    if (s0+k < s1) return s0+k;
+  }
+  return -1;
 }
 
 typedef struct mag_kernel_payload_t {

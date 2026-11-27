@@ -109,7 +109,8 @@ mag_gen_rms_norm(mag_float8_e4m3fn_t, float8_e4m3fn, mag_vf32_loadu_float8_e4m3f
       for (int64_t k=0; k < d; ++k) outer *= r->meta.coords.shape[k]; \
       int64_t work = outer*inner; \
       int64_t ch = (work + payload->thread_num - 1)/payload->thread_num; \
-      ch = (ch + 15)&~(int64_t)15; \
+      int64_t cl = mag_vmax((int64_t)16, (int64_t)(MAG_DESTRUCTIVE_INTERFERENCE_SIZE/sizeof(T)));\
+      ch = (ch + cl - 1)/cl*cl; \
       int64_t wa = mag_vmin(payload->thread_idx*ch, work), wb = mag_vmin(wa + ch, work); \
       float mx[256], sm[256]; \
       int64_t bw = mag_vmax((int64_t)16, mag_vmin((int64_t)256, ((int64_t)(256<<10)/(D*(int64_t)sizeof(float)))&~(int64_t)15)); \
