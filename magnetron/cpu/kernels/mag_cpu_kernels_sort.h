@@ -9,20 +9,7 @@
 ** +---------------------------------------------------------------------+
 */
 
-#define mag_topk_gt(a, b) (((a) != (a)) ? ((b) == (b)) : ((b) == (b) && (a) > (b)))
-#define mag_topk_eq(a, b) (((a) != (a)) ? ((b) != (b)) : ((a) == (b)))
-
-static MAG_AINLINE uint64_t mag_topk_key_f32(float f) {
-  uint32_t u; memcpy(&u, &f, sizeof(u));
-  uint32_t a = 0x7fffffffu&u;
-  u = a ? u : 0;
-  uint32_t m = (uint32_t)((int32_t)u>>31);
-  uint64_t key = (uint64_t)(u^(m|0x80000000u));
-  return a > 0x7f800000u ? UINT64_MAX : key;
-}
-#define mag_topk_key_signed(x) ((uint64_t)(int64_t)(x)^UINT64_C(0x8000000000000000))
-#define mag_topk_key_unsigned(x) ((uint64_t)(x))
-#define mag_topk_better(ka, ia, kb, ib) ((ka) > (kb) || ((ka) == (kb) && (ia) < (ib)))
+#define mag_ordkey_f8(x) mag_ordkey_f32(mag_float8_e4m3fn_to_float32(x)) /* Backend specific fp8 decode */
 
 typedef struct mag_topk_ent_t { uint64_t key; int64_t idx; } mag_topk_ent_t;
 
@@ -230,55 +217,20 @@ static MAG_AINLINE void mag_topk_sift_down(mag_topk_ent_t *h, int64_t n, int64_t
     return MAG_OK; \
   }
 
-static MAG_AINLINE uint64_t mag_topk_key_h16(uint16_t b, uint16_t inf_bits) {
-  uint32_t a = b & 0x7fffu;
-  uint32_t u = a ? b : 0;
-  uint32_t m = (0x8000u&u) ? 0xffffu : 0;
-  uint64_t key = (uint64_t)((u^(m|0x8000u))&0xffffu);
-  return a > inf_bits ? UINT64_MAX : key;
-}
-#define mag_topk_key_f16(x) mag_topk_key_h16((x).bits, 0x7c00)
-#define mag_topk_key_bf16(x) mag_topk_key_h16((x).bits, 0x7f80)
-#define mag_topk_key_f8(x) mag_topk_key_f32(mag_float8_e4m3fn_to_float32(x))
-mag_gen_stub_topk(float, float32, mag_topk_key_f32)
-mag_gen_stub_topk(mag_float16_t, float16, mag_topk_key_f16)
-mag_gen_stub_topk(mag_bfloat16_t, bfloat16, mag_topk_key_bf16)
-mag_gen_stub_topk(mag_float8_e4m3fn_t, float8_e4m3fn, mag_topk_key_f8)
-mag_gen_stub_topk(uint8_t, uint8, mag_topk_key_unsigned)
-mag_gen_stub_topk(int8_t, int8, mag_topk_key_signed)
-mag_gen_stub_topk(uint16_t, uint16, mag_topk_key_unsigned)
-mag_gen_stub_topk(int16_t, int16, mag_topk_key_signed)
-mag_gen_stub_topk(uint32_t, uint32, mag_topk_key_unsigned)
-mag_gen_stub_topk(int32_t, int32, mag_topk_key_signed)
-mag_gen_stub_topk(uint64_t, uint64, mag_topk_key_unsigned)
-mag_gen_stub_topk(int64_t, int64, mag_topk_key_signed)
+mag_gen_stub_topk(float, float32, mag_ordkey_f32)
+mag_gen_stub_topk(mag_float16_t, float16, mag_ordkey_f16)
+mag_gen_stub_topk(mag_bfloat16_t, bfloat16, mag_ordkey_bf16)
+mag_gen_stub_topk(mag_float8_e4m3fn_t, float8_e4m3fn, mag_ordkey_f8)
+mag_gen_stub_topk(uint8_t, uint8, mag_ordkey_u)
+mag_gen_stub_topk(int8_t, int8, mag_ordkey_s8)
+mag_gen_stub_topk(uint16_t, uint16, mag_ordkey_u)
+mag_gen_stub_topk(int16_t, int16, mag_ordkey_s16)
+mag_gen_stub_topk(uint32_t, uint32, mag_ordkey_u)
+mag_gen_stub_topk(int32_t, int32, mag_ordkey_s32)
+mag_gen_stub_topk(uint64_t, uint64, mag_ordkey_u)
+mag_gen_stub_topk(int64_t, int64, mag_ordkey_s64)
 
 #undef mag_gen_stub_topk
-
-static MAG_AINLINE uint32_t mag_sort_key_f32(float f) {
-  uint32_t u; memcpy(&u, &f, sizeof(u));
-  uint32_t a = u & 0x7fffffffu;
-  u = a ? u : 0;
-  uint32_t m = (uint32_t)((int32_t)u >> 31);
-  uint32_t key = u^(m|0x80000000u);
-  return a > 0x7f800000u ? 0xffffffffu : key;
-}
-static MAG_AINLINE uint32_t mag_sort_key_h16(uint16_t b, uint16_t inf_bits) {
-  uint32_t a = b & 0x7fffu;
-  uint32_t u = a ? b : 0;
-  uint32_t m = (u & 0x8000u) ? 0xffffu : 0;
-  uint32_t key = (u^(m|0x8000u)) & 0xffffu;
-  return a > inf_bits ? 0xffffu : key;
-}
-#define mag_sort_key_f32x(x) mag_sort_key_f32(x)
-#define mag_sort_key_f16(x) mag_sort_key_h16((x).bits, 0x7c00)
-#define mag_sort_key_bf16(x) mag_sort_key_h16((x).bits, 0x7f80)
-#define mag_sort_key_f8(x) mag_sort_key_f32(mag_float8_e4m3fn_to_float32(x))
-#define mag_sort_key_u(x) (x)
-#define mag_sort_key_s8(x) ((uint32_t)(uint8_t)((uint8_t)(x) ^ 0x80u))
-#define mag_sort_key_s16(x) ((uint32_t)(uint16_t)((uint16_t)(x) ^ 0x8000u))
-#define mag_sort_key_s32(x) ((uint32_t)(x) ^ 0x80000000u)
-#define mag_sort_key_s64(x) ((uint64_t)(x) ^ UINT64_C(0x8000000000000000))
 
 #define mag_gen_stub_sort(T, TF, KT, KEY, KBITS) \
   static MAG_HOTPROC mag_status_t mag_sort_impl_##TF(mag_error_t *err, const mag_kernel_payload_t *payload, bool with_values) { \
@@ -377,17 +329,17 @@ static MAG_AINLINE uint32_t mag_sort_key_h16(uint16_t b, uint16_t inf_bits) {
     return mag_sort_impl_##TF(err, payload, false); \
   }
 
-mag_gen_stub_sort(float, float32, uint32_t, mag_sort_key_f32x, 32)
-mag_gen_stub_sort(mag_float16_t, float16, uint32_t, mag_sort_key_f16, 16)
-mag_gen_stub_sort(mag_bfloat16_t, bfloat16, uint32_t, mag_sort_key_bf16, 16)
-mag_gen_stub_sort(mag_float8_e4m3fn_t, float8_e4m3fn, uint32_t, mag_sort_key_f8, 32)
-mag_gen_stub_sort(uint8_t, uint8, uint32_t, mag_sort_key_u, 8)
-mag_gen_stub_sort(int8_t, int8, uint32_t, mag_sort_key_s8, 8)
-mag_gen_stub_sort(uint16_t, uint16, uint32_t, mag_sort_key_u, 16)
-mag_gen_stub_sort(int16_t, int16, uint32_t, mag_sort_key_s16, 16)
-mag_gen_stub_sort(uint32_t, uint32, uint32_t, mag_sort_key_u, 32)
-mag_gen_stub_sort(int32_t, int32, uint32_t, mag_sort_key_s32, 32)
-mag_gen_stub_sort(uint64_t, uint64, uint64_t, mag_sort_key_u, 64)
-mag_gen_stub_sort(int64_t, int64, uint64_t, mag_sort_key_s64, 64)
+mag_gen_stub_sort(float, float32, uint32_t, mag_ordkey_f32, 32)
+mag_gen_stub_sort(mag_float16_t, float16, uint32_t, mag_ordkey_f16, 16)
+mag_gen_stub_sort(mag_bfloat16_t, bfloat16, uint32_t, mag_ordkey_bf16, 16)
+mag_gen_stub_sort(mag_float8_e4m3fn_t, float8_e4m3fn, uint32_t, mag_ordkey_f8, 32)
+mag_gen_stub_sort(uint8_t, uint8, uint32_t, mag_ordkey_u, 8)
+mag_gen_stub_sort(int8_t, int8, uint32_t, mag_ordkey_s8, 8)
+mag_gen_stub_sort(uint16_t, uint16, uint32_t, mag_ordkey_u, 16)
+mag_gen_stub_sort(int16_t, int16, uint32_t, mag_ordkey_s16, 16)
+mag_gen_stub_sort(uint32_t, uint32, uint32_t, mag_ordkey_u, 32)
+mag_gen_stub_sort(int32_t, int32, uint32_t, mag_ordkey_s32, 32)
+mag_gen_stub_sort(uint64_t, uint64, uint64_t, mag_ordkey_u, 64)
+mag_gen_stub_sort(int64_t, int64, uint64_t, mag_ordkey_s64, 64)
 
 #undef mag_gen_stub_sort

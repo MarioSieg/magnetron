@@ -288,6 +288,49 @@ static MAG_AINLINE int mag_popcnt64(uint64_t x) {
 #endif
 }
 
+static MAG_CUDA_DEVICE MAG_AINLINE float mag_fminf_nan(float a, float b) { return a != a || b != b ? a+b : fminf(a, b); }
+static MAG_CUDA_DEVICE MAG_AINLINE float mag_fmaxf_nan(float a, float b) { return a != a || b != b ? a+b : fmaxf(a, b); }
+
+static MAG_CUDA_DEVICE MAG_AINLINE float mag_clampf(float v, float lo, float hi) {
+  float o = (v < lo ? lo : v) > hi ? hi : (v < lo ? lo : v);
+  if (lo != lo || hi != hi) o = lo != lo ? lo : hi;
+  return o;
+}
+
+static MAG_CUDA_DEVICE MAG_AINLINE float mag_lerpf(float s, float e, float w) {
+  float d = e - s;
+  return fabsf(w) < .5f ? s + w*d : e - d*(1.f - w);
+}
+
+/* Order preserving keys (native width, NaN -> max key, ignore +-0) */
+
+static MAG_CUDA_DEVICE MAG_AINLINE uint32_t mag_ordkey_f32(float f) {
+  union { float f; uint32_t u; } castor = {.f=f};
+  uint32_t u=castor.u;
+  uint32_t a = 0x7fffffffu&u;
+  u = a ? u : 0;
+  uint32_t m = (uint32_t)((int32_t)u>>31);
+  uint32_t key = u^(m|0x80000000u);
+  return a > 0x7f800000u ? 0xffffffffu : key;
+}
+
+static MAG_CUDA_DEVICE MAG_AINLINE uint32_t mag_ordkey_h16(uint16_t b, uint16_t inf_bits) {
+  uint32_t a = b & 0x7fffu;
+  uint32_t u = a ? b : 0;
+  uint32_t m = (0x8000u&u)?0xffffu : 0;
+  uint32_t key = (u^(m|0x8000u))&0xffffu;
+  return a > inf_bits ? 0xffffu : key;
+}
+
+#define mag_ordkey_f16(x) mag_ordkey_h16((x).bits, 0x7c00)
+#define mag_ordkey_bf16(x) mag_ordkey_h16((x).bits, 0x7f80)
+#define mag_ordkey_u(x) (x)
+#define mag_ordkey_s8(x) ((uint32_t)(uint8_t)((uint8_t)(x)^0x80u))
+#define mag_ordkey_s16(x) ((uint32_t)(uint16_t)((uint16_t)(x)^0x8000u))
+#define mag_ordkey_s32(x) ((uint32_t)(x)^0x80000000u)
+#define mag_ordkey_s64(x) ((uint64_t)(x)^UINT64_C(0x8000000000000000))
+#define mag_topk_better(ka, ia, kb, ib) ((ka) > (kb) || ((ka) == (kb) && (ia) < (ib)))
+
 #ifdef __cplusplus
 }
 #endif
