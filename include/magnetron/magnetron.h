@@ -3026,6 +3026,34 @@ extern MAG_EXPORT mag_status_t mag_matmul(mag_error_t *err, mag_tensor_t **out_r
 extern MAG_EXPORT mag_status_t mag_rms_norm(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *weight, double eps, double weight_offset);
 
 /**
+ * Fused gated RMS normalization over the last dim: out = rms_norm(x, weight, eps, weight_offset) * silu(gate).
+ * One kernel, float32 throughout with a single rounding to the dtype of @p x (the unfused chain rounds after the norm).
+ * This is the output norm of Gated DeltaNet / Qwen3.5 linear attention. Differentiable in x, weight and gate.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_result Receives the result, shape and dtype of @p x; the caller owns one reference.
+ * @param x Floating point input of rank >= 1.
+ * @param weight Optional 1D gain of size x.shape[-1], cast to the dtype of @p x if it differs.
+ * @param gate Floating point tensor of the same shape as @p x, cast to the dtype of @p x if it differs. NULL is plain rms_norm.
+ * @param eps Added to the mean square before the square root, must be >= 0.
+ * @param weight_offset Added to @p weight, ignored when @p weight is NULL.
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_rms_norm_gated(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *weight, mag_tensor_t *gate, double eps, double weight_offset);
+
+/**
+ * Fused SwiGLU gating, silu(x) * y element-wise with broadcasting, computed in float32 and rounded once.
+ * Replaces the silu + mul pair of gated MLPs (Llama, Qwen) and skips the silu temporary. Differentiable in x and y.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_result Receives the result in the promoted floating point dtype of @p x and @p y; the caller owns one reference.
+ * @param x Gate input, passed through silu.
+ * @param y Linear (up projection) input.
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_swiglu(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *y);
+
+/**
  * L2 normalization along @p dim: out = x * rsqrt(sum(x^2) + eps), accumulated in float32, dtype of @p x.
  * This is the eps-inside-the-root form used by linear attention (FLA, Gated DeltaNet), not torch's x / max(||x||, eps).
  * Runs the fused RMS norm kernel with the sum of squares unscaled. Differentiable.

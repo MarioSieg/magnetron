@@ -190,25 +190,23 @@ void mag_ternary_vectorization_plan_step(const mag_ternary_vectorization_plan_t 
   *zb = zi;
 }
 
-static int64_t mag_stride_mag(int64_t s) { return s < 0 ? -s : s; }
-
 bool mag_tile_plan_init(mag_tile_plan_t *p, const mag_tensor_t *r, const int64_t *rt, const int64_t *xt, const int64_t *yt, int64_t tile) {
   int64_t rank = r->meta.coords.rank;
   const int64_t *rs = r->meta.coords.shape;
   int64_t a = -1, b = -1;
   for (int64_t d=0; d < rank; ++d) {
     if (rs[d] <= 1) continue;
-    if (a < 0 || mag_stride_mag(rt[d]) < mag_stride_mag(rt[a])) a = d;
+    if (a < 0 || labs(rt[d]) < labs(rt[a])) a = d;
   }
   if (a < 0) return false;
   for (int64_t d=0; d < rank; ++d) {
     if (rs[d] <= 1 || d == a) continue;
-    if (mag_stride_mag(xt[d]) == 1 || (yt && mag_stride_mag(yt[d]) == 1)) { b = d; break; }
+    if (labs(xt[d]) == 1 || (yt && labs(yt[d]) == 1)) { b = d; break; }
   }
   if (b < 0) {
     for (int64_t d=0; d < rank; ++d) {
       if (rs[d] <= 1 || d == a) continue;
-      if (b < 0 || mag_stride_mag(rt[d]) < mag_stride_mag(rt[b])) b = d;
+      if (b < 0 || labs(rt[d]) < labs(rt[b])) b = d;
     }
   }
   if (b < 0) return false;
@@ -235,4 +233,71 @@ void mag_tile_plan_origin(const mag_tile_plan_t *p, int64_t i, int64_t *o) {
     i /= p->grid[d];
     o[d] = d == p->a || d == p->b ? c*p->tile : c;
   }
+}
+
+bool mag_strided_plan_init(mag_strided_plan_t *p, const mag_tensor_t *r, const mag_tensor_t *const *ins, int nin) {
+  int64_t rank = r->meta.coords.rank;
+  if (nin < 1 || nin > MAG_STRIDED_PLAN_MAX_IN) return false;
+  const int64_t *rs = r->meta.coords.shape;
+  const int64_t *rt = r->meta.coords.strides;
+  int64_t st[MAG_STRIDED_PLAN_MAX_IN][MAG_MAX_DIMS];
+  for (int k=0; k < nin; ++k) {
+    const mag_tensor_t *t = ins[k];
+    int64_t tr = t->meta.coords.rank;
+    if (tr > rank) return false;
+    int64_t d0 = rank - tr;
+    for (int64_t dim=0; dim < rank; ++dim) {
+      int64_t sz = dim < d0 ? 1 : t->meta.coords.shape[dim-d0];
+      if (sz != 1 && sz != rs[dim]) return false;
+      st[k][dim] = sz == 1 ? 0 : t->meta.coords.strides[dim-d0];
+    }
+  }
+  int64_t step[MAG_STRIDED_PLAN_MAX_IN] = {0};
+  bool init = false;
+  int64_t inner = 1;
+  int64_t dim = rank-1;
+  for (; dim >= 0; --dim) {
+    if (rs[dim] == 1) continue;
+    if (rt[dim] != inner) break;
+    if (!init) {
+      for (int k=0; k < nin; ++k) step[k] = st[k][dim];
+      init = true;
+    } else {
+      bool ok = true;
+      for (int k=0; k < nin; ++k) if (st[k][dim] != step[k]*inner) { ok = false; break; }
+      if (!ok) break;
+    }
+    inner *= rs[dim];
+  }
+  if (inner < 16) return false;
+  bool strided = false;
+  for (int k=0; k < nin; ++k) {
+    if (step[k] < 0 || step[k] > 16) return false;
+    strided |= step[k] > 1;
+  }
+  if (!strided) return false;
+  p->inner = inner;
+  p->nin = nin;
+  p->outer_rank = dim+1;
+  for (int k=0; k < MAG_STRIDED_PLAN_MAX_IN; ++k) p->step[k] = k < nin ? step[k] : 0;
+  for (int64_t kax=0; kax <= dim; ++kax) {
+    p->shape[kax] = rs[kax];
+    p->rstr[kax] = rs[kax] == 1 ? 0 : rt[kax];
+    for (int k=0; k < MAG_STRIDED_PLAN_MAX_IN; ++k) p->istr[k][kax] = k < nin ? st[k][kax] : 0;
+  }
+  return true;
+}
+
+void mag_strided_plan_step(const mag_strided_plan_t *p, int64_t o, int64_t *rb, int64_t *ib) {
+  int64_t ri = 0, i0 = 0, i1 = 0, i2 = 0;
+  for (int64_t dim=p->outer_rank-1; dim >= 0; --dim) {
+    int64_t ax = o%p->shape[dim];
+    o /= p->shape[dim];
+    ri += ax*p->rstr[dim];
+    i0 += ax*p->istr[0][dim];
+    i1 += ax*p->istr[1][dim];
+    i2 += ax*p->istr[2][dim];
+  }
+  *rb = ri;
+  ib[0] = i0; ib[1] = i1; ib[2] = i2;
 }

@@ -156,8 +156,7 @@ class RMSNormGated(RMSNorm):
         super().__init__(dim=dim, eps=eps, dtype=dtype, weight_init=weight_init, gamma_offset=gamma_offset)
 
     def forward(self, x: Tensor, gate: Tensor) -> Tensor:
-        h = super().forward(x)
-        return (h.cast(dtype.float32) * gate.cast(dtype.float32).silu()).cast(x.dtype)
+        return x.rms_norm(self.weight, eps=self.eps, weight_offset=self.gamma_offset, gate=gate)
 
 
 class LayerNorm(Module):

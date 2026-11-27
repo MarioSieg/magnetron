@@ -13,6 +13,9 @@
 #include "mag_cpu_kernel_data.h"
 #include "mag_cpu_numa.h"
 #include "mag_cpu_phase_fence.h"
+#include "mag_cpu_tls_arena.h"
+
+extern MAG_THREAD_LOCAL mag_scratch_arena_t mag_tls_arena;
 
 #include <core/mag_alloc.h>
 #include <core/mag_tensor.h>
@@ -75,6 +78,7 @@ static MAG_HOTPROC void mag_worker_thread_entry(void *arg) {
   /*mag_thread_set_prio(pool->sched_prio);*/
   if (mag_numa_is_numa(pool->numa_ctrl)) /* Pin numa affinity if numa system */
     mag_numa_pin_thread_affinity(pool->numa_ctrl, payload->thread_idx);
+  mag_scratch_arena_reserve(&mag_tls_arena, 1u<<20); /* warm the per thread scratch arena (and allocator thread state) before the first op */
   mag_atomic32_fetch_add(&pool->num_workers_online, 1, MAG_MO_SEQ_CST);
   while (mag_likely(mag_worker_await_work(worker, pool)))  /* Main work loop: wait, work, signal stat */
     mag_worker_exec_and_broadcast(err, pool, kernels, payload, stat);
@@ -210,7 +214,10 @@ mag_status_t mag_threadpool_parallel_compute(mag_error_t *err, mag_thread_pool_t
   mag_assert2(pool != NULL);
   if (err) memset(err, 0, sizeof(*err));
   mag_threadpool_clear_worker_status(pool, num_active_workers);
+  mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) uint8_t op_scratch[MAG_CPU_OP_SCRATCH_SIZE];
   mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) mag_tile_sched_t tile_sched = {0};
+  tile_sched.scratch = op_scratch;
+  tile_sched.scratch = op_scratch;
   mag_threadpool_kickoff(pool, cmd, num_active_workers, &tile_sched); /* Kick off workers */
   mag_worker_exec_and_broadcast(err, pool, pool->kernels, &pool->workers->payload, &pool->workers[0].stat); /* Main thread does work too */
   mag_threadpool_barrier(pool); /* Wait for all workers to finish */

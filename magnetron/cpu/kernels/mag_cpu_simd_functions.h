@@ -28,7 +28,7 @@ static MAG_AINLINE mag_vf32_t mag_vf32_exp(mag_vf32_t x) {
   mag_vf32_t s1 = mag_vf32_reinterpret_from_vi32(mag_vi32_add(d, mag_vi32_splat((int32_t)0x7f000000u)));
   mag_vf32_t s2 = mag_vf32_reinterpret_from_vi32(mag_vi32_sub(e, d));
   mag_vmask32_t extreme = mag_vf32_cmpgt(mag_vf32_abs(n), mag_vf32_splat(192.0f));
-  mag_vf32_t medium = mag_vf32_mul(mag_vf32_fmadd(s2, j, s2), s1); /* (s2 + s2*j)*s1 */
+  mag_vf32_t medium = mag_vf32_mul(mag_vf32_fmadd(s2, j, s2), s1);
   mag_vf32_t huge = mag_vf32_mul(s1, s1);
   return mag_vf32_blend(extreme, huge, mag_vf32_blend(c, medium, fast));
 }
@@ -70,9 +70,37 @@ static MAG_AINLINE mag_vf32_t mag_vf32_erf(mag_vf32_t x) {
   return mag_vf32_blend(big, mag_vf32_or(r, sign), small);
 }
 
-static MAG_AINLINE mag_vf32_t mag_vf32_gelu(mag_vf32_t x) {
-  mag_vf32_t e = mag_vf32_erf(mag_vf32_mul(x, mag_vf32_splat(MAG_INVSQRT2)));
-  return mag_vf32_mul(mag_vf32_mul(mag_vf32_splat(0.5f), x), mag_vf32_add(mag_vf32_splat(1.0f), e));
+static MAG_AINLINE mag_vf32_t mag_vf32_exp_nonpos(mag_vf32_t x) {
+  x = mag_vf32_max(x, mag_vf32_splat(-87.0f));
+  mag_vf32_t r = mag_vf32_splat(0x1.8p23f);
+  mag_vf32_t z = mag_vf32_fmadd(x, mag_vf32_splat(0x1.715476p+0f), r);
+  mag_vf32_t n = mag_vf32_sub(z, r);
+  mag_vf32_t b = mag_vf32_fnmadd(n, mag_vf32_splat(0x1.7f7d1cp-20f), mag_vf32_fnmadd(n, mag_vf32_splat(0x1.62e4p-1f), x));
+  mag_vi32_t e = mag_vi32_slli(mag_vi32_reinterpret_from_vf32(z), 23);
+  mag_vf32_t k = mag_vf32_reinterpret_from_vi32(mag_vi32_add(e, mag_vi32_reinterpret_from_vf32(mag_vf32_splat(1.0f))));
+  mag_vf32_t u = mag_vf32_mul(b, b);
+  mag_vf32_t p = mag_vf32_fmadd(mag_vf32_splat(0x1.555e66p-3f), b, mag_vf32_splat(0x1.fffdb6p-2f));
+  mag_vf32_t q = mag_vf32_fmadd(mag_vf32_splat(0x1.0e4020p-7f), b, mag_vf32_splat(0x1.573e2ep-5f));
+  q = mag_vf32_fmadd(q, u, p);
+  mag_vf32_t j = mag_vf32_fmadd(q, u, mag_vf32_mul(mag_vf32_splat(0x1.ffffecp-1f), b));
+  return mag_vf32_fmadd(k, j, k);
+}
+
+static MAG_AINLINE mag_vf32_t mag_vf32_gelu(mag_vf32_t x) { /* GELU with the Abramowitz-Stegun 7.1.26 erf */
+  mag_vf32_t z = mag_vf32_mul(x, mag_vf32_splat(MAG_INVSQRT2));
+  mag_vf32_t az = mag_vf32_min(mag_vf32_abs(z), mag_vf32_splat(10.0f));
+  mag_vf32_t d = mag_vf32_fmadd(mag_vf32_splat(0.3275911f), az, mag_vf32_splat(1.0f));
+  mag_vf32_t t = mag_vf32_rcp_refine_step(d, mag_vf32_rcp_approx(d));
+  t = mag_vf32_rcp_refine_step(d, t);
+  mag_vf32_t poly = mag_vf32_fmadd(mag_vf32_splat(1.061405429f), t, mag_vf32_splat(-1.453152027f));
+  poly = mag_vf32_fmadd(poly, t, mag_vf32_splat(1.421413741f));
+  poly = mag_vf32_fmadd(poly, t, mag_vf32_splat(-0.284496736f));
+  poly = mag_vf32_fmadd(poly, t, mag_vf32_splat(0.254829592f));
+  poly = mag_vf32_mul(poly, t);
+  mag_vf32_t e = mag_vf32_exp_nonpos(mag_vf32_sub(mag_vf32_zero(), mag_vf32_mul(az, az)));
+  mag_vf32_t erfa = mag_vf32_fnmadd(poly, e, mag_vf32_splat(1.0f));
+  mag_vf32_t erf = mag_vf32_or(erfa, mag_vf32_and(z, mag_vf32_signmask()));
+  return mag_vf32_mul(mag_vf32_mul(mag_vf32_splat(0.5f), x), mag_vf32_add(mag_vf32_splat(1.0f), erf));
 }
 
 static MAG_AINLINE void mag_vf32_sincos(mag_vf32_t x, mag_vf32_t *s, mag_vf32_t *c) {
@@ -112,7 +140,7 @@ static MAG_AINLINE void mag_vf32_sincos(mag_vf32_t x, mag_vf32_t *s, mag_vf32_t 
   mag_vf32_t cc = mag_vf32_blend(poly_mask, y, y2);
   *s = mag_vf32_xor(ss, sign_bit_sin);
   *c = mag_vf32_xor(cc, sign_bit_cos);
-  mag_vmask32_t big = mag_vf32_cmpge(mag_vf32_abs(x0), mag_vf32_splat(8192.0f)); /* The 3 term Cody-Waite reduction is only accurate for |x| < 8192, if above use libm, rare case anyway! */
+  mag_vmask32_t big = mag_vf32_cmpge(mag_vf32_abs(x0), mag_vf32_splat(8192.0f)); /* 3 term Cody-Waite reduction */
   if (mag_unlikely(mag_vmask32_any(big))) {
     float xs[MAG_VF32_LANES], sv[MAG_VF32_LANES], cv[MAG_VF32_LANES];
     mag_vf32_storeu(xs, x0);
@@ -232,7 +260,9 @@ static MAG_AINLINE mag_vf32_t mag_vf32_cos(mag_vf32_t x) {
   return c;
 }
 
-static MAG_AINLINE mag_vmask32_t mag_vf32_isfinite(mag_vf32_t x) { return mag_vf32_cmplt(mag_vf32_abs(x), mag_vf32_splat(INFINITY)); } /* False for inf and NaN */
+static MAG_AINLINE mag_vmask32_t mag_vf32_isfinite(mag_vf32_t x) {
+  return mag_vf32_cmplt(mag_vf32_abs(x), mag_vf32_splat(INFINITY));
+}
 
 static MAG_AINLINE mag_vf32_t mag_vf32_exp2(mag_vf32_t x) {
   mag_vf32_t r = mag_vf32_splat(0x1.8p23f);
@@ -347,4 +377,209 @@ static MAG_AINLINE mag_vf32_t mag_vf32_sinh(mag_vf32_t x) {
 static MAG_AINLINE mag_vf32_t mag_vf32_cosh(mag_vf32_t x) {
   mag_vf32_t e2 = mag_vf32_exp_half(mag_vf32_abs(x));
   return mag_vf32_add(e2, mag_vf32_div(mag_vf32_splat(0.25f), e2));
+}
+
+static MAG_AINLINE mag_vf32_t mag_vf32_asin_kernel(mag_vf32_t z, mag_vf32_t s) {
+  mag_vf32_t p = mag_vf32_splat(4.2163199048e-2f);
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(2.4181311049e-2f));
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(4.5470025998e-2f));
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(7.4953002686e-2f));
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(1.6666752422e-1f));
+  return mag_vf32_fmadd(mag_vf32_mul(p, z), s, s);
+}
+
+static MAG_AINLINE mag_vf32_t mag_vf32_asin(mag_vf32_t x) {
+  mag_vf32_t one = mag_vf32_splat(1.0f), half = mag_vf32_splat(0.5f);
+  mag_vf32_t a = mag_vf32_abs(x);
+  mag_vmask32_t big = mag_vf32_cmpgt(a, half);
+  mag_vf32_t zb = mag_vf32_mul(half, mag_vf32_sub(one, a));
+  mag_vf32_t z = mag_vf32_blend(big, zb, mag_vf32_mul(a, a));
+  mag_vf32_t s = mag_vf32_blend(big, mag_vf32_sqrt(zb), a);
+  mag_vf32_t p = mag_vf32_asin_kernel(z, s);
+  mag_vf32_t rb = mag_vf32_sub(mag_vf32_splat(1.57079637e+0f), mag_vf32_sub(mag_vf32_add(p, p), mag_vf32_splat(-4.37113883e-8f))); /* pi/2 - 2p */
+  mag_vf32_t r = mag_vf32_or(mag_vf32_blend(big, rb, p), mag_vf32_and(x, mag_vf32_signmask()));
+  return mag_vf32_blend(mag_vf32_cmpgt(a, one), mag_vf32_splat(NAN), r);
+}
+
+static MAG_AINLINE mag_vf32_t mag_vf32_acos(mag_vf32_t x) {
+  mag_vf32_t one = mag_vf32_splat(1.0f), half = mag_vf32_splat(0.5f);
+  mag_vf32_t a = mag_vf32_abs(x);
+  mag_vmask32_t big = mag_vf32_cmpgt(a, half);
+  mag_vf32_t zb = mag_vf32_mul(half, mag_vf32_sub(one, a));
+  mag_vf32_t z = mag_vf32_blend(big, zb, mag_vf32_mul(x, x));
+  mag_vf32_t s = mag_vf32_blend(big, mag_vf32_sqrt(zb), x);
+  mag_vf32_t p = mag_vf32_asin_kernel(z, s);
+  mag_vf32_t p2 = mag_vf32_add(p, p);
+  mag_vf32_t rn = mag_vf32_sub(mag_vf32_splat(3.14159274e+0f), mag_vf32_sub(p2, mag_vf32_splat(-8.74227766e-8f)));
+  mag_vf32_t rs = mag_vf32_sub(mag_vf32_splat(1.57079637e+0f), mag_vf32_sub(p, mag_vf32_splat(-4.37113883e-8f)));
+  mag_vf32_t r = mag_vf32_blend(big, mag_vf32_blend(mag_vf32_cmplt(x, mag_vf32_zero()), rn, p2), rs);
+  return mag_vf32_blend(mag_vf32_cmpgt(a, one), mag_vf32_splat(NAN), r);
+}
+
+static MAG_AINLINE mag_vf32_t mag_vf32_atan(mag_vf32_t x) {
+  mag_vf32_t one = mag_vf32_splat(1.0f), zero = mag_vf32_zero();
+  mag_vf32_t a = mag_vf32_abs(x);
+  mag_vmask32_t m2 = mag_vf32_cmpgt(a, mag_vf32_splat(2.414213562373095f));
+  mag_vmask32_t m1 = mag_vf32_cmpgt(a, mag_vf32_splat(0.4142135623730950f));
+  mag_vf32_t num = mag_vf32_blend(m2, mag_vf32_splat(-1.0f), mag_vf32_blend(m1, mag_vf32_sub(a, one), a));
+  mag_vf32_t den = mag_vf32_blend(m2, a, mag_vf32_blend(m1, mag_vf32_add(a, one), one));
+  mag_vf32_t t = mag_vf32_div(num, den);
+  mag_vf32_t yh = mag_vf32_blend(m2, mag_vf32_splat(1.57079637e+0f), mag_vf32_blend(m1, mag_vf32_splat(7.85398185e-1f), zero));
+  mag_vf32_t yl = mag_vf32_blend(m2, mag_vf32_splat(-4.37113883e-8f), mag_vf32_blend(m1, mag_vf32_splat(-2.18556941e-8f), zero));
+  mag_vf32_t z = mag_vf32_mul(t, t);
+  mag_vf32_t p = mag_vf32_splat(8.05374449538e-2f);
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(-1.38776856032e-1f));
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(1.99777106478e-1f));
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(-3.33329491539e-1f));
+  mag_vf32_t r = mag_vf32_add(yh, mag_vf32_add(mag_vf32_fmadd(mag_vf32_mul(p, z), t, yl), t));
+  return mag_vf32_or(r, mag_vf32_and(x, mag_vf32_signmask()));
+}
+
+static MAG_AINLINE mag_vf32_t mag_vf32_log_plus(mag_vf32_t u, mag_vf32_t c) {
+  mag_vf32_t ef, r;
+  mag_vf32_log_split(u, &ef, &r);
+  return mag_vf32_fmadd(ef, mag_vf32_splat(0.693359375f), mag_vf32_add(mag_vf32_fmadd(ef, mag_vf32_splat(-2.12194440e-4f), r), c));
+}
+
+static MAG_AINLINE mag_vf32_t mag_vf32_log1p_corr(mag_vf32_t w, mag_vf32_t u) {
+  return mag_vf32_mul(mag_vf32_sub(w, mag_vf32_sub(u, mag_vf32_splat(1.0f))), mag_vf32_rcp_approx(u));
+}
+
+static MAG_AINLINE mag_vf32_t mag_vf32_asinh(mag_vf32_t x) {
+  mag_vf32_t one = mag_vf32_splat(1.0f);
+  mag_vf32_t a = mag_vf32_abs(x);
+  mag_vf32_t z = mag_vf32_mul(a, a);
+  mag_vf32_t p = mag_vf32_splat(9.167728014e-03f);
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(-1.997999661e-02f));
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(3.001295589e-02f));
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(-4.461324960e-02f));
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(7.499889284e-02f));
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(-1.666666567e-01f));
+  mag_vf32_t rs = mag_vf32_fmadd(mag_vf32_mul(a, z), p, a);
+  mag_vmask32_t small = mag_vf32_cmplt(a, mag_vf32_splat(0.5f));
+  mag_vf32_t r = rs;
+  if (!mag_vmask32_all(small)) {
+    mag_vmask32_t big = mag_vf32_cmpge(a, mag_vf32_splat(4096.0f));
+    mag_vf32_t as = mag_vf32_blend(big, one, a);
+    mag_vf32_t a2 = mag_vf32_mul(as, as);
+    mag_vf32_t w = mag_vf32_add(as, mag_vf32_div(a2, mag_vf32_add(one, mag_vf32_sqrt(mag_vf32_add(one, a2)))));
+    mag_vf32_t u = mag_vf32_add(one, w);
+    mag_vf32_t c = mag_vf32_blend(big, mag_vf32_splat(0.693147180559945309f), mag_vf32_log1p_corr(w, u));
+    mag_vf32_t rl = mag_vf32_log_plus(mag_vf32_blend(big, a, u), c);
+    rl = mag_vf32_blend(mag_vf32_cmpeq(a, mag_vf32_splat(INFINITY)), a, rl);
+    r = mag_vf32_blend(small, rs, rl);
+  }
+  r = mag_vf32_or(r, mag_vf32_and(x, mag_vf32_signmask()));
+  return mag_vf32_blend(mag_vf32_cmpeq(x, x), r, x);
+}
+
+static MAG_AINLINE mag_vf32_t mag_vf32_acosh(mag_vf32_t x) {
+  mag_vf32_t one = mag_vf32_splat(1.0f);
+  mag_vmask32_t big = mag_vf32_cmpge(x, mag_vf32_splat(4096.0f));
+  mag_vf32_t t = mag_vf32_sub(mag_vf32_blend(big, one, x), one);
+  mag_vf32_t w = mag_vf32_add(t, mag_vf32_sqrt(mag_vf32_mul(t, mag_vf32_add(t, mag_vf32_splat(2.0f)))));
+  mag_vf32_t u = mag_vf32_add(one, w);
+  mag_vf32_t c = mag_vf32_blend(big, mag_vf32_splat(0.693147180559945309f), mag_vf32_log1p_corr(w, u));
+  mag_vf32_t uu = mag_vf32_blend(big, x, u);
+  uu = mag_vf32_blend(mag_vf32_cmpge(uu, one), uu, one);
+  mag_vf32_t r = mag_vf32_log_plus(uu, c);
+  r = mag_vf32_blend(mag_vf32_cmpeq(x, mag_vf32_splat(INFINITY)), x, r);
+  r = mag_vf32_blend(mag_vf32_cmplt(x, one), mag_vf32_splat(NAN), r);
+  return mag_vf32_blend(mag_vf32_cmpeq(x, x), r, x);
+}
+
+static MAG_AINLINE mag_vf32_t mag_vf32_atanh(mag_vf32_t x) {
+  mag_vf32_t one = mag_vf32_splat(1.0f);
+  mag_vf32_t a = mag_vf32_abs(x);
+  mag_vf32_t z = mag_vf32_mul(a, a);
+  mag_vf32_t p = mag_vf32_splat(1.766894460e-01f);
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(5.135954916e-02f));
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(1.182369292e-01f));
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(1.422276646e-01f));
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(2.000251859e-01f));
+  p = mag_vf32_fmadd(p, z, mag_vf32_splat(3.333330154e-01f));
+  mag_vf32_t rs = mag_vf32_fmadd(mag_vf32_mul(a, z), p, a);
+  mag_vmask32_t small = mag_vf32_cmplt(a, mag_vf32_splat(0.5f));
+  mag_vf32_t r = rs;
+  if (!mag_vmask32_all(small)) {
+    mag_vf32_t ab = mag_vf32_blend(mag_vmask32_and(mag_vf32_cmplt(a, one), mag_vmask32_not(small)), a, mag_vf32_splat(0.5f));
+    mag_vf32_t w = mag_vf32_div(mag_vf32_add(ab, ab), mag_vf32_sub(one, ab));
+    mag_vf32_t u = mag_vf32_add(one, w);
+    mag_vf32_t rl = mag_vf32_mul(mag_vf32_splat(0.5f), mag_vf32_log_plus(u, mag_vf32_log1p_corr(w, u)));
+    rl = mag_vf32_blend(mag_vf32_cmpeq(a, one), mag_vf32_splat(INFINITY), rl);
+    rl = mag_vf32_blend(mag_vf32_cmpgt(a, one), mag_vf32_splat(NAN), rl);
+    r = mag_vf32_blend(small, rs, rl);
+  }
+  r = mag_vf32_or(r, mag_vf32_and(x, mag_vf32_signmask()));
+  return mag_vf32_blend(mag_vf32_cmpeq(x, x), r, x);
+}
+
+static MAG_AINLINE mag_vf32_t mag_vf32_erfc(mag_vf32_t x) {
+  mag_vf32_t one = mag_vf32_splat(1.0f), two = mag_vf32_splat(2.0f);
+  mag_vf32_t a = mag_vf32_abs(x);
+  mag_vmask32_t neg = mag_vf32_cmplt(x, mag_vf32_zero());
+  mag_vf32_t s = mag_vf32_mul(a, a);
+  mag_vf32_t p = mag_vf32_splat(4.719996359e-03f);
+  p = mag_vf32_fmadd(p, s, mag_vf32_splat(-2.675819397e-02f));
+  p = mag_vf32_fmadd(p, s, mag_vf32_splat(1.128283888e-01f));
+  p = mag_vf32_fmadd(p, s, mag_vf32_splat(-3.761260808e-01f));
+  p = mag_vf32_fmadd(p, s, mag_vf32_splat(1.283791661e-01f));
+  mag_vf32_t erf = mag_vf32_fmadd(a, p, a);
+  mag_vf32_t r0 = mag_vf32_blend(neg, mag_vf32_add(one, erf), mag_vf32_sub(one, erf));
+  mag_vmask32_t mid = mag_vf32_cmpge(a, mag_vf32_splat(0.5f));
+  if (!mag_vmask32_any(mid)) return r0;
+  mag_vf32_t ac = mag_vf32_blend(mag_vf32_cmplt(a, mag_vf32_splat(10.5f)), a, mag_vf32_splat(10.5f));
+  ac = mag_vf32_blend(mid, ac, one);
+  mag_vmask32_t lo2 = mag_vf32_cmplt(ac, two);
+  mag_vf32_t v = mag_vf32_sub(ac, mag_vf32_splat(1.25f));
+  mag_vf32_t g1 = mag_vf32_splat(6.076165300e-05f);
+  g1 = mag_vf32_fmadd(g1, v, mag_vf32_splat(-1.921115763e-04f));
+  g1 = mag_vf32_fmadd(g1, v, mag_vf32_splat(4.720583966e-04f));
+  g1 = mag_vf32_fmadd(g1, v, mag_vf32_splat(-1.309123239e-03f));
+  g1 = mag_vf32_fmadd(g1, v, mag_vf32_splat(3.552790033e-03f));
+  g1 = mag_vf32_fmadd(g1, v, mag_vf32_splat(-9.085712023e-03f));
+  g1 = mag_vf32_fmadd(g1, v, mag_vf32_splat(2.201155387e-02f));
+  g1 = mag_vf32_fmadd(g1, v, mag_vf32_splat(-5.021787062e-02f));
+  g1 = mag_vf32_fmadd(g1, v, mag_vf32_splat(1.067955568e-01f));
+  g1 = mag_vf32_fmadd(g1, v, mag_vf32_splat(-2.088218927e-01f));
+  g1 = mag_vf32_fmadd(g1, v, mag_vf32_splat(3.678229153e-01f));
+  mag_vf32_t ri = mag_vf32_div(one, ac);
+  mag_vf32_t y = mag_vf32_mul(ri, ri);
+  mag_vf32_t g2 = mag_vf32_splat(3.108792877e+01f);
+  g2 = mag_vf32_fmadd(g2, y, mag_vf32_splat(-4.179855728e+01f));
+  g2 = mag_vf32_fmadd(g2, y, mag_vf32_splat(2.583916473e+01f));
+  g2 = mag_vf32_fmadd(g2, y, mag_vf32_splat(-1.026060581e+01f));
+  g2 = mag_vf32_fmadd(g2, y, mag_vf32_splat(3.253403425e+00f));
+  g2 = mag_vf32_fmadd(g2, y, mag_vf32_splat(-1.037347674e+00f));
+  g2 = mag_vf32_fmadd(g2, y, mag_vf32_splat(4.225947857e-01f));
+  g2 = mag_vf32_fmadd(g2, y, mag_vf32_splat(-2.820874751e-01f));
+  g2 = mag_vf32_fmadd(g2, y, mag_vf32_splat(5.641895533e-01f));
+  g2 = mag_vf32_mul(g2, ri);
+  mag_vf32_t g = mag_vf32_blend(lo2, g1, g2);
+  mag_vf32_t ah = mag_vf32_and(ac, mag_vf32_reinterpret_from_vi32(mag_vi32_splat((int32_t)0xfffff000u)));
+  mag_vf32_t hi = mag_vf32_mul(ah, ah);
+  mag_vf32_t lo = mag_vf32_mul(mag_vf32_sub(ac, ah), mag_vf32_add(ac, ah));
+  mag_vf32_t magic = mag_vf32_splat(0x1.8p23f);
+  mag_vf32_t z = mag_vf32_fnmadd(hi, mag_vf32_splat(1.44269504088896341f), magic);
+  mag_vf32_t n = mag_vf32_sub(z, magic);
+  mag_vf32_t r = mag_vf32_fnmadd(n, mag_vf32_splat(0x1.62e4p-1f), mag_vf32_sub(mag_vf32_zero(), hi));
+  r = mag_vf32_sub(mag_vf32_fnmadd(n, mag_vf32_splat(0x1.7f7d1cp-20f), r), lo);
+  mag_vf32_t q = mag_vf32_splat(1.985336567e-04f);
+  q = mag_vf32_fmadd(q, r, mag_vf32_splat(1.395453000e-03f));
+  q = mag_vf32_fmadd(q, r, mag_vf32_splat(8.333419450e-03f));
+  q = mag_vf32_fmadd(q, r, mag_vf32_splat(4.166623205e-02f));
+  q = mag_vf32_fmadd(q, r, mag_vf32_splat(1.666666567e-01f));
+  q = mag_vf32_fmadd(q, r, mag_vf32_splat(0.5f));
+  mag_vf32_t e = mag_vf32_fmadd(mag_vf32_mul(q, r), r, r);
+  mag_vf32_t m = mag_vf32_fmadd(g, e, g);
+  mag_vi32_t ni = mag_vi32_sub(mag_vi32_reinterpret_from_vf32(z), mag_vi32_reinterpret_from_vf32(magic));
+  mag_vi32_t n1 = mag_vi32_srai(ni, 1);
+  mag_vi32_t n2 = mag_vi32_sub(ni, n1);
+  mag_vi32_t bias = mag_vi32_splat(127);
+  m = mag_vf32_mul(m, mag_vf32_reinterpret_from_vi32(mag_vi32_slli(mag_vi32_add(n1, bias), 23)));
+  m = mag_vf32_mul(m, mag_vf32_reinterpret_from_vi32(mag_vi32_slli(mag_vi32_add(n2, bias), 23)));
+  m = mag_vf32_blend(mag_vf32_cmplt(a, mag_vf32_splat(10.5f)), m, mag_vf32_zero());
+  mag_vf32_t r1 = mag_vf32_blend(neg, mag_vf32_sub(two, m), m);
+  r1 = mag_vf32_blend(mid, r1, r0);
+  return mag_vf32_blend(mag_vf32_cmpeq(x, x), r1, x);
 }

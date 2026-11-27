@@ -14,14 +14,16 @@
 namespace mag {
   static constexpr unsigned RMS_BLOCK = 256;
 
+  __device__ __forceinline__ static float rms_silu(float g) { return g*(1.f/(1.f + __expf(-g))); }
+
   __device__ __forceinline__ static float rms_warp_sum(float v) {
     #pragma unroll
     for (int o=16; o > 0; o >>= 1) v += __shfl_xor_sync(0xffffffffu, v, o);
     return v;
   }
 
-  template <typename T, int PER_LANE, bool HAS_W>
-  __global__ static void rms_norm_warp_kernel(int64_t rows, int dim, float sq_scale, float eps, float off, T *__restrict__ r, const T *__restrict__ x, const T *__restrict__ w) {
+  template <typename T, int PER_LANE, bool HAS_W, bool HAS_G>
+  __global__ static void rms_norm_warp_kernel(int64_t rows, int dim, float sq_scale, float eps, float off, T *__restrict__ r, const T *__restrict__ x, const T *__restrict__ w, const T *__restrict__ g) {
     int lane = static_cast<int>(threadIdx.x & 31);
     int64_t row = static_cast<int64_t>(blockIdx.x)*(blockDim.x>>5) + (threadIdx.x>>5);
     if (row >= rows) return;
@@ -40,16 +42,18 @@ namespace mag {
     for (int j=0; j < PER_LANE; ++j) {
       int i = lane + (j<<5);
       if (i < dim) {
-        float g = HAS_W ? static_cast<float>(w[i]) + off : 1.f;
-        pr[i] = static_cast<T>(v[j]*rs*g);
+        float s = HAS_W ? static_cast<float>(w[i]) + off : 1.f;
+        if constexpr (HAS_G) s *= rms_silu(static_cast<float>(g[row*dim + i]));
+        pr[i] = static_cast<T>(v[j]*rs*s);
       }
     }
   }
 
-  template <typename T, bool HAS_W>
-  __global__ static void rms_norm_block_kernel(int64_t dim, float sq_scale, float eps, float off, T *__restrict__ r, const T *__restrict__ x, const T *__restrict__ w) {
+  template <typename T, bool HAS_W, bool HAS_G>
+  __global__ static void rms_norm_block_kernel(int64_t dim, float sq_scale, float eps, float off, T *__restrict__ r, const T *__restrict__ x, const T *__restrict__ w, const T *__restrict__ g) {
     __shared__ float smem[32];
     const T *px = x + static_cast<int64_t>(blockIdx.x)*dim;
+    const T *pg = HAS_G ? g + static_cast<int64_t>(blockIdx.x)*dim : nullptr;
     T *pr = r + static_cast<int64_t>(blockIdx.x)*dim;
     float ss = 0.f;
     for (int64_t i=threadIdx.x; i < dim; i += blockDim.x) {
@@ -69,24 +73,25 @@ namespace mag {
     __syncthreads();
     float rs = smem[0];
     for (int64_t i=threadIdx.x; i < dim; i += blockDim.x) {
-      float g = HAS_W ? static_cast<float>(w[i]) + off : 1.f;
-      pr[i] = static_cast<T>(static_cast<float>(px[i])*rs*g);
+      float s = HAS_W ? static_cast<float>(w[i]) + off : 1.f;
+      if constexpr (HAS_G) s *= rms_silu(static_cast<float>(pg[i]));
+      pr[i] = static_cast<T>(static_cast<float>(px[i])*rs*s);
     }
   }
 
-  template <typename T, bool HAS_W>
-  static void launch_rms_norm(int64_t rows, int64_t dim, float sq_scale, float eps, float off, T *r, const T *x, const T *w, cudaStream_t stream) {
+  template <typename T, bool HAS_W, bool HAS_G>
+  static void launch_rms_norm(int64_t rows, int64_t dim, float sq_scale, float eps, float off, T *r, const T *x, const T *w, const T *g, cudaStream_t stream) {
     if (dim <= 1024) {
       static constexpr int64_t ROWS_PER_BLOCK = RMS_BLOCK/32;
       auto blocks = static_cast<unsigned>((rows + ROWS_PER_BLOCK-1)/ROWS_PER_BLOCK);
       int d = static_cast<int>(dim);
-      if (dim <= 128) rms_norm_warp_kernel<T, 4, HAS_W><<<blocks, RMS_BLOCK, 0, stream>>>(rows, d, sq_scale, eps, off, r, x, w);
-      else if (dim <= 256) rms_norm_warp_kernel<T, 8, HAS_W><<<blocks, RMS_BLOCK, 0, stream>>>(rows, d, sq_scale, eps, off, r, x, w);
-      else if (dim <= 512) rms_norm_warp_kernel<T, 16, HAS_W><<<blocks, RMS_BLOCK, 0, stream>>>(rows, d, sq_scale, eps, off, r, x, w);
-      else rms_norm_warp_kernel<T, 32, HAS_W><<<blocks, RMS_BLOCK, 0, stream>>>(rows, d, sq_scale, eps, off, r, x, w);
+      if (dim <= 128) rms_norm_warp_kernel<T, 4, HAS_W, HAS_G><<<blocks, RMS_BLOCK, 0, stream>>>(rows, d, sq_scale, eps, off, r, x, w, g);
+      else if (dim <= 256) rms_norm_warp_kernel<T, 8, HAS_W, HAS_G><<<blocks, RMS_BLOCK, 0, stream>>>(rows, d, sq_scale, eps, off, r, x, w, g);
+      else if (dim <= 512) rms_norm_warp_kernel<T, 16, HAS_W, HAS_G><<<blocks, RMS_BLOCK, 0, stream>>>(rows, d, sq_scale, eps, off, r, x, w, g);
+      else rms_norm_warp_kernel<T, 32, HAS_W, HAS_G><<<blocks, RMS_BLOCK, 0, stream>>>(rows, d, sq_scale, eps, off, r, x, w, g);
     } else {
       unsigned threads = dim >= 4096 ? 1024 : dim >= 2048 ? 512 : 256;
-      rms_norm_block_kernel<T, HAS_W><<<static_cast<unsigned>(rows), threads, 0, stream>>>(dim, sq_scale, eps, off, r, x, w);
+      rms_norm_block_kernel<T, HAS_W, HAS_G><<<static_cast<unsigned>(rows), threads, 0, stream>>>(dim, sq_scale, eps, off, r, x, w, g);
     }
   }
 
@@ -94,8 +99,10 @@ namespace mag {
   static mag_status_t rms_norm_typed(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     mag_tensor_t *r = cmd.out[0];
     const mag_tensor_t *x = cmd.in[0];
-    const mag_tensor_t *w = cmd.num_in > 1 ? cmd.in[1] : nullptr;
-    if (mag_unlikely(!mag_tensor_is_contiguous(x) || !mag_tensor_is_contiguous(r) || (w && !mag_tensor_is_contiguous(w))))
+    bool gated = cmd.params->rms_norm.gated != 0;
+    const mag_tensor_t *w = cmd.num_in > (gated ? 2u : 1u) ? cmd.in[1] : nullptr;
+    const mag_tensor_t *g = gated ? cmd.in[cmd.num_in-1] : nullptr;
+    if (mag_unlikely(!mag_tensor_is_contiguous(x) || !mag_tensor_is_contiguous(r) || (w && !mag_tensor_is_contiguous(w)) || (g && !mag_tensor_is_contiguous(g))))
       return mag_set_error(err, MAG_ERR_KERNEL, "cuda: rms_norm: tensors must be contiguous.");
     int64_t numel = mag_tensor_numel(r);
     int64_t dim = r->meta.coords.shape[r->meta.coords.rank-1];
@@ -108,8 +115,12 @@ namespace mag {
     auto off = static_cast<float>(cmd.params->rms_norm.weight_offset);
     auto *pr = reinterpret_cast<T *>(mag_tensor_data_ptr_mut(r));
     const auto *px = reinterpret_cast<const T *>(mag_tensor_data_ptr(x));
-    if (w) launch_rms_norm<T, true>(rows, dim, sq_scale, eps, off, pr, px, reinterpret_cast<const T *>(mag_tensor_data_ptr(w)), stream);
-    else launch_rms_norm<T, false>(rows, dim, sq_scale, eps, off, pr, px, nullptr, stream);
+    const auto *pw = w ? reinterpret_cast<const T *>(mag_tensor_data_ptr(w)) : nullptr;
+    const auto *pg = g ? reinterpret_cast<const T *>(mag_tensor_data_ptr(g)) : nullptr;
+    if (pw && pg) launch_rms_norm<T, true, true>(rows, dim, sq_scale, eps, off, pr, px, pw, pg, stream);
+    else if (pw) launch_rms_norm<T, true, false>(rows, dim, sq_scale, eps, off, pr, px, pw, nullptr, stream);
+    else if (pg) launch_rms_norm<T, false, true>(rows, dim, sq_scale, eps, off, pr, px, nullptr, pg, stream);
+    else launch_rms_norm<T, false, false>(rows, dim, sq_scale, eps, off, pr, px, nullptr, nullptr, stream);
     return MAG_OK;
   }
 

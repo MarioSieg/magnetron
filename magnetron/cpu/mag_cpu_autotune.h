@@ -20,8 +20,9 @@ extern "C" {
 #endif
 
 typedef struct mag_op_thread_scaling_info {
-  double growth;        /* Logarithmic growth factor for the number of threads */
-  int64_t thread_treshold;    /* Number of elements after which multithreading kicks in */
+  double growth;
+  int64_t thread_treshold;
+  int64_t grain;
 } mag_op_thread_scaling_info;
 extern mag_op_thread_scaling_info mag_cpu_get_op_thread_scaling_info(mag_opcode_t op);
 

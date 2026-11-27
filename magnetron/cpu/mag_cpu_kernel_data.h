@@ -14,6 +14,7 @@
 
 #include <core/mag_backend.h>
 #include <core/mag_prng_philox4x32.h>
+#include <core/mag_threadlib.h>
 
 #include "mag_cpu_autotune.h"
 
@@ -21,15 +22,38 @@
 extern "C" {
 #endif
 
+#define MAG_CPU_OP_SCRATCH_SIZE (64<<10) /* Per-op shared scratch for example cross-thread partial acc */
+
 typedef mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) struct mag_tile_sched_t {
   mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) volatile mag_atomic64_t tile_idx;
+  mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) volatile mag_atomic64_t arrive;
+  void *scratch;
 } mag_tile_sched_t;
 
 static inline int64_t mag_tile_sched_acquire_next(mag_tile_sched_t *sched) {
   return mag_atomic64_fetch_add(&sched->tile_idx, 1, MAG_MO_RELAXED);
 }
 
-/* CPU Compute kernel payload passed to each CPU thread. */
+static inline void mag_tile_sched_barrier_once(mag_tile_sched_t *sched, int64_t thread_num) {
+  if (thread_num <= 1) return;
+  mag_atomic64_fetch_add(&sched->arrive, 1, MAG_MO_ACQ_REL);
+  uint32_t spins = 0;
+  while (mag_atomic64_load(&sched->arrive, MAG_MO_ACQUIRE) < thread_num) {
+    mag_cpu_pause();
+    if (++spins > 4096) { mag_curr_thread_yield(); spins = 0; }
+  }
+}
+
+static inline void mag_tile_sched_barrier_n(mag_tile_sched_t *sched, int64_t thread_num, int64_t k) {
+  if (thread_num <= 1) return;
+  mag_atomic64_fetch_add(&sched->arrive, 1, MAG_MO_ACQ_REL);
+  uint32_t spins = 0;
+  while (mag_atomic64_load(&sched->arrive, MAG_MO_ACQUIRE) < k*thread_num) {
+    mag_cpu_pause();
+    if (++spins > 4096) { mag_curr_thread_yield(); spins = 0; }
+  }
+}
+
 typedef struct mag_kernel_payload_t {
   const mag_command_t *cmd;
   int64_t thread_num;
@@ -38,12 +62,6 @@ typedef struct mag_kernel_payload_t {
   mag_tile_sched_t *tile_sched;
 } mag_kernel_payload_t;
 
-/*
-** Stores function-pointer lookup table for all compute kernels.
-** The lookup table is used to dispatch the correct kernel for each operation by indexing with the opcode.
-** The CPU runtime dynamically fills these arrays with the best fitting kernel depending on the detected CPU.
-** See magnetron_cpu.c for details.
-*/
 typedef struct mag_kernel_registry_t {
   void (*init)(void);
   void (*deinit)(void);

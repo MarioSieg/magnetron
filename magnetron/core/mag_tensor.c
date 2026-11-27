@@ -562,23 +562,72 @@ bool mag_tensor_is_host(mag_tensor_t *tensor) {
   && tensor->storage->flags&MAG_STORAGE_FLAG_HOST_VISIBLE;
 }
 
+/* Dense: the elements exactly tile a contiguous block (some permutation of a row-major layout) with positive strides. */
+static bool mag_coords_dense_nonneg(const mag_coords_t *c) {
+  int64_t es[MAG_MAX_DIMS], ex[MAG_MAX_DIMS];
+  int64_t k = 0;
+  for (int64_t d=0; d < c->rank; ++d) {
+    if (c->shape[d] <= 1) continue;
+    int64_t s = c->strides[d];
+    if (s <= 0) return false;
+    int64_t j = k++;
+    while (j > 0 && es[j-1] > s) { es[j] = es[j-1]; ex[j] = ex[j-1]; --j; }
+    es[j] = s; ex[j] = c->shape[d];
+  }
+  int64_t expect = 1;
+  for (int64_t i=0; i < k; ++i) {
+    if (es[i] != expect) return false;
+    expect *= ex[i];
+  }
+  return true;
+}
+
+/*
+** True if all tensors have the same shape and can be processed as flat arrays starting at their data pointer:
+** either all contiguous, or all sharing identical dense (permuted) strides. In both cases element i of every tensor
+** lives at data_ptr+i and corresponds to the same logical index.
+*/
 bool mag_all_shapes_equal_and_contig(const mag_tensor_t **tensors, size_t n) {
   if (mag_unlikely(!tensors || !n)) return false;
   const mag_tensor_t *t0 = *tensors;
   if (mag_unlikely(!t0)) return false;
-  if (!mag_tensor_is_contiguous(t0)) return false;
   const int64_t rank = t0->meta.coords.rank;
   const int64_t *shape0 = t0->meta.coords.shape;
+  bool contig = mag_tensor_is_contiguous(t0);
+  bool all_contig = contig;
   for (size_t i=1; i < n; ++i) {
     const mag_tensor_t *t = tensors[i];
     if (mag_unlikely(!t)) return false;
     if (t->meta.coords.rank != rank) return false;
-    if (!mag_tensor_is_contiguous(t)) return false;
     const int64_t *shape = t->meta.coords.shape;
-    for (int64_t dim=0; dim < rank; ++dim) {
+    for (int64_t dim=0; dim < rank; ++dim)
       if (shape[dim] != shape0[dim])
         return false;
-    }
+    all_contig &= mag_tensor_is_contiguous(t);
+  }
+  if (all_contig) return true;
+  for (size_t i=1; i < n; ++i)
+    for (int64_t dim=0; dim < rank; ++dim)
+      if (shape0[dim] > 1 && tensors[i]->meta.coords.strides[dim] != t0->meta.coords.strides[dim])
+        return false;
+  return mag_coords_dense_nonneg(&t0->meta.coords);
+}
+
+bool mag_tensor_dense_perm_strides(const mag_tensor_t *t, int64_t *strides) {
+  const mag_coords_t *c = &t->meta.coords;
+  if (mag_coords_contiguous(c) || !mag_coords_dense_nonneg(c)) return false;
+  int64_t rank = c->rank;
+  int64_t order[MAG_MAX_DIMS];
+  for (int64_t d=0; d < rank; ++d) {
+    int64_t j = d;
+    for (; j > 0 && c->strides[order[j-1]] < c->strides[d]; --j)
+      order[j] = order[j-1];
+    order[j] = d;
+  }
+  int64_t acc = 1;
+  for (int64_t i=rank-1; i >= 0; --i) {
+    strides[order[i]] = acc;
+    acc *= c->shape[order[i]];
   }
   return true;
 }

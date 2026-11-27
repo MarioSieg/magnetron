@@ -116,6 +116,48 @@ static MAG_CUDA_DEVICE MAG_AINLINE int64_t mag_floordivi(int64_t x, int64_t y) {
   return q;
 }
 
+static MAG_AINLINE int64_t mag_floordiv_s32(int64_t x, int64_t y) {
+  int64_t ys = y == 0 ? 1 : y;
+  int64_t q = (int64_t)floor((double)x/(double)ys);
+  int64_t r = x - q*ys;
+  q -= (ys > 0 && r < 0)|(ys < 0 && r > 0);
+  return y == 0 ? -1 : q;
+}
+
+static MAG_AINLINE int64_t mag_rem_s32(int64_t x, int64_t y) {
+  int64_t ys = y == 0 ? 1 : y;
+  int64_t q = (int64_t)floor((double)x/(double)ys);
+  int64_t r = x - q*ys;
+  r += ((ys > 0 && r < 0)|(ys < 0 && r > 0)) ? ys : 0;
+  return y == 0 ? x : r;
+}
+
+static MAG_AINLINE uint64_t mag_div_u32(uint64_t x, uint64_t y) {
+  uint64_t ys = y == 0 ? 1 : y;
+  uint64_t q = (uint64_t)((double)x/(double)ys);
+  q -= q*ys > x;
+  return y == 0 ? (uint64_t)-1 : q;
+}
+
+static MAG_AINLINE uint64_t mag_rem_u32(uint64_t x, uint64_t y) {
+  uint64_t ys = y == 0 ? 1 : y;
+  uint64_t q = (uint64_t)((double)x/(double)ys);
+  q -= q*ys > x;
+  return y == 0 ? x : x - q*ys;
+}
+
+static MAG_AINLINE bool mag_fits_f64_exact(int64_t x, int64_t y) {
+  return !((uint64_t)(x + (INT64_C(1)<<52))>>53) && !((uint64_t)(y + (INT64_C(1)<<52))>>53);
+}
+
+static MAG_AINLINE int64_t mag_floordiv_s64(int64_t x, int64_t y) {
+  return mag_likely(mag_fits_f64_exact(x, y)) ? mag_floordiv_s32(x, y) : mag_floordivi(x, y);
+}
+
+static MAG_AINLINE int64_t mag_rem_s64(int64_t x, int64_t y) {
+  return mag_likely(mag_fits_f64_exact(x, y)) ? mag_rem_s32(x, y) : mag_remi(x, y);
+}
+
 static MAG_CUDA_DEVICE MAG_AINLINE int64_t mag_sat_cvt_f642i64(double x) {
   if (x!=x) return 0;
   if (x >= 9223372036854775808.0) return INT64_MAX;

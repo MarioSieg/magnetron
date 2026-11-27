@@ -53,6 +53,9 @@ static void *mag_interp_arena_alloc(void *ud, size_t nb) {
     int64_t ra = ti*chunk; \
     int64_t rb = mag_vmin(ra + chunk, rows); \
     bool copy = !TRANSPOSED && mag_interp_mode_is_nearest((mag_interp_mode_t)payload->cmd->params->interp.mode); \
+    float *vrow = !TRANSPOSED && !copy && ra < rb ? (float *)mag_scratch_arena_alloc(&mag_tls_arena, (size_t)I2*sizeof(float)) : NULL; \
+    bool uni2 = true; \
+    for (int64_t o2=0; o2 < O2 && uni2; ++o2) uni2 = a2->ntaps[o2] == a2->max_taps; \
     for (int64_t row=ra; row < rb; ++row) { \
       int64_t tmp = row; \
       int64_t o1 = tmp % O1; tmp /= O1; \
@@ -71,6 +74,41 @@ static void *mag_interp_arena_alloc(void *ud, size_t nb) {
       const int64_t *i1 = a1->idx + o1*a1->max_taps; \
       const float *w0 = a0->w + o0*a0->max_taps; \
       const float *w1 = a1->w + o1*a1->max_taps; \
+      if (vrow) { \
+        bool first = true; \
+        for (int64_t k0=0; k0 < n0; ++k0) { \
+          for (int64_t k1=0; k1 < n1; ++k1) { \
+            float ww = w0[k0]*w1[k1]; \
+            const T *xrow = bx + ((plane*I0 + i0[k0])*I1 + i1[k1])*I2; \
+            if (first) { for (int64_t i=0; i < I2; ++i) vrow[i] = ww*CVT(xrow[i]); first = false; } \
+            else for (int64_t i=0; i < I2; ++i) vrow[i] += ww*CVT(xrow[i]); \
+          } \
+        } \
+        if (first) memset(vrow, 0, (size_t)I2*sizeof(float)); \
+        int64_t mt = a2->max_taps; \
+        if (uni2 && mt == 2) { \
+          const int64_t *ix = a2->idx; const float *wx = a2->w; \
+          for (int64_t o2=0; o2 < O2; ++o2) rrow[o2] = RCVT(wx[2*o2]*vrow[ix[2*o2]] + wx[2*o2+1]*vrow[ix[2*o2+1]]); \
+          continue; \
+        } \
+        if (uni2 && mt == 4) { \
+          const int64_t *ix = a2->idx; const float *wx = a2->w; \
+          for (int64_t o2=0; o2 < O2; ++o2) { \
+            const int64_t *q = ix + 4*o2; const float *u = wx + 4*o2; \
+            rrow[o2] = RCVT(u[0]*vrow[q[0]] + u[1]*vrow[q[1]] + u[2]*vrow[q[2]] + u[3]*vrow[q[3]]); \
+          } \
+          continue; \
+        } \
+        for (int64_t o2=0; o2 < O2; ++o2) { \
+          int64_t n2 = a2->ntaps[o2]; \
+          const int64_t *i2 = a2->idx + o2*mt; \
+          const float *w2 = a2->w + o2*mt; \
+          float acc = .0f; \
+          for (int64_t k2=0; k2 < n2; ++k2) acc += w2[k2]*vrow[i2[k2]]; \
+          rrow[o2] = RCVT(acc); \
+        } \
+        continue; \
+      } \
       for (int64_t o2=0; o2 < O2; ++o2) { \
         int64_t n2 = a2->ntaps[o2]; \
         const int64_t *i2 = a2->idx + o2*a2->max_taps; \

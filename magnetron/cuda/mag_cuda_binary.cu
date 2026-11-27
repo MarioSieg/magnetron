@@ -145,6 +145,16 @@ namespace mag {
   };
 
   template <typename In, typename Out>
+  struct op_swiglu {
+    using InT = In;
+    using OutT = Out;
+    [[nodiscard]] __device__ __forceinline__ OutT operator()(InT x, InT y) const {
+      float fx = static_cast<float>(x);
+      return static_cast<OutT>(fx*(1.f/(1.f + __expf(-fx)))*static_cast<float>(y));
+    }
+  };
+
+  template <typename In, typename Out>
   struct op_and {
     using InT = In;
     using OutT = Out;
@@ -329,6 +339,22 @@ namespace mag {
       case MAG_DTYPE_INT32: launch_binary_op<Op<int32_t, int32_t>>(r, x, y, stream); break;
       case MAG_DTYPE_UINT64: launch_binary_op<Op<uint64_t, uint64_t>>(r, x, y, stream); break;
       case MAG_DTYPE_INT64: launch_binary_op<Op<int64_t, int64_t>>(r, x, y, stream); break;
+      default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: unsupported data type in binary operation: %s", mag_type_trait(r->meta.dtype)->name);
+    }
+    return MAG_OK;
+  }
+
+  template <template <typename, typename> typename Op>
+  static mag_status_t impl_binary_op_float(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
+    mag_tensor_t *r = cmd.out[0];
+    const mag_tensor_t *x = cmd.in[0];
+    const mag_tensor_t *y = cmd.in[1];
+    mag_assert2(r->meta.dtype == x->meta.dtype && r->meta.dtype == y->meta.dtype);
+    switch (r->meta.dtype) {
+      case MAG_DTYPE_FLOAT32: launch_binary_op<Op<float, float>>(r, x, y, stream); break;
+      case MAG_DTYPE_FLOAT16: launch_binary_op<Op<half, half>>(r, x, y, stream); break;
+      case MAG_DTYPE_BFLOAT16: launch_binary_op<Op<__nv_bfloat16, __nv_bfloat16>>(r, x, y, stream); break;
+      case MAG_DTYPE_FLOAT8_E4M3FN: launch_binary_op<Op<__nv_fp8_e4m3, __nv_fp8_e4m3>>(r, x, y, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: unsupported data type in binary operation: %s", mag_type_trait(r->meta.dtype)->name);
     }
     return MAG_OK;
@@ -597,6 +623,7 @@ namespace mag {
   mag_status_t binary_op_floordiv(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return impl_binary_op_numeric<op_floordiv>(err, cmd, stream); }
   mag_status_t binary_op_mod(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return impl_binary_op_numeric<op_mod>(err, cmd, stream); }
   mag_status_t binary_op_pow(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return impl_binary_op_numeric<op_pow>(err, cmd, stream); }
+  mag_status_t binary_op_swiglu(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return impl_binary_op_float<op_swiglu>(err, cmd, stream); }
   mag_status_t binary_op_min(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     if (cmd.out[0]->meta.dtype == MAG_DTYPE_BOOLEAN) return impl_binary_op_logical<op_min>(err, cmd, stream); /* bool: same as uint8 */
     return impl_binary_op_numeric<op_min>(err, cmd, stream);

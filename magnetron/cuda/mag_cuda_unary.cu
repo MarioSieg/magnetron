@@ -32,7 +32,7 @@ namespace mag {
   }
 
   template <typename Src, typename Dst, typename I, const bool C>
-  __global__ static void cast_kernel(I numel, cast_storage_t<Dst> *__restrict__ o, const Src *__restrict__ x, [[maybe_unused]] coords_iter<I> xc) {
+  __global__ static void cast_kernel(I numel, cast_storage_t<Dst> *__restrict__ o, const Src *__restrict__ x, [[maybe_unused]] coords_iter<I> rc, [[maybe_unused]] coords_iter<I> xc) {
     I i = static_cast<I>(blockDim.x)*static_cast<I>(blockIdx.x) + static_cast<I>(threadIdx.x);
     if constexpr (C) {
       if (i >= numel) return;
@@ -40,7 +40,7 @@ namespace mag {
     } else {
       I step = static_cast<I>(blockDim.x)*static_cast<I>(gridDim.x);
       for (; i < numel; i += step)
-        o[i] = cast_one<Src, Dst>(x[xc(i)]);
+        o[rc(i)] = cast_one<Src, Dst>(x[xc(i)]);
     }
   }
 
@@ -50,11 +50,12 @@ namespace mag {
     auto blocks = static_cast<unsigned>(std::min((numel+UNARY_BLOCK_SIZE-1)/UNARY_BLOCK_SIZE, static_cast<int64_t>(std::numeric_limits<int>::max())));
     auto *pr = reinterpret_cast<cast_storage_t<Dst> *>(mag_tensor_data_ptr_mut(r));
     const auto *px = reinterpret_cast<const Src *>(mag_tensor_data_ptr(x));
-    if (mag_tensor_is_contiguous(x)) {
-      cast_kernel<Src, Dst, I, true><<<blocks, UNARY_BLOCK_SIZE, 0, stream>>>(static_cast<I>(numel), pr, px, {});
+    if (std::array<const mag_tensor_t *, 2> tensors {r, x}; mag_all_shapes_equal_and_contig(tensors.data(), tensors.size())) {
+      cast_kernel<Src, Dst, I, true><<<blocks, UNARY_BLOCK_SIZE, 0, stream>>>(static_cast<I>(numel), pr, px, {}, {});
     } else {
+      coords_iter<I> rc {r};
       coords_iter<I> xc {x};
-      cast_kernel<Src, Dst, I, false><<<blocks, UNARY_BLOCK_SIZE, 0, stream>>>(static_cast<I>(numel), pr, px, xc);
+      cast_kernel<Src, Dst, I, false><<<blocks, UNARY_BLOCK_SIZE, 0, stream>>>(static_cast<I>(numel), pr, px, rc, xc);
     }
   }
 

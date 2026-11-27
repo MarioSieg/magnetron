@@ -14,8 +14,10 @@
     const mag_command_t *cmd = payload->cmd; \
     mag_tensor_t *r = cmd->out[0]; \
     const mag_tensor_t *x = cmd->in[0]; \
-    const mag_tensor_t *w = cmd->num_in > 1 ? cmd->in[1] : NULL; \
-    if (mag_unlikely(!mag_tensor_is_contiguous(x) || !mag_tensor_is_contiguous(r) || (w && !mag_tensor_is_contiguous(w)))) \
+    bool gated = cmd->params->rms_norm.gated != 0; \
+    const mag_tensor_t *w = cmd->num_in > (gated ? 2u : 1u) ? cmd->in[1] : NULL; \
+    const mag_tensor_t *g = gated ? cmd->in[cmd->num_in-1] : NULL; \
+    if (mag_unlikely(!mag_tensor_is_contiguous(x) || !mag_tensor_is_contiguous(r) || (w && !mag_tensor_is_contiguous(w)) || (g && !mag_tensor_is_contiguous(g)))) \
       return mag_set_error(err, MAG_ERR_KERNEL, "rms_norm: tensors must be contiguous."); \
     int64_t numel = r->meta.numel; \
     int64_t dim = r->meta.coords.shape[r->meta.coords.rank-1]; \
@@ -23,6 +25,7 @@
     T *br = (T *)mag_tensor_data_ptr_mut(r); \
     const T *bx = (const T *)mag_tensor_data_ptr(x); \
     const T *bw = w ? (const T *)mag_tensor_data_ptr(w) : NULL; \
+    const T *bg = g ? (const T *)mag_tensor_data_ptr(g) : NULL; \
     float eps = (float)cmd->params->rms_norm.eps; \
     float off = (float)cmd->params->rms_norm.weight_offset; \
     float inv_dim = (float)cmd->params->rms_norm.sq_scale; \
@@ -35,6 +38,7 @@
     mag_vf32_t voff = mag_vf32_splat(off); \
     for (int64_t ri=ra; ri < rb; ++ri) { \
       const T *px = bx + ri*dim; \
+      const T *pg = bg ? bg + ri*dim : NULL; \
       T *pr = br + ri*dim; \
       int64_t i=0; \
       mag_vf32_t vss = mag_vf32_zero(); \
@@ -50,7 +54,18 @@
       float rs = 1.0f/sqrtf(ss*inv_dim + eps); \
       mag_vf32_t vrs = mag_vf32_splat(rs); \
       i=0; \
-      if (bw) { \
+      if (pg) { \
+        for (; i+MAG_VF32_LANES <= dim; i += MAG_VF32_LANES) { \
+          mag_vf32_t v = mag_vf32_mul(LOAD(px + i), vrs); \
+          if (bw) v = mag_vf32_mul(v, mag_vf32_add(LOAD(bw + i), voff)); \
+          STORE(pr + i, mag_vf32_mul(v, mag_vf32_silu(LOAD(pg + i)))); \
+        } \
+        for (; i < dim; ++i) { \
+          float v = TO_F32(px[i])*rs; \
+          if (bw) v *= TO_F32(bw[i]) + off; \
+          pr[i] = FROM_F32(v*mag_fn_silu_f32(TO_F32(pg[i]))); \
+        } \
+      } else if (bw) { \
         for (; i+MAG_VF32_LANES <= dim; i += MAG_VF32_LANES) \
           STORE(pr + i, mag_vf32_mul(mag_vf32_mul(LOAD(px + i), vrs), mag_vf32_add(LOAD(bw + i), voff))); \
         for (; i < dim; ++i) \

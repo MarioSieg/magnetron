@@ -105,6 +105,30 @@ mag_status_t mag_op_stub_reduction(
   return MAG_OK;
 }
 
+mag_status_t mag_empty_layout_like(
+  mag_error_t *err,
+  mag_tensor_t **out,
+  mag_context_t *ctx,
+  mag_dtype_t type,
+  int64_t rank,
+  const int64_t *shape,
+  mag_device_id_t device,
+  mag_tensor_t *const *ins,
+  size_t num_in
+) {
+  mag_status_t stat = rank ? mag_empty(err, out, ctx, type, rank, shape, device) : mag_empty_scalar(err, out, ctx, type, device);
+  if (mag_iserr(stat) || rank < 2) return stat;
+  for (size_t i=0; i < num_in; ++i) {
+    const mag_tensor_t *t = ins[i];
+    if (!t || t->meta.coords.rank != rank || memcmp(t->meta.coords.shape, shape, (size_t)rank*sizeof(*shape)) != 0) continue;
+    int64_t strides[MAG_MAX_DIMS];
+    if (mag_tensor_dense_perm_strides(t, strides))
+      memcpy((*out)->meta.coords.strides, strides, (size_t)rank*sizeof(*strides));
+    break;
+  }
+  return MAG_OK;
+}
+
 mag_status_t mag_op_stub_unary(
   mag_error_t *err,
   mag_tensor_t **out_result,
@@ -121,6 +145,9 @@ mag_status_t mag_op_stub_unary(
     result = x;
     mag_rc_incref(result);
     stat = mag_check_inplace_grad_ok(err, x);
+    if (mag_iserr(stat)) return stat;
+  } else if (!params && op != MAG_OP_SOFTMAX) { /* Pointwise */
+    stat = mag_empty_layout_like(err, &result, x->ctx, x->meta.dtype, x->meta.coords.rank, x->meta.coords.shape, mag_tensor_device_id(x), &x, 1);
     if (mag_iserr(stat)) return stat;
   } else {
     stat = mag_empty_like(err, &result, x); /* Allocate a new tensor for the result */
@@ -156,6 +183,17 @@ mag_status_t mag_op_stub_cu(
   };
   if (mag_tensor_is_floating_point_typed(x))
     return mag_op_stub_unary(err, out_result, op, x, &params, false);
+  if (x->meta.dtype != MAG_DTYPE_BOOLEAN && mag_tensor_device_id(x).type == MAG_BACKEND_TYPE_CPU) { /* CPU int kernels widen to int64 on the fly */
+    mag_status_t st = mag_check_dtype_and_device_compat(err, op, &x, 0);
+    if (mag_iserr(st)) return st;
+    mag_tensor_t *res = NULL;
+    st = mag_empty(err, &res, x->ctx, MAG_DTYPE_INT64, x->meta.coords.rank, x->meta.coords.shape, mag_tensor_device_id(x));
+    if (mag_iserr(st)) return st;
+    st = mag_dispatch(err, op, false, &x, 1, &res, 1, &params);
+    if (mag_iserr(st)) { mag_tensor_decref(res); return st; }
+    *out_result = res;
+    return MAG_OK;
+  }
   mag_tensor_t *xi = NULL; /* Like torch, integral and boolean scans accumulate and return int64 */
   mag_status_t stat = mag_cast(err, &xi, x, MAG_DTYPE_INT64);
   if (mag_iserr(stat)) return stat;
@@ -330,7 +368,7 @@ mag_status_t mag_op_stub_binary(
         sx, sy, mag_op_trait(op)->mnemonic
       );
     }
-    stat = rank ? mag_empty(err, &result, x->ctx, res_type, rank, dims, mag_tensor_device_id(x)) : mag_empty_scalar(err, &result, x->ctx, res_type, mag_tensor_device_id(x));
+    stat = mag_empty_layout_like(err, &result, x->ctx, res_type, rank, dims, mag_tensor_device_id(x), (mag_tensor_t *[2]){x, y}, 2);
     if (mag_iserr(stat)) return stat;
   }
   mag_tensor_t *prom_x = x;

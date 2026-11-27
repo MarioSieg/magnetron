@@ -141,6 +141,7 @@ namespace mag {
     [MAG_OP_INTERPOLATE_BACK] = &interp_op_interpolate_back,
     [MAG_OP_RMS_NORM] = &norm_op_rms_norm,
     [MAG_OP_SOFTPLUS] = &unary_op_softplus,
+    [MAG_OP_SWIGLU] = &binary_op_swiglu,
     [MAG_OP_STRIDED_VIEW] = +[](mag_error_t *, const mag_command_t &, cudaStream_t) -> mag_status_t { return MAG_OK; },
   };
   static_assert(std::size(k_kernel_dispatch_table) == MAG_OP__NUM, "Dispatch table size mismatch");

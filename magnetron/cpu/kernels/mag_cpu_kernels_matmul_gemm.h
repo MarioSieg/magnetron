@@ -333,6 +333,40 @@ typedef void (mag_gemm_thin_nn_t)(int64_t md, int64_t nv, int64_t K, void *pr, i
 mag_mm_instantiate_storage(mag_gemm_thin_nn_impl)
 #undef mag_gemm_thin_nn_impl
 
+#define MAG_GEMM_THIN_W_MR 8
+#define MAG_GEMM_THIN_W_NRV 4
+typedef void (mag_gemm_thin_nnw_t)(int64_t K, void *pr, int64_t ldr, const float *af, const void *pb, int64_t ldb);
+#define mag_gemm_thin_nnw_impl(S, MD) \
+  static MAG_HOTPROC void mag_gemm_thin_nnw_##S##_md##MD(int64_t K, void *pr, int64_t ldr, const float *af, const void *pb, int64_t ldb) { \
+    MAG_MM_T(S) *restrict r = (MAG_MM_T(S) *)pr; \
+    const MAG_MM_T(S) *b = (const MAG_MM_T(S) *)pb; \
+    mag_vf32_t vacc[MD][MAG_GEMM_THIN_W_NRV]; \
+    for (int i=0; i < MD; ++i) for (int j=0; j < MAG_GEMM_THIN_W_NRV; ++j) vacc[i][j] = mag_vf32_zero(); \
+    for (int64_t k=0; k < K; ++k) { \
+      const MAG_MM_T(S) *bk = b + k*ldb; \
+      mag_vf32_t b0 = MAG_MM_LD(S)(bk), b1 = MAG_MM_LD(S)(bk + MAG_VF32_LANES), b2 = MAG_MM_LD(S)(bk + 2*MAG_VF32_LANES), b3 = MAG_MM_LD(S)(bk + 3*MAG_VF32_LANES); \
+      for (int i=0; i < MD; ++i) { \
+        mag_vf32_t av = mag_vf32_splat(af[i*K + k]); \
+        vacc[i][0] = mag_vf32_fmadd(av, b0, vacc[i][0]); \
+        vacc[i][1] = mag_vf32_fmadd(av, b1, vacc[i][1]); \
+        vacc[i][2] = mag_vf32_fmadd(av, b2, vacc[i][2]); \
+        vacc[i][3] = mag_vf32_fmadd(av, b3, vacc[i][3]); \
+      } \
+    } \
+    for (int i=0; i < MD; ++i) \
+      for (int j=0; j < MAG_GEMM_THIN_W_NRV; ++j) MAG_MM_ST(S)(r + i*ldr + j*MAG_VF32_LANES, vacc[i][j]); \
+  }
+#define mag_gemm_thin_nnw_impl_all(S) \
+  mag_gemm_thin_nnw_impl(S, 1) mag_gemm_thin_nnw_impl(S, 2) mag_gemm_thin_nnw_impl(S, 3) mag_gemm_thin_nnw_impl(S, 4) \
+  mag_gemm_thin_nnw_impl(S, 5) mag_gemm_thin_nnw_impl(S, 6) mag_gemm_thin_nnw_impl(S, 7) mag_gemm_thin_nnw_impl(S, 8)
+mag_gemm_thin_nnw_impl_all(f32)
+mag_gemm_thin_nnw_impl_all(f16)
+mag_gemm_thin_nnw_impl_all(bf16)
+#undef mag_gemm_thin_nnw_impl_all
+#undef mag_gemm_thin_nnw_impl
+#define mag_gemm_thin_nnw_lut_row(S) { NULL, &mag_gemm_thin_nnw_##S##_md1, &mag_gemm_thin_nnw_##S##_md2, &mag_gemm_thin_nnw_##S##_md3, &mag_gemm_thin_nnw_##S##_md4, \
+  &mag_gemm_thin_nnw_##S##_md5, &mag_gemm_thin_nnw_##S##_md6, &mag_gemm_thin_nnw_##S##_md7, &mag_gemm_thin_nnw_##S##_md8 }
+
 typedef void (mag_gemm_thin_nn_tail_t)(int64_t md, int64_t n, int64_t K, void *pr, int64_t ldr, const void *pa, int64_t lda, const void *pb, int64_t ldb);
 #define mag_gemm_thin_nn_tail_impl(S) \
   static MAG_HOTPROC void mag_gemm_thin_nn_tail_##S(int64_t md, int64_t n, int64_t K, void *pr, int64_t ldr, const void *pa, int64_t lda, const void *pb, int64_t ldb) { \
@@ -401,6 +435,37 @@ static MAG_HOTPROC void mag_gemm_thin(
       mag_gemm_thin_rows(for (int64_t ii=0; ii < md; ++ii) (*tail)(n1-j, K, rrow + (ii*N + j)*el, yb + j*sy1*el, sy1, arow + ii*sx0*el))
   } else {
     int64_t j = n0;
+    if (dtype <= MAG_DTYPE_BFLOAT16 && n1-n0 >= MAG_GEMM_THIN_W_NRV*MAG_VF32_LANES) {
+      static mag_gemm_thin_nnw_t *const lut_w[3][MAG_GEMM_THIN_W_MR+1] = {
+        [MAG_DTYPE_FLOAT32] = mag_gemm_thin_nnw_lut_row(f32),
+        [MAG_DTYPE_FLOAT16] = mag_gemm_thin_nnw_lut_row(f16),
+        [MAG_DTYPE_BFLOAT16] = mag_gemm_thin_nnw_lut_row(bf16),
+      };
+      int64_t mrows = m1-m0;
+      size_t amark = mag_scratch_arena_mark(&mag_tls_arena);
+      float *af = mag_scratch_arena_alloc(&mag_tls_arena, (size_t)(mrows*K)*sizeof(float));
+      if (af) {
+        for (int64_t i=0; i < mrows; ++i) {
+          const uint8_t *arow = xb + (m0+i)*sx0*el;
+          float *dst = af + i*K;
+          switch (dtype) {
+            case MAG_DTYPE_FLOAT32: memcpy(dst, arow, (size_t)K*sizeof(float)); break;
+            case MAG_DTYPE_FLOAT16: for (int64_t k=0; k < K; ++k) dst[k] = mag_float16_to_float32(((const mag_float16_t *)arow)[k]); break;
+            default: for (int64_t k=0; k < K; ++k) dst[k] = mag_bfloat16_to_float32(((const mag_bfloat16_t *)arow)[k]); break;
+          }
+        }
+        const int64_t W = MAG_GEMM_THIN_W_NRV*MAG_VF32_LANES;
+        int64_t jw = n0;
+        for (; jw+W-1 < n1; jw += W) {
+          for (int64_t i=0; i < mrows; i += MAG_GEMM_THIN_W_MR) {
+            int64_t mdw = mag_vmin((int64_t)MAG_GEMM_THIN_W_MR, mrows-i);
+            (*lut_w[dtype][mdw])(K, rb + ((m0+i)*N + jw)*el, N, af + i*K, yb + jw*el, sy0);
+          }
+        }
+        j = jw;
+        mag_scratch_arena_reset(&mag_tls_arena, amark);
+      }
+    }
     for (; j+MAG_GEMM_THIN_NRV*MAG_VF32_LANES-1 < n1; j += MAG_GEMM_THIN_NRV*MAG_VF32_LANES)
       mag_gemm_thin_rows((*lut_nn[dtype])(md, (int64_t)MAG_GEMM_THIN_NRV, K, rrow + j*el, N, arow, sx0, yb + j*el, sy0))
     for (; j+MAG_VF32_LANES-1 < n1; j += MAG_VF32_LANES)
@@ -528,6 +593,52 @@ static MAG_HOTPROC void mag_matmul_gemm_impl(
   #endif
   mag_gemm_store_c_t *store_c = mag_gemm_lut_store_c[dtype];
   int64_t el = (int64_t)mag_type_trait(dtype)->size;
+  if (!thin && batch == 1 && !resolve && tc >= 4 && dtype <= MAG_DTYPE_BFLOAT16
+      && M <= MAG_GEMM_MC && N <= MAG_GEMM_NC && K >= 1024
+      && 2*((M + MAG_GEMM_MIN_MT - 1)/MAG_GEMM_MIN_MT)*((N + MAG_GEMM_MIN_NT - 1)/MAG_GEMM_MIN_NT) <= tc
+      && (size_t)tc*sizeof(float *) <= MAG_CPU_OP_SCRATCH_SIZE) {
+    int64_t ti = payload->thread_idx;
+    int64_t nk = mag_vmin(tc, K/256);
+    int64_t kch = (((K + nk - 1)/nk) + 7) & ~(int64_t)7;
+    size_t smark = mag_scratch_arena_mark(&mag_tls_arena);
+    int64_t kd = mag_gemm_kdepth(fmt, mag_vmin((int64_t)MAG_GEMM_KC, K));
+    int64_t apad = mag_gemm_round_up(M, MAG_GEMM_MR);
+    int64_t ldc_max = mag_gemm_round_up(N, MAG_GEMM_NR);
+    size_t a_nb = mag_gemm_align_up((size_t)(apad*kd)*fmt->pel);
+    size_t b_nb = mag_gemm_align_up((size_t)(ldc_max*kd)*fmt->pel);
+    size_t c_nb = mag_gemm_align_up((size_t)(apad*ldc_max)*sizeof(float));
+    size_t p_nb = mag_gemm_align_up((size_t)(M*N)*sizeof(float));
+    uint8_t *sblk = mag_scratch_arena_alloc(&mag_tls_arena, a_nb + b_nb + c_nb + p_nb);
+    uint8_t *sown = NULL;
+    if (mag_unlikely(!sblk)) sblk = sown = (*mag_alloc)(NULL, a_nb + b_nb + c_nb + p_nb, MAG_MM_SCRATCH_ALIGN);
+    float **parts = (float **)payload->tile_sched->scratch;
+    int64_t k0 = ti*kch, k1 = mag_vmin(K, k0 + kch);
+    parts[ti] = NULL;
+    if (sblk && k0 < k1) {
+      float *part = (float *)(sblk + a_nb + b_nb + c_nb);
+      mag_gemm_tile(fmt, mag_gemm_lut_store_c[MAG_DTYPE_FLOAT32], el, 0, M, 0, N, N, k1-k0, true, part,
+        (const uint8_t *)px + k0*sx1*el, sx0, sx1, (const uint8_t *)py + k0*sy0*el, sy0, sy1, sblk, sblk + a_nb, (float *)(sblk + a_nb + b_nb));
+      parts[ti] = part;
+    }
+    mag_tile_sched_barrier_n(payload->tile_sched, tc, 1);
+    int64_t rch = (M + tc - 1)/tc;
+    int64_t r0 = mag_vmin(ti*rch, M), r1 = mag_vmin(r0 + rch, M);
+    for (int64_t i=r0; i < r1; ++i) {
+      for (int64_t n=0; n < N; ++n) {
+        float acc = 0.f;
+        for (int64_t t=0; t < tc; ++t) if (parts[t]) acc += parts[t][i*N + n];
+        switch (dtype) {
+          case MAG_DTYPE_FLOAT32: ((float *)pr)[i*N + n] = acc; break;
+          case MAG_DTYPE_FLOAT16: ((mag_float16_t *)pr)[i*N + n] = mag_float32_to_float16(acc); break;
+          default: ((mag_bfloat16_t *)pr)[i*N + n] = mag_float32_to_bfloat16(acc); break;
+        }
+      }
+    }
+    mag_tile_sched_barrier_n(payload->tile_sched, tc, 2);
+    if (sown) (*mag_alloc)(sown, 0, MAG_MM_SCRATCH_ALIGN);
+    mag_scratch_arena_reset(&mag_tls_arena, smark);
+    return;
+  }
   int64_t mt, nt;
   mag_gemm_pick_tiles(tc, batch, M, N, K, el, !thin, &mt, &nt);
   int64_t tiles_m = (M + mt-1)/mt;

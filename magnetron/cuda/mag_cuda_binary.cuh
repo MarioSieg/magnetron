@@ -20,6 +20,7 @@ namespace mag {
   [[nodiscard]] extern mag_status_t binary_op_sub(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream);
   [[nodiscard]] extern mag_status_t binary_op_mul(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream);
   [[nodiscard]] extern mag_status_t binary_op_div(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream);
+  [[nodiscard]] extern mag_status_t binary_op_swiglu(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream);
   [[nodiscard]] extern mag_status_t binary_op_floordiv(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream);
   [[nodiscard]] extern mag_status_t binary_op_mod(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream);
   [[nodiscard]] extern mag_status_t binary_op_pow(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream);

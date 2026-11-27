@@ -44,13 +44,20 @@
         xi_outer[i] = x->meta.coords.shape[dim] * inner; \
         bxi[i] = (const T *)mag_tensor_data_ptr(x); \
       } \
-      for (int64_t p = oa; p < ob; ++p) { \
-        T *dst = br + p * out_outer_stride; \
-        for (int64_t i = 0; i < n; ++i) { \
-          size_t nb = (size_t)xi_outer[i] * sizeof(T); \
-          memcpy(dst, bxi[i] + p*xi_outer[i], nb); \
-          dst += xi_outer[i]; \
-        } \
+      (void)oa; (void)ob; \
+      int64_t total = outer*out_outer_stride; \
+      int64_t fch = (total + tc - 1)/tc; \
+      fch = (fch + 63)&~(int64_t)63; \
+      int64_t fa = mag_vmin(ti*fch, total), fb = mag_vmin(fa + fch, total); \
+      int64_t pos = fa; \
+      while (pos < fb) { \
+        int64_t p = pos/out_outer_stride; \
+        int64_t off = pos - p*out_outer_stride; \
+        int64_t i = 0; \
+        while (off >= xi_outer[i]) { off -= xi_outer[i]; ++i; } \
+        int64_t len = mag_vmin(xi_outer[i] - off, fb - pos); \
+        memcpy(br + pos, bxi[i] + p*xi_outer[i] + off, (size_t)len*sizeof(T)); \
+        pos += len; \
       } \
       mag_scratch_arena_clear(&mag_tls_arena); \
     } else { \
@@ -102,30 +109,30 @@ mag_gen_stub_cat(int64_t, int64)
 
 
 typedef struct mag_rb_group_t {
-  int64_t size;      /* number of elements along the collapsed group */
-  int64_t xstride;   /* element stride into x for this group */
-  int64_t rstride;   /* element stride into r (kept groups only, else 0) */
+  int64_t size;
+  int64_t xstride;
+  int64_t rstride;
 } mag_rb_group_t;
 
 typedef enum mag_rb_mode_t {
-  MAG_RB_GENERAL = 0,     /* arbitrary strides: strided scatter-free per-output reduction */
-  MAG_RB_INNER_KEPT,      /* contiguous, innermost axis kept -> contiguous output blocks */
-  MAG_RB_INNER_REDUCED    /* contiguous, innermost axis reduced -> contiguous inner runs */
+  MAG_RB_GENERAL = 0,
+  MAG_RB_INNER_KEPT,
+  MAG_RB_INNER_REDUCED
 } mag_rb_mode_t;
 
 typedef struct mag_rb_plan_t {
   mag_rb_mode_t mode;
-  int64_t red_prod;                    /* total number of reduced elements per output */
-  int64_t inner;                       /* size of the innermost collapsed group (fast paths) */
-  mag_rb_group_t kept[MAG_MAX_DIMS];   /* collapsed kept groups, outer -> inner */
+  int64_t red_prod;
+  int64_t inner;
+  mag_rb_group_t kept[MAG_MAX_DIMS];
   int64_t nkept;
-  mag_rb_group_t red[MAG_MAX_DIMS];    /* collapsed reduced groups, outer -> inner */
+  mag_rb_group_t red[MAG_MAX_DIMS];
   int64_t nred;
-  int64_t g_rank;                      /* general path: r rank */
-  int64_t g_rshape[MAG_MAX_DIMS];      /* general path: r shape */
-  int64_t g_rstride[MAG_MAX_DIMS];     /* general path: r strides */
-  int64_t g_xkept[MAG_MAX_DIMS];       /* general path: x stride if this r axis is kept, else 0 */
-  mag_rb_group_t g_red[MAG_MAX_DIMS];  /* general path: reduced x axes (uncollapsed) */
+  int64_t g_rank;
+  int64_t g_rshape[MAG_MAX_DIMS];
+  int64_t g_rstride[MAG_MAX_DIMS];
+  int64_t g_xkept[MAG_MAX_DIMS];
+  mag_rb_group_t g_red[MAG_MAX_DIMS];
   int64_t g_nred;
 } mag_rb_plan_t;
 
@@ -137,7 +144,6 @@ static void mag_rb_build_plan(mag_rb_plan_t *p, const mag_tensor_t *r, const mag
   const int64_t *xd = x->meta.coords.shape;
   const int64_t *xs = x->meta.coords.strides;
   int64_t delta = rx - rr;
-
   p->g_rank = rr;
   for (int64_t kd=0; kd < rr; ++kd) {
     p->g_rshape[kd] = rd[kd];
@@ -158,12 +164,10 @@ static void mag_rb_build_plan(mag_rb_plan_t *p, const mag_tensor_t *r, const mag
     }
   }
   p->red_prod = red_prod;
-
   if (!(mag_tensor_is_contiguous(r) && mag_tensor_is_contiguous(x))) {
     p->mode = MAG_RB_GENERAL;
     return;
   }
-
   int64_t gsize[MAG_MAX_DIMS];
   bool gkept[MAG_MAX_DIMS];
   int64_t ng = 0;
@@ -326,25 +330,35 @@ mag_gen_stub_repeat_back(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_t
     mag_coords_iter_init(&cr, &r->meta.coords); \
     mag_coords_iter_init(&cx, &x->meta.coords); \
     int64_t diag = payload->cmd->params->trilu.diag; \
-    int64_t total = r->meta.numel; \
+    int64_t rk = r->meta.coords.rank; \
+    int64_t cols = r->meta.coords.shape[rk-1]; \
+    int64_t rows = r->meta.coords.shape[rk-2]; \
+    if (mag_unlikely(!cols || !rows)) return MAG_OK; \
+    int64_t nrows = r->meta.numel/cols; \
+    int64_t rs = r->meta.coords.strides[rk-1]; \
+    int64_t xs = x->meta.coords.strides[x->meta.coords.rank-1]; \
     int64_t tc = payload->thread_num; \
     int64_t ti = payload->thread_idx; \
-    int64_t chunk = (total + tc - 1)/tc; \
+    int64_t chunk = (nrows + tc - 1)/tc; \
     int64_t ra = ti*chunk; \
-    int64_t rb = mag_vmin(ra + chunk, total); \
-    int64_t cols = r->meta.coords.shape[r->meta.coords.rank-1]; \
-    int64_t rows = r->meta.coords.shape[r->meta.coords.rank-2]; \
-    int64_t mat = rows*cols; \
-    for (int64_t i=ra; i < rb; ++i) { \
-      int64_t inner = i % mat; \
-      int64_t row = inner / cols; \
-      int64_t col = inner - row*cols; \
+    int64_t rb = mag_vmin(ra + chunk, nrows); \
+    T zero = (Z); \
+    for (int64_t rr=ra; rr < rb; ++rr) { \
+      int64_t row = rr % rows; \
       int64_t ri, xi; \
-      mag_coords_iter_offset2(&cr, &cx, i, &ri, &xi); \
-      mag_bnd_chk(bx+xi, x->storage->base, x->storage->size); \
-      mag_bnd_chk(br+ri, r->storage->base, r->storage->size); \
-      br[ri] = ((col-row) CMP diag) ? bx[xi] : (Z); \
-    }  \
+      mag_coords_iter_offset2(&cr, &cx, rr*cols, &ri, &xi); \
+      T *pr = br + ri; \
+      const T *px = bx + xi; \
+      int64_t b0 = mag_vmax((int64_t)0, mag_vmin(cols, (0 CMP 1) ? row+diag+1 : row+diag)); \
+      int64_t k0 = (0 CMP 1) ? 0 : b0, k1 = (0 CMP 1) ? b0 : cols; \
+      if (rs == 1 && xs == 1) { \
+        if (k0 > 0) { for (int64_t c=0; c < k0; ++c) pr[c] = zero; } \
+        if (k1 > k0 && pr != px) memcpy(pr+k0, px+k0, (size_t)(k1-k0)*sizeof(T)); \
+        for (int64_t c=k1; c < cols; ++c) pr[c] = zero; \
+      } else { \
+        for (int64_t c=0; c < cols; ++c) pr[c*rs] = c >= k0 && c < k1 ? px[c*xs] : zero; \
+      } \
+    } \
     return MAG_OK; \
   }
 
@@ -376,34 +390,171 @@ mag_gen_stub_tri_mask(int64_t, int64, u, 0, >=)
 
 #undef mag_gen_stub_tri_mask
 
-/* With NaN aware ordering */
 #define mag_topk_gt(a, b) (((a) != (a)) ? ((b) == (b)) : ((b) == (b) && (a) > (b)))
 #define mag_topk_eq(a, b) (((a) != (a)) ? ((b) != (b)) : ((a) == (b)))
 
-#define mag_gen_stub_topk(T, TF, CVT) \
+static MAG_AINLINE uint64_t mag_topk_key_f32(float f) {
+  uint32_t u; memcpy(&u, &f, sizeof(u));
+  uint32_t a = 0x7fffffffu&u;
+  u = a ? u : 0;
+  uint32_t m = (uint32_t)((int32_t)u>>31);
+  uint64_t key = (uint64_t)(u^(m|0x80000000u));
+  return a > 0x7f800000u ? UINT64_MAX : key;
+}
+#define mag_topk_key_signed(x) ((uint64_t)(int64_t)(x)^UINT64_C(0x8000000000000000))
+#define mag_topk_key_unsigned(x) ((uint64_t)(x))
+#define mag_topk_better(ka, ia, kb, ib) ((ka) > (kb) || ((ka) == (kb) && (ia) < (ib)))
+
+typedef struct mag_topk_ent_t { uint64_t key; int64_t idx; } mag_topk_ent_t;
+
+static int mag_topk_ent_cmp(const void *a, const void *b) {
+  const mag_topk_ent_t *x = a, *y = b;
+  if (x->key != y->key) return x->key > y->key ? -1 : 1;
+  return (x->idx > y->idx) - (x->idx < y->idx);
+}
+
+static MAG_AINLINE void mag_topk_insert(mag_topk_ent_t *best, int64_t k, int64_t *filled, uint64_t key, int64_t idx) {
+  int64_t n = *filled;
+  if (n == k) {
+    if (!mag_topk_better(key, idx, best[k-1].key, best[k-1].idx)) return;
+    n = k-1;
+  } else ++*filled;
+  int64_t ins = n;
+  while (ins > 0 && mag_topk_better(key, idx, best[ins-1].key, best[ins-1].idx)) { best[ins] = best[ins-1]; --ins; }
+  best[ins].key = key;
+  best[ins].idx = idx;
+}
+
+static void mag_topk_select(mag_topk_ent_t *a, int64_t n, int64_t k) {
+  int64_t lo = 0, hi = n-1;
+  while (hi > lo) {
+    int64_t mid = lo + ((hi-lo)>>1);
+    mag_topk_ent_t x = a[lo], y = a[mid], z = a[hi], pv;
+    if (mag_topk_better(x.key, x.idx, y.key, y.idx)) { mag_topk_ent_t t = x; x = y; y = t; }
+    if (mag_topk_better(y.key, y.idx, z.key, z.idx)) { y = z; if (mag_topk_better(y.key, y.idx, x.key, x.idx)) y = x; }
+    pv = y;
+    int64_t i = lo, j = hi;
+    while (i <= j) {
+      while (mag_topk_better(a[i].key, a[i].idx, pv.key, pv.idx)) ++i;
+      while (mag_topk_better(pv.key, pv.idx, a[j].key, a[j].idx)) --j;
+      if (i <= j) { mag_topk_ent_t t = a[i]; a[i] = a[j]; a[j] = t; ++i; --j; }
+    }
+    if (k-1 <= j) hi = j;
+    else if (k-1 >= i) lo = i;
+    else return;
+  }
+}
+
+static void mag_topk_sort(mag_topk_ent_t *a, int64_t n) {
+  if (n > 64) { qsort(a, (size_t)n, sizeof(*a), &mag_topk_ent_cmp); return; }
+  for (int64_t i=1; i < n; ++i) {
+    mag_topk_ent_t v = a[i];
+    int64_t j = i;
+    while (j > 0 && mag_topk_better(v.key, v.idx, a[j-1].key, a[j-1].idx)) { a[j] = a[j-1]; --j; }
+    a[j] = v;
+  }
+}
+
+static MAG_AINLINE void mag_topk_sift_down(mag_topk_ent_t *h, int64_t n, int64_t i) {
+  mag_topk_ent_t v = h[i];
+  for (;;) {
+    int64_t c = (i<<1)+1;
+    if (c >= n) break;
+    if (c+1 < n && mag_topk_better(h[c].key, h[c].idx, h[c+1].key, h[c+1].idx)) ++c;
+    if (!mag_topk_better(v.key, v.idx, h[c].key, h[c].idx)) break;
+    h[i] = h[c];
+    i = c;
+  }
+  h[i] = v;
+}
+
+#define MAG_TOPK_INSERT_MAX 16
+
+#define mag_gen_stub_topk(T, TF, KEY) \
+  static int64_t mag_topk_scan_##TF(const T *px, int64_t sx, int64_t p0, int64_t p1, int64_t k, bool largest, mag_topk_ent_t *out) { \
+    uint64_t inv = largest ? 0 : UINT64_MAX; \
+    int64_t n = p1 - p0; \
+    if (n <= 0) return 0; \
+    if (k > MAG_TOPK_INSERT_MAX && k*8 <= n) { \
+      for (int64_t p=p0; p < p0+k; ++p) { out[p-p0].key = KEY(px[p*sx]) ^ inv; out[p-p0].idx = p; } \
+      for (int64_t i=k/2-1; i >= 0; --i) mag_topk_sift_down(out, k, i); \
+      int64_t p = p0+k; \
+      if (sx == 1) { \
+        uint64_t kb[256]; \
+        for (; p+256 <= p1; p += 256) { \
+          uint64_t mx = 0; \
+          for (int64_t j=0; j < 256; ++j) { uint64_t key = KEY(px[p+j]) ^ inv; kb[j] = key; mx = key > mx ? key : mx; } \
+          if (mag_likely(mx <= out[0].key)) continue; \
+          for (int64_t j=0; j < 256; ++j) { \
+            if (kb[j] <= out[0].key) continue; \
+            out[0].key = kb[j]; out[0].idx = p+j; \
+            mag_topk_sift_down(out, k, 0); \
+          } \
+        } \
+      } \
+      for (; p < p1; ++p) { \
+        uint64_t key = KEY(px[p*sx]) ^ inv; \
+        if (key <= out[0].key) continue; \
+        out[0].key = key; out[0].idx = p; \
+        mag_topk_sift_down(out, k, 0); \
+      } \
+      mag_topk_sort(out, k); \
+      return k; \
+    } \
+    if (k > MAG_TOPK_INSERT_MAX || k*8 > n) { \
+      size_t mark = mag_scratch_arena_mark(&mag_tls_arena); \
+      mag_topk_ent_t *all = mag_scratch_arena_alloc(&mag_tls_arena, (size_t)n*sizeof(*all)); \
+      for (int64_t p=p0; p < p1; ++p) { all[p-p0].key = KEY(px[p*sx])^inv; all[p-p0].idx = p; } \
+      int64_t m = mag_vmin(k, n); \
+      if (m < n) mag_topk_select(all, n, m); \
+      mag_topk_sort(all, m); \
+      memcpy(out, all, (size_t)m*sizeof(*all)); \
+      mag_scratch_arena_reset(&mag_tls_arena, mark); \
+      return m; \
+    } \
+    int64_t filled = 0; \
+    int64_t p = p0; \
+    for (; p < p1 && filled < k; ++p) mag_topk_insert(out, k, &filled, KEY(px[p*sx]) ^ inv, p); \
+    uint64_t worst = out[k-1].key; \
+    if (sx == 1) { \
+      uint64_t kb[256]; \
+      for (; p+256 <= p1; p += 256) { \
+        uint64_t mx = 0; \
+        for (int64_t j=0; j < 256; ++j) { uint64_t key = KEY(px[p+j])^inv; kb[j] = key; mx = key > mx ? key : mx; } \
+        if (mag_likely(mx <= worst)) continue; \
+        for (int64_t j=0; j < 256; ++j) { \
+          if (kb[j] <= worst) continue; \
+          mag_topk_insert(out, k, &filled, kb[j], p+j); \
+          worst = out[k-1].key; \
+        } \
+      } \
+      for (; p < p1; ++p) { \
+        uint64_t key = KEY(px[p]) ^ inv; \
+        if (mag_likely(key <= worst)) continue; \
+        mag_topk_insert(out, k, &filled, key, p); \
+        worst = out[k-1].key; \
+      } \
+    } else { \
+      for (; p < p1; ++p) { \
+        uint64_t key = KEY(px[p*sx]) ^ inv; \
+        if (mag_likely(key <= worst)) continue; \
+        mag_topk_insert(out, k, &filled, key, p); \
+        worst = out[k-1].key; \
+      } \
+    } \
+    return filled; \
+  } \
   static MAG_HOTPROC mag_status_t mag_topk_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
-    (void)err; \
     const mag_tensor_t *x = payload->cmd->in[0]; \
     mag_tensor_t *v = payload->cmd->out[0]; \
     mag_tensor_t *idx = payload->cmd->out[1]; \
     int64_t k = payload->cmd->params->topk.k; \
     int64_t dim = payload->cmd->params->topk.dim; \
     bool largest = payload->cmd->params->topk.largest; \
-    bool sorted = payload->cmd->params->topk.sorted; \
-    (void)sorted; /* This implementation always emits sorted top-k, which is valid for sorted=false too. */ \
     const int64_t R = x->meta.coords.rank; \
-    mag_assert2(R > 0); \
-    mag_assert2(dim >= 0 && dim < R); \
-    const int64_t *shape_x = x->meta.coords.shape; \
-    const int64_t *shape_v = v->meta.coords.shape; \
-    const int64_t *shape_i = idx->meta.coords.shape; \
-    const int64_t dim_size = shape_x[dim]; \
+    mag_assert2(R > 0 && dim >= 0 && dim < R); \
+    const int64_t dim_size = x->meta.coords.shape[dim]; \
     mag_assert2(k > 0 && k <= dim_size); \
-    for (int64_t d=0; d < R; ++d) { \
-      const int64_t expected = (d == dim) ? k : shape_x[d]; \
-      mag_assert2(shape_v[d] == expected); \
-      mag_assert2(shape_i[d] == expected); \
-    } \
     const T *bx = (const T *)mag_tensor_data_ptr(x); \
     T *bv = (T *)mag_tensor_data_ptr_mut(v); \
     int64_t *bi = (int64_t *)mag_tensor_data_ptr_mut(idx); \
@@ -411,134 +562,106 @@ mag_gen_stub_tri_mask(int64_t, int64, u, 0, >=)
     const int64_t ti = payload->thread_idx; \
     const int64_t outer_count = x->meta.numel / dim_size; \
     if (outer_count <= 0) return MAG_OK; \
-    const int64_t stride_x_dim = x->meta.coords.strides[dim]; \
-    const int64_t stride_v_dim = v->meta.coords.strides[dim]; \
-    const int64_t outer_rank = R - 1; \
-    int64_t shape_outer[MAG_MAX_DIMS]; \
-    int64_t mult_outer[MAG_MAX_DIMS]; \
-    int64_t outer_to_full[MAG_MAX_DIMS]; \
-    { \
-      int64_t t = 0; \
-      for (int64_t d=0; d < R; ++d) { \
-        if (d == dim) continue; \
-        shape_outer[t] = shape_x[d]; \
-        outer_to_full[t] = d; \
-        ++t; \
-      } \
-      for (int64_t t2=0; t2 < outer_rank; ++t2) { \
-        int64_t m = 1; \
-        for (int64_t k2=t2+1; k2 < outer_rank; ++k2) { \
-          m *= shape_outer[k2]; \
-        } \
-        mult_outer[t2] = m; \
-      } \
+    const int64_t sx = x->meta.coords.strides[dim]; \
+    const int64_t sv = v->meta.coords.strides[dim]; \
+    const int64_t si = idx->meta.coords.strides[dim]; \
+    int64_t oshape[MAG_MAX_DIMS], oxs[MAG_MAX_DIMS], ovs[MAG_MAX_DIMS], ois[MAG_MAX_DIMS]; \
+    int64_t orank = 0; \
+    for (int64_t d=0; d < R; ++d) { \
+      if (d == dim) continue; \
+      oshape[orank] = x->meta.coords.shape[d]; \
+      oxs[orank] = x->meta.coords.strides[d]; \
+      ovs[orank] = v->meta.coords.strides[d]; \
+      ois[orank] = idx->meta.coords.strides[d]; \
+      ++orank; \
     } \
-    const int64_t chunk = (outer_count + tc - 1) / tc; \
-    const int64_t oa = ti * chunk; \
-    const int64_t ob = mag_vmin(oa + chunk, outer_count); \
-    for (int64_t row=oa; row < ob; ++row) { \
-      size_t mark = mag_scratch_arena_mark(&mag_tls_arena); \
-      int64_t base_idx[MAG_MAX_DIMS]; \
-      for (int64_t d=0; d < R; ++d) base_idx[d] = 0; \
-      int64_t rtmp = row; \
-      for (int64_t t=0; t < outer_rank; ++t) { \
-        const int64_t q = (mult_outer[t] == 0) ? 0 : (rtmp / mult_outer[t]); \
-        if (mult_outer[t] != 0) rtmp %= mult_outer[t]; \
-        base_idx[outer_to_full[t]] = q; \
-      } \
-      base_idx[dim] = 0; \
-      int64_t off_x0 = 0; \
-      int64_t off_v0 = 0; \
-      for (int64_t d=0; d < R; ++d) { \
-        off_x0 += base_idx[d] * x->meta.coords.strides[d]; \
-        off_v0 += base_idx[d] * v->meta.coords.strides[d]; \
-      } \
-      size_t bv_nb = mag_align_up((size_t)k*sizeof(T), MAG_MM_SCRATCH_ALIGN); \
-      uint8_t *blk = mag_scratch_arena_alloc(&mag_tls_arena, bv_nb + (size_t)k*sizeof(int64_t)); \
-      T *best_vals = (T *)blk; \
-      int64_t *best_idx = (int64_t *)(blk + bv_nb); \
-      if (mag_unlikely(!blk)) \
-        return mag_set_error(err, MAG_ERR_OOM, "topk: failed to allocate scratch buffer for k=%" PRIi64 ".", (int64_t)k); \
-      int64_t filled = 0; \
-      \
-      for (int64_t p=0; p < dim_size; ++p) { \
-        const int64_t off_x = off_x0 + p * stride_x_dim; \
-        mag_bnd_chk(bx + off_x, x->storage->base, x->storage->size); \
-        const T xv = bx[off_x]; \
-        const long double xvc = (long double)CVT(xv); \
-        if (filled < k) { \
-          int64_t ins = filled; \
-          while (ins > 0) { \
-            const long double prevc = (long double)CVT(best_vals[ins - 1]); \
-            const int64_t previ = best_idx[ins - 1]; \
-            bool better; \
-            if (largest) better = mag_topk_gt(xvc, prevc) || (mag_topk_eq(xvc, prevc) && (p < previ)); \
-            else         better = mag_topk_gt(prevc, xvc) || (mag_topk_eq(xvc, prevc) && (p < previ)); \
-            if (!better) break; \
-            best_vals[ins] = best_vals[ins - 1]; \
-            best_idx[ins] = best_idx[ins - 1]; \
-            --ins; \
-          } \
-          best_vals[ins] = xv; \
-          best_idx[ins] = p; \
-          ++filled; \
-          continue; \
-        } \
-        { \
-          const long double worstc = (long double)CVT(best_vals[k - 1]); \
-          const int64_t worsti = best_idx[k - 1]; \
-          bool better; \
-          if (largest) better = mag_topk_gt(xvc, worstc) || (mag_topk_eq(xvc, worstc) && (p < worsti)); \
-          else         better = mag_topk_gt(worstc, xvc) || (mag_topk_eq(xvc, worstc) && (p < worsti)); \
-          if (!better) continue; \
-        } \
-        int64_t ins = k - 1; \
-        while (ins > 0) { \
-          const long double prevc = (long double)CVT(best_vals[ins - 1]); \
-          const int64_t previ = best_idx[ins - 1]; \
-          bool better; \
-          if (largest) better = mag_topk_gt(xvc, prevc) || (mag_topk_eq(xvc, prevc) && (p < previ)); \
-          else         better = mag_topk_gt(prevc, xvc) || (mag_topk_eq(xvc, prevc) && (p < previ)); \
-          if (!better) break; \
-          best_vals[ins] = best_vals[ins - 1]; \
-          best_idx[ins] = best_idx[ins - 1]; \
-          --ins; \
-        } \
-        best_vals[ins] = xv; \
-        best_idx[ins] = p; \
-      } \
-      mag_assert2(filled == k); \
-      for (int64_t r=0; r < k; ++r) { \
-        const int64_t off_v = off_v0 + r * stride_v_dim; \
-        mag_bnd_chk(bv + off_v, v->storage->base, v->storage->size); \
-        mag_bnd_chk(bi + off_v, idx->storage->base, idx->storage->size); \
-        bv[off_v] = best_vals[r]; \
-        bi[off_v] = best_idx[r]; \
+    size_t mark = mag_scratch_arena_mark(&mag_tls_arena); \
+    mag_topk_ent_t *best = mag_scratch_arena_alloc(&mag_tls_arena, (size_t)k*sizeof(*best)); \
+    if (mag_unlikely(!best)) return mag_set_error(err, MAG_ERR_OOM, "topk: failed to allocate scratch buffer for k=%" PRIi64 ".", k); \
+    if (outer_count == 1 && tc > 1 && (size_t)tc*(size_t)k*sizeof(mag_topk_ent_t) + (size_t)tc*sizeof(int64_t) <= MAG_CPU_OP_SCRATCH_SIZE) { \
+      int64_t ch = (dim_size + tc - 1)/tc; \
+      int64_t p0 = mag_vmin(ti*ch, dim_size), p1 = mag_vmin(p0 + ch, dim_size); \
+      mag_topk_ent_t *parts = (mag_topk_ent_t *)payload->tile_sched->scratch; \
+      int64_t *counts = (int64_t *)(parts + tc*k); \
+      counts[ti] = mag_topk_scan_##TF(bx, sx, p0, p1, k, largest, parts + ti*k); \
+      if (mag_atomic64_fetch_add(&payload->tile_sched->arrive, 1, MAG_MO_ACQ_REL) == tc-1) { \
+        int64_t filled = 0; \
+        for (int64_t t=0; t < tc; ++t) \
+          for (int64_t j=0; j < counts[t]; ++j) mag_topk_insert(best, k, &filled, parts[t*k+j].key, parts[t*k+j].idx); \
+        for (int64_t r=0; r < filled; ++r) { bv[r*sv] = bx[best[r].idx*sx]; bi[r*si] = best[r].idx; } \
       } \
       mag_scratch_arena_reset(&mag_tls_arena, mark); \
+      return MAG_OK; \
     } \
+    const int64_t chunk = (outer_count + tc - 1)/tc; \
+    const int64_t oa = ti*chunk; \
+    const int64_t ob = mag_vmin(oa + chunk, outer_count); \
+    for (int64_t row=oa; row < ob; ++row) { \
+      int64_t rtmp = row, offx = 0, offv = 0, offi = 0; \
+      for (int64_t t=orank-1; t >= 0; --t) { \
+        int64_t c = rtmp % oshape[t]; \
+        rtmp /= oshape[t]; \
+        offx += c*oxs[t]; offv += c*ovs[t]; offi += c*ois[t]; \
+      } \
+      const T *px = bx + offx; \
+      int64_t filled = mag_topk_scan_##TF(px, sx, 0, dim_size, k, largest, best); \
+      for (int64_t r=0; r < filled; ++r) { bv[offv + r*sv] = px[best[r].idx*sx]; bi[offi + r*si] = best[r].idx; } \
+    } \
+    mag_scratch_arena_reset(&mag_tls_arena, mark); \
     return MAG_OK; \
   }
 
-mag_gen_stub_topk(float, float32, mag_cvt_nop)
-mag_gen_stub_topk(mag_float16_t, float16, mag_float16_to_float32)
-mag_gen_stub_topk(mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32)
-mag_gen_stub_topk(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32)
-mag_gen_stub_topk(uint8_t, uint8, mag_cvt_nop)
-mag_gen_stub_topk(int8_t, int8, mag_cvt_nop)
-mag_gen_stub_topk(uint16_t, uint16, mag_cvt_nop)
-mag_gen_stub_topk(int16_t, int16, mag_cvt_nop)
-mag_gen_stub_topk(uint32_t, uint32, mag_cvt_nop)
-mag_gen_stub_topk(int32_t, int32, mag_cvt_nop)
-mag_gen_stub_topk(uint64_t, uint64, mag_cvt_nop)
-mag_gen_stub_topk(int64_t, int64, mag_cvt_nop)
+static MAG_AINLINE uint64_t mag_topk_key_h16(uint16_t b, uint16_t inf_bits) {
+  uint32_t a = b & 0x7fffu;
+  uint32_t u = a ? b : 0;
+  uint32_t m = (0x8000u&u) ? 0xffffu : 0;
+  uint64_t key = (uint64_t)((u^(m|0x8000u))&0xffffu);
+  return a > inf_bits ? UINT64_MAX : key;
+}
+#define mag_topk_key_f16(x) mag_topk_key_h16((x).bits, 0x7c00)
+#define mag_topk_key_bf16(x) mag_topk_key_h16((x).bits, 0x7f80)
+#define mag_topk_key_f8(x) mag_topk_key_f32(mag_float8_e4m3fn_to_float32(x))
+mag_gen_stub_topk(float, float32, mag_topk_key_f32)
+mag_gen_stub_topk(mag_float16_t, float16, mag_topk_key_f16)
+mag_gen_stub_topk(mag_bfloat16_t, bfloat16, mag_topk_key_bf16)
+mag_gen_stub_topk(mag_float8_e4m3fn_t, float8_e4m3fn, mag_topk_key_f8)
+mag_gen_stub_topk(uint8_t, uint8, mag_topk_key_unsigned)
+mag_gen_stub_topk(int8_t, int8, mag_topk_key_signed)
+mag_gen_stub_topk(uint16_t, uint16, mag_topk_key_unsigned)
+mag_gen_stub_topk(int16_t, int16, mag_topk_key_signed)
+mag_gen_stub_topk(uint32_t, uint32, mag_topk_key_unsigned)
+mag_gen_stub_topk(int32_t, int32, mag_topk_key_signed)
+mag_gen_stub_topk(uint64_t, uint64, mag_topk_key_unsigned)
+mag_gen_stub_topk(int64_t, int64, mag_topk_key_signed)
 
 #undef mag_gen_stub_topk
 
-#define mag_sort_never_nan(x) false
-#define MAG_SORT_RUN 16
+static MAG_AINLINE uint32_t mag_sort_key_f32(float f) {
+  uint32_t u; memcpy(&u, &f, sizeof(u));
+  uint32_t a = u & 0x7fffffffu;
+  u = a ? u : 0;
+  uint32_t m = (uint32_t)((int32_t)u >> 31);
+  uint32_t key = u^(m|0x80000000u);
+  return a > 0x7f800000u ? 0xffffffffu : key;
+}
+static MAG_AINLINE uint32_t mag_sort_key_h16(uint16_t b, uint16_t inf_bits) {
+  uint32_t a = b & 0x7fffu;
+  uint32_t u = a ? b : 0;
+  uint32_t m = (u & 0x8000u) ? 0xffffu : 0;
+  uint32_t key = (u^(m|0x8000u)) & 0xffffu;
+  return a > inf_bits ? 0xffffu : key;
+}
+#define mag_sort_key_f32x(x) mag_sort_key_f32(x)
+#define mag_sort_key_f16(x) mag_sort_key_h16((x).bits, 0x7c00)
+#define mag_sort_key_bf16(x) mag_sort_key_h16((x).bits, 0x7f80)
+#define mag_sort_key_f8(x) mag_sort_key_f32(mag_float8_e4m3fn_to_float32(x))
+#define mag_sort_key_u(x) (x)
+#define mag_sort_key_s8(x) ((uint32_t)(uint8_t)((uint8_t)(x) ^ 0x80u))
+#define mag_sort_key_s16(x) ((uint32_t)(uint16_t)((uint16_t)(x) ^ 0x8000u))
+#define mag_sort_key_s32(x) ((uint32_t)(x) ^ 0x80000000u)
+#define mag_sort_key_s64(x) ((uint64_t)(x) ^ UINT64_C(0x8000000000000000))
 
-#define mag_gen_stub_sort(T, TF, CT, CVT, ISNAN) \
+#define mag_gen_stub_sort(T, TF, KT, KEY, KBITS) \
   static MAG_HOTPROC mag_status_t mag_sort_impl_##TF(mag_error_t *err, const mag_kernel_payload_t *payload, bool with_values) { \
     const mag_tensor_t *x = payload->cmd->in[0]; \
     mag_tensor_t *v = with_values ? payload->cmd->out[0] : NULL; \
@@ -546,160 +669,83 @@ mag_gen_stub_topk(int64_t, int64, mag_cvt_nop)
     int64_t dim = payload->cmd->params->sort.dim; \
     bool desc = payload->cmd->params->sort.descending; \
     int64_t R = x->meta.coords.rank; \
-    mag_assert2(R > 0); \
-    mag_assert2(dim >= 0 && dim < R); \
-    const int64_t *shape_x = x->meta.coords.shape; \
-    const int64_t *shape_i = idx->meta.coords.shape; \
-    for (int64_t d=0; d < R; ++d) { \
-      mag_assert2(shape_i[d] == shape_x[d]); \
-      mag_assert2(!v || v->meta.coords.shape[d] == shape_x[d]); \
-    } \
+    mag_assert2(R > 0 && dim >= 0 && dim < R); \
     if (x->meta.numel == 0) return MAG_OK; \
-    int64_t n = shape_x[dim]; \
+    int64_t n = x->meta.coords.shape[dim]; \
     const T *bx = (const T *)mag_tensor_data_ptr(x); \
     T *bv = v ? (T *)mag_tensor_data_ptr_mut(v) : NULL; \
     int64_t *bi = (int64_t *)mag_tensor_data_ptr_mut(idx); \
     int64_t tc = payload->thread_num; \
     int64_t ti = payload->thread_idx; \
     int64_t outer_count = x->meta.numel / n; \
-    int64_t stride_x_dim = x->meta.coords.strides[dim]; \
-    int64_t stride_v_dim = v ? v->meta.coords.strides[dim] : 0; \
-    int64_t stride_i_dim = idx->meta.coords.strides[dim]; \
-    int64_t outer_rank = R - 1; \
-    int64_t mult_outer[MAG_MAX_DIMS]; \
-    int64_t outer_to_full[MAG_MAX_DIMS]; \
-    { \
-      int64_t shape_outer[MAG_MAX_DIMS]; \
-      int64_t t = 0; \
-      for (int64_t d=0; d < R; ++d) { \
-        if (d == dim) continue; \
-        shape_outer[t] = shape_x[d]; \
-        outer_to_full[t] = d; \
-        ++t; \
-      } \
-      for (int64_t t2=0; t2 < outer_rank; ++t2) { \
-        int64_t m = 1; \
-        for (int64_t k2=t2+1; k2 < outer_rank; ++k2) m *= shape_outer[k2]; \
-        mult_outer[t2] = m; \
-      } \
+    int64_t sx = x->meta.coords.strides[dim]; \
+    int64_t svd = v ? v->meta.coords.strides[dim] : 0; \
+    int64_t sid = idx->meta.coords.strides[dim]; \
+    int64_t oshape[MAG_MAX_DIMS], oxs[MAG_MAX_DIMS], ovs[MAG_MAX_DIMS], ois[MAG_MAX_DIMS]; \
+    int64_t orank = 0; \
+    for (int64_t d=0; d < R; ++d) { \
+      if (d == dim) continue; \
+      oshape[orank] = x->meta.coords.shape[d]; \
+      oxs[orank] = x->meta.coords.strides[d]; \
+      ovs[orank] = v ? v->meta.coords.strides[d] : 0; \
+      ois[orank] = idx->meta.coords.strides[d]; \
+      ++orank; \
     } \
-    int64_t chunk = (outer_count + tc - 1) / tc; \
-    int64_t oa = ti * chunk; \
+    int64_t chunk = (outer_count + tc - 1)/tc; \
+    int64_t oa = ti*chunk; \
     int64_t ob = mag_vmin(oa + chunk, outer_count); \
     if (oa >= ob) return MAG_OK; \
     size_t mark = mag_scratch_arena_mark(&mag_tls_arena); \
-    size_t k_nb = mag_align_up((size_t)n*sizeof(CT), MAG_MM_SCRATCH_ALIGN); \
+    size_t k_nb = mag_align_up((size_t)n*sizeof(KT), MAG_MM_SCRATCH_ALIGN); \
     size_t p_nb = mag_align_up((size_t)n*sizeof(int64_t), MAG_MM_SCRATCH_ALIGN); \
     uint8_t *blk = mag_scratch_arena_alloc(&mag_tls_arena, 2*k_nb + 2*p_nb); \
-    CT *ka = (CT *)blk; \
-    CT *kb = (CT *)(blk + k_nb); \
-    int64_t *pa = (int64_t *)(blk + 2*k_nb); \
-    int64_t *pb = (int64_t *)(blk + 2*k_nb + p_nb); \
     if (mag_unlikely(!blk)) { \
       mag_scratch_arena_reset(&mag_tls_arena, mark); \
       return mag_set_error(err, MAG_ERR_OOM, "sort: failed to allocate scratch buffer for n=%" PRIi64 ".", n); \
     } \
+    const KT inv = desc ? (KT)((KBITS) >= 64 ? ~UINT64_C(0) : ((UINT64_C(1) << ((KBITS) & 63)) - 1)) : (KT)0; \
+    enum { npass = (KBITS)/8 }; \
     for (int64_t row=oa; row < ob; ++row) { \
-      int64_t base_idx[MAG_MAX_DIMS]; \
-      for (int64_t d=0; d < R; ++d) base_idx[d] = 0; \
-      int64_t rtmp = row; \
-      for (int64_t t=0; t < outer_rank; ++t) { \
-        const int64_t q = (mult_outer[t] == 0) ? 0 : (rtmp / mult_outer[t]); \
-        if (mult_outer[t] != 0) rtmp %= mult_outer[t]; \
-        base_idx[outer_to_full[t]] = q; \
+      int64_t rtmp = row, offx = 0, offv = 0, offi = 0; \
+      for (int64_t t=orank-1; t >= 0; --t) { \
+        int64_t c = rtmp % oshape[t]; \
+        rtmp /= oshape[t]; \
+        offx += c*oxs[t]; offv += c*ovs[t]; offi += c*ois[t]; \
       } \
-      int64_t off_x0 = 0; \
-      int64_t off_v0 = 0; \
-      int64_t off_i0 = 0; \
-      for (int64_t d=0; d < R; ++d) { \
-        off_x0 += base_idx[d] * x->meta.coords.strides[d]; \
-        off_i0 += base_idx[d] * idx->meta.coords.strides[d]; \
-        if (v) off_v0 += base_idx[d] * v->meta.coords.strides[d]; \
+      const T *px = bx + offx; \
+      KT *k0 = (KT *)blk, *k1 = (KT *)(blk + k_nb); \
+      int64_t *p0 = (int64_t *)(blk + 2*k_nb), *p1 = (int64_t *)(blk + 2*k_nb + p_nb); \
+      uint32_t hist[npass][256]; \
+      memset(hist, 0, sizeof(hist)); \
+      for (int64_t i=0; i < n; ++i) { \
+        KT key = (KT)(KEY(px[i*sx])) ^ inv; \
+        k0[i] = key; \
+        p0[i] = i; \
+        for (int ps=0; ps < npass; ++ps) ++hist[ps][(key >> (8*ps)) & 0xff]; \
       } \
-      CT *keys = ka; \
-      CT *keys_tmp = kb; \
-      int64_t *perm = pa; \
-      int64_t *perm_tmp = pb; \
-      for (int64_t p=0; p < n; ++p) { \
-        const int64_t off_x = off_x0 + p * stride_x_dim; \
-        mag_bnd_chk(bx + off_x, x->storage->base, x->storage->size); \
-        keys[p] = CVT(bx[off_x]); \
-        perm[p] = p; \
-      } \
-      for (int64_t lo=0; lo < n; lo += MAG_SORT_RUN) { \
-        const int64_t hi = mag_vmin(lo + MAG_SORT_RUN, n); \
-        for (int64_t i=lo+1; i < hi; ++i) { \
-          const CT kv = keys[i]; \
-          const int64_t pv = perm[i]; \
-          int64_t j = i; \
-          while (j > lo) { \
-            const CT kp = keys[j - 1]; \
-            bool before; \
-            if (desc) before = !ISNAN(kp) && (ISNAN(kv) || kp < kv); \
-            else before = !ISNAN(kv) && (ISNAN(kp) || kv < kp); \
-            if (!before) break; \
-            keys[j] = kp; \
-            perm[j] = perm[j - 1]; \
-            --j; \
-          } \
-          keys[j] = kv; \
-          perm[j] = pv; \
+      for (int ps=0; ps < npass; ++ps) { \
+        uint32_t *h = hist[ps]; \
+        bool trivial = false; \
+        for (int b=0; b < 256; ++b) if (h[b] == (uint32_t)n) { trivial = true; break; } \
+        if (trivial) continue; \
+        uint32_t off = 0; \
+        for (int b=0; b < 256; ++b) { uint32_t c = h[b]; h[b] = off; off += c; } \
+        int sh = 8*ps; \
+        for (int64_t i=0; i < n; ++i) { \
+          KT key = k0[i]; \
+          uint32_t pos = h[(key >> sh) & 0xff]++; \
+          k1[pos] = key; \
+          p1[pos] = p0[i]; \
         } \
+        KT *kt = k0; k0 = k1; k1 = kt; \
+        int64_t *pt = p0; p0 = p1; p1 = pt; \
       } \
-      for (int64_t width=MAG_SORT_RUN; width < n; width <<= 1) { \
-        for (int64_t lo=0; lo < n; lo += width << 1) { \
-          const int64_t mid = mag_vmin(lo + width, n); \
-          const int64_t hi = mag_vmin(lo + (width << 1), n); \
-          int64_t i = lo; \
-          int64_t j = mid; \
-          int64_t o = lo; \
-          while (i < mid && j < hi) { \
-            const CT ki = keys[i]; \
-            const CT kj = keys[j]; \
-            bool take_right; \
-            if (desc) take_right = !ISNAN(ki) && (ISNAN(kj) || ki < kj); \
-            else take_right = !ISNAN(kj) && (ISNAN(ki) || kj < ki); \
-            if (take_right) { \
-              keys_tmp[o] = kj; \
-              perm_tmp[o] = perm[j]; \
-              ++j; \
-            } else { \
-              keys_tmp[o] = ki; \
-              perm_tmp[o] = perm[i]; \
-              ++i; \
-            } \
-            ++o; \
-          } \
-          while (i < mid) { \
-            keys_tmp[o] = keys[i]; \
-            perm_tmp[o] = perm[i]; \
-            ++i; \
-            ++o; \
-          } \
-          while (j < hi) { \
-            keys_tmp[o] = keys[j]; \
-            perm_tmp[o] = perm[j]; \
-            ++j; \
-            ++o; \
-          } \
-        } \
-        CT *kt = keys; \
-        keys = keys_tmp; \
-        keys_tmp = kt; \
-        int64_t *pt = perm; \
-        perm = perm_tmp; \
-        perm_tmp = pt; \
-      } \
-      for (int64_t r=0; r < n; ++r) { \
-        int64_t p = perm[r]; \
-        int64_t off_i = off_i0 + r * stride_i_dim; \
-        mag_bnd_chk(bi + off_i, idx->storage->base, idx->storage->size); \
-        bi[off_i] = p; \
-        if (bv) { \
-          int64_t off_v = off_v0 + r * stride_v_dim; \
-          mag_bnd_chk(bv + off_v, v->storage->base, v->storage->size); \
-          bv[off_v] = bx[off_x0 + p * stride_x_dim]; \
-        } \
+      int64_t *pi = bi + offi; \
+      if (sid == 1) memcpy(pi, p0, (size_t)n*sizeof(int64_t)); \
+      else for (int64_t r=0; r < n; ++r) pi[r*sid] = p0[r]; \
+      if (bv) { \
+        T *pv = bv + offv; \
+        for (int64_t r=0; r < n; ++r) pv[r*svd] = px[p0[r]*sx]; \
       } \
     } \
     mag_scratch_arena_reset(&mag_tls_arena, mark); \
@@ -712,18 +758,18 @@ mag_gen_stub_topk(int64_t, int64, mag_cvt_nop)
     return mag_sort_impl_##TF(err, payload, false); \
   }
 
-mag_gen_stub_sort(float, float32, float, mag_cvt_nop, isnan)
-mag_gen_stub_sort(mag_float16_t, float16, float, mag_float16_to_float32, isnan)
-mag_gen_stub_sort(mag_bfloat16_t, bfloat16, float, mag_bfloat16_to_float32, isnan)
-mag_gen_stub_sort(mag_float8_e4m3fn_t, float8_e4m3fn, float, mag_float8_e4m3fn_to_float32, isnan)
-mag_gen_stub_sort(uint8_t, uint8, uint8_t, mag_cvt_nop, mag_sort_never_nan)
-mag_gen_stub_sort(int8_t, int8, int8_t, mag_cvt_nop, mag_sort_never_nan)
-mag_gen_stub_sort(uint16_t, uint16, uint16_t, mag_cvt_nop, mag_sort_never_nan)
-mag_gen_stub_sort(int16_t, int16, int16_t, mag_cvt_nop, mag_sort_never_nan)
-mag_gen_stub_sort(uint32_t, uint32, uint32_t, mag_cvt_nop, mag_sort_never_nan)
-mag_gen_stub_sort(int32_t, int32, int32_t, mag_cvt_nop, mag_sort_never_nan)
-mag_gen_stub_sort(uint64_t, uint64, uint64_t, mag_cvt_nop, mag_sort_never_nan)
-mag_gen_stub_sort(int64_t, int64, int64_t, mag_cvt_nop, mag_sort_never_nan)
+mag_gen_stub_sort(float, float32, uint32_t, mag_sort_key_f32x, 32)
+mag_gen_stub_sort(mag_float16_t, float16, uint32_t, mag_sort_key_f16, 16)
+mag_gen_stub_sort(mag_bfloat16_t, bfloat16, uint32_t, mag_sort_key_bf16, 16)
+mag_gen_stub_sort(mag_float8_e4m3fn_t, float8_e4m3fn, uint32_t, mag_sort_key_f8, 32)
+mag_gen_stub_sort(uint8_t, uint8, uint32_t, mag_sort_key_u, 8)
+mag_gen_stub_sort(int8_t, int8, uint32_t, mag_sort_key_s8, 8)
+mag_gen_stub_sort(uint16_t, uint16, uint32_t, mag_sort_key_u, 16)
+mag_gen_stub_sort(int16_t, int16, uint32_t, mag_sort_key_s16, 16)
+mag_gen_stub_sort(uint32_t, uint32, uint32_t, mag_sort_key_u, 32)
+mag_gen_stub_sort(int32_t, int32, uint32_t, mag_sort_key_s32, 32)
+mag_gen_stub_sort(uint64_t, uint64, uint64_t, mag_sort_key_u, 64)
+mag_gen_stub_sort(int64_t, int64, uint64_t, mag_sort_key_s64, 64)
 
 #undef mag_gen_stub_sort
 
@@ -743,6 +789,41 @@ mag_gen_stub_sort(int64_t, int64, int64_t, mag_cvt_nop, mag_sort_never_nan)
     T *br = (T *)mag_tensor_data_ptr_mut(r); \
     const int64_t sx = x->meta.coords.strides[0]; \
     const int64_t sw = w ? w->meta.coords.strides[0] : 0; \
+    const int64_t tc = payload->thread_num, ti = payload->thread_idx; \
+    if (!bw && tc > 1 && (size_t)tc*sizeof(void *) <= MAG_CPU_OP_SCRATCH_SIZE) { \
+      size_t mark = mag_scratch_arena_mark(&mag_tls_arena); \
+      int64_t *h = mag_scratch_arena_alloc(&mag_tls_arena, (size_t)bins*sizeof(int64_t)); \
+      int64_t **hs = (int64_t **)payload->tile_sched->scratch; \
+      hs[ti] = h; \
+      mag_status_t st = MAG_OK; \
+      if (h) { \
+        memset(h, 0, (size_t)bins*sizeof(int64_t)); \
+        int64_t ch = (n + tc - 1)/tc; \
+        int64_t a = mag_vmin(ti*ch, n), b = mag_vmin(a + ch, n); \
+        for (int64_t i=a; i < b; ++i) { \
+          int64_t bin = bx[i*sx]; \
+          if (mag_unlikely(bin < 0 || bin >= bins)) { st = mag_set_error(err, MAG_ERR_PARAM, "bincount: value %" PRIi64 " at index %" PRIi64 " is out of range for %" PRIi64 " bins.", bin, i, bins); break; } \
+          ++h[bin]; \
+        } \
+      } \
+      mag_tile_sched_barrier_n(payload->tile_sched, tc, 1); \
+      bool all = true; \
+      for (int64_t t=0; t < tc; ++t) all &= hs[t] != NULL; \
+      if (all) { \
+        int64_t bch = (bins + tc - 1)/tc; \
+        int64_t ba = mag_vmin(ti*bch, bins), bb = mag_vmin(ba + bch, bins); \
+        for (int64_t bin=ba; bin < bb; ++bin) { \
+          int64_t c = 0; \
+          for (int64_t t=0; t < tc; ++t) c += hs[t][bin]; \
+          br[bin] = CVT_OUT(CVT_IN(br[bin]) + c); \
+        } \
+      } \
+      mag_tile_sched_barrier_n(payload->tile_sched, tc, 2); \
+      mag_scratch_arena_reset(&mag_tls_arena, mark); \
+      if (!all) return mag_set_error(err, MAG_ERR_OOM, "bincount: failed to allocate scratch histogram."); \
+      return st; \
+    } \
+    if (ti != 0) return MAG_OK; \
     for (int64_t i=0; i < n; ++i) { \
       mag_bnd_chk(bx + i*sx, x->storage->base, x->storage->size); \
       const int64_t bin = bx[i*sx]; \
@@ -781,12 +862,43 @@ mag_gen_stub_bincount(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_f
     const int64_t total = x->meta.numel; \
     const int64_t rank = x->meta.coords.rank; \
     const bool count_only = payload->cmd->params->nonzero.count_only; \
-    if (count_only && mag_tensor_is_contiguous(x)) { \
+    int64_t tc = payload->thread_num, ti = payload->thread_idx; \
+    if (mag_tensor_is_contiguous(x) && (size_t)tc*sizeof(int64_t) <= MAG_CPU_OP_SCRATCH_SIZE) { \
+      int64_t ch = (total + tc - 1)/tc; \
+      int64_t a = mag_vmin(ti*ch, total), b = mag_vmin(a + ch, total); \
       int64_t n = 0; \
-      for (int64_t i=0; i < total; ++i) n += IS_NZ(bx[i]); \
-      *br = n; \
+      for (int64_t i=a; i < b; ++i) n += IS_NZ(bx[i]) != 0; \
+      int64_t *slots = (int64_t *)payload->tile_sched->scratch; \
+      slots[ti] = n; \
+      if (count_only) { \
+        if (tc > 1 && mag_atomic64_fetch_add(&payload->tile_sched->arrive, 1, MAG_MO_ACQ_REL) != tc-1) return MAG_OK; \
+        int64_t tot = 0; \
+        for (int64_t t=0; t < tc; ++t) tot += slots[t]; \
+        *br = tot; \
+        return MAG_OK; \
+      } \
+      mag_tile_sched_barrier_once(payload->tile_sched, tc); \
+      int64_t pos = 0; \
+      for (int64_t t=0; t < ti; ++t) pos += slots[t]; \
+      const int64_t cap = r->meta.coords.shape[0]; \
+      if (a >= b || pos >= cap) return MAG_OK; \
+      int64_t idx[MAG_MAX_DIMS] = {0}; \
+      { int64_t tmp = a; for (int64_t k=rank-1; k >= 0; --k) { idx[k] = tmp % x->meta.coords.shape[k]; tmp /= x->meta.coords.shape[k]; } } \
+      if (rank == 1) { \
+        for (int64_t i=a; i < b && pos < cap; ++i) if (IS_NZ(bx[i])) br[pos++] = i; \
+        return MAG_OK; \
+      } \
+      for (int64_t i=a; i < b && pos < cap; ++i) { \
+        if (IS_NZ(bx[i])) { \
+          int64_t *row = br + pos*rank; \
+          for (int64_t k=0; k < rank; ++k) row[k] = idx[k]; \
+          ++pos; \
+        } \
+        for (int64_t k=rank-1; k >= 0; --k) { if (++idx[k] < x->meta.coords.shape[k]) break; idx[k] = 0; } \
+      } \
       return MAG_OK; \
     } \
+    if (ti != 0) return MAG_OK; \
     mag_coords_iter_t cx; \
     mag_coords_iter_init(&cx, &x->meta.coords); \
     const int64_t cap = count_only ? INT64_MAX : r->meta.coords.shape[0]; \
@@ -1027,6 +1139,34 @@ mag_gen_stub_clamp_cvt(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_
     int64_t chunk = (total + tc - 1) / tc; \
     int64_t ra = ti * chunk; \
     int64_t rb = mag_vmin(ra + chunk, total); \
+    if (mag_unlikely(rb <= ra)) return MAG_OK; \
+    if (mag_all_shapes_equal_and_contig((const mag_tensor_t *[4]){r, x, mn, mx}, 4)) { \
+      for (int64_t i=ra; i < rb; ++i) { T v = bx[i], lo = bmn[i], hi = bmx[i]; v = v < lo ? lo : v; br[i] = v > hi ? hi : v; } \
+      return MAG_OK; \
+    } \
+    mag_ternary_vectorization_plan_t plan; \
+    if (mag_ternary_vectorization_plan_init(&plan, r, x, mn, mx)) { \
+      bool cx = plan.flags & MAG_VAX_CX, cl = plan.flags & MAG_VAX_CY, ch = plan.flags & MAG_VAX_CZ; \
+      for (int64_t i=ra; i < rb; ) { \
+        int64_t o = i/plan.inner; \
+        int64_t j = i - o*plan.inner; \
+        int64_t run = mag_vmin(plan.inner-j, rb-i); \
+        int64_t rbo, xb, lb, hb; \
+        mag_ternary_vectorization_plan_step(&plan, o, &rbo, &xb, &lb, &hb); \
+        const T *px = bx + xb + (cx ? 0 : j); \
+        const T *pl = bmn + lb + (cl ? 0 : j); \
+        const T *ph = bmx + hb + (ch ? 0 : j); \
+        T *pr = br + rbo + j; \
+        if (!cx && cl && ch) { \
+          T lo = *pl, hi = *ph; \
+          for (int64_t t=0; t < run; ++t) { T v = px[t]; v = v < lo ? lo : v; pr[t] = v > hi ? hi : v; } \
+        } else { \
+          for (int64_t t=0; t < run; ++t) { T v = px[cx ? 0 : t], lo = pl[cl ? 0 : t], hi = ph[ch ? 0 : t]; v = v < lo ? lo : v; pr[t] = v > hi ? hi : v; } \
+        } \
+        i += run; \
+      } \
+      return MAG_OK; \
+    } \
     mag_coords_iter_t cr, cx, cmn, cmx; \
     mag_coords_iter_init(&cr, &r->meta.coords); \
     mag_coords_iter_init(&cx, &x->meta.coords); \
@@ -1233,6 +1373,36 @@ static int mag_discrete_sample_pair_cmp(const void *a, const void *b) {
         for (int64_t s=0; s < num_samples; ++s) o[s] = -1; \
         continue; \
       } \
+      if (k <= 64) { /* Gumbel top-k: same draws as below, SIMD logs in blocks, keep only the k best scores */ \
+        mag_discrete_sample_pair_t best[64]; \
+        int64_t nb = 0; \
+        float bw[256], bu[256], bs[256]; \
+        int64_t bi[256]; \
+        for (int64_t i0=0; i0 < K; ) { \
+          int64_t cnt = 0; \
+          for (; i0 < K && cnt < 256; ++i0) { \
+            float wi = CVT(w[i0]); \
+            if (mag_unlikely(!isfinite(wi) || wi <= .0f)) continue; \
+            bw[cnt] = wi; bu[cnt] = mag_philox4x32_next_float32(rng); bi[cnt] = i0; ++cnt; \
+          } \
+          int64_t j = 0; \
+          for (; j+MAG_VF32_LANES <= cnt; j += MAG_VF32_LANES) { \
+            mag_vf32_t g = mag_vf32_log(mag_vf32_sub(mag_vf32_zero(), mag_vf32_log(mag_vf32_loadu(bu+j)))); \
+            mag_vf32_storeu(bs+j, mag_vf32_sub(mag_vf32_log(mag_vf32_loadu(bw+j)), g)); \
+          } \
+          for (; j < cnt; ++j) bs[j] = logf(bw[j]) - logf(-logf(bu[j])); \
+          for (j=0; j < cnt; ++j) { \
+            float sc = bs[j]; \
+            if (nb == k && !(sc > best[k-1].score)) continue; /* equal score: keep the earlier index */ \
+            int64_t ins = nb < k ? nb++ : k-1; \
+            while (ins > 0 && best[ins-1].score < sc) { best[ins] = best[ins-1]; --ins; } \
+            best[ins].score = sc; best[ins].idx = bi[j]; \
+          } \
+        } \
+        for (int64_t s2=0; s2 < k; ++s2) o[s2] = best[s2].idx; \
+        for (int64_t s2=k; s2 < num_samples; ++s2) o[s2] = -1; \
+        continue; \
+      } \
       size_t mark = mag_scratch_arena_mark(&mag_tls_arena); \
       mag_discrete_sample_pair_t *arr = mag_scratch_arena_alloc(&mag_tls_arena, (size_t)nnz*sizeof(*arr)); \
       if (mag_unlikely(!arr)) \
@@ -1303,51 +1473,57 @@ static int64_t mag_pad_map_index(int64_t i, int64_t size, mag_pad_mode_t mode) {
     T *br = (T *)mag_tensor_data_ptr_mut(r); \
     const T *bx = (const T *)mag_tensor_data_ptr(x); \
     int64_t R = payload->cmd->params->pad.rank; \
+    mag_pad_mode_t mode = payload->cmd->params->pad.mode; \
+    const int64_t *pre = payload->cmd->params->pad.pre_pad; \
     const int64_t *in_shape = x->meta.coords.shape; \
     const int64_t *in_stride = x->meta.coords.strides; \
     const int64_t *out_shape = r->meta.coords.shape; \
-    int64_t total = r->meta.numel; \
+    if (mag_unlikely(!r->meta.numel)) return MAG_OK; \
+    if (R == 0) { if (payload->thread_idx == 0) *br = *bx; return MAG_OK; } \
+    int64_t ocols = out_shape[R-1], icols = in_shape[R-1], p0 = pre[R-1]; \
+    int64_t rs = r->meta.coords.strides[R-1], xs = in_stride[R-1]; \
+    int64_t nrows = r->meta.numel/ocols; \
     int64_t tc = payload->thread_num; \
     int64_t ti = payload->thread_idx; \
-    int64_t chunk = (total + tc - 1)/tc; \
+    int64_t chunk = (nrows + tc - 1)/tc; \
     int64_t ra = ti*chunk; \
-    int64_t rb = mag_vmin(ra + chunk, total); \
+    int64_t rb = mag_vmin(ra + chunk, nrows); \
     mag_coords_iter_t cr; \
     mag_coords_iter_init(&cr, &r->meta.coords); \
-    for (int64_t i=ra; i < rb; ++i) { \
-      int64_t ri = mag_coords_iter_to_offset(&cr, i); \
-      int64_t tmp = i; \
-      int64_t oc[MAG_MAX_DIMS]; \
-      for (int64_t d = R - 1; d >= 0; --d) { \
-        oc[d] = tmp % out_shape[d]; \
+    int64_t c0 = mag_vmax((int64_t)0, mag_vmin(ocols, p0)); \
+    int64_t c1 = mag_vmax(c0, mag_vmin(ocols, p0 + icols)); \
+    for (int64_t rr=ra; rr < rb; ++rr) { \
+      T *pr = br + mag_coords_iter_to_offset(&cr, rr*ocols); \
+      int64_t tmp = rr, xo = 0; \
+      bool outside = false; \
+      for (int64_t d=R-2; d >= 0; --d) { \
+        int64_t oc = tmp % out_shape[d]; \
         tmp /= out_shape[d]; \
+        int64_t ic = oc - pre[d]; \
+        if (mode == MAG_PAD_MODE_CONSTANT) { if (ic < 0 || ic >= in_shape[d]) { outside = true; break; } } \
+        else ic = mag_pad_map_index(ic, in_shape[d], mode); \
+        xo += ic*in_stride[d]; \
       } \
-      bool use_constant = payload->cmd->params->pad.mode == MAG_PAD_MODE_CONSTANT; \
-      int64_t si[MAG_MAX_DIMS]; \
-      if (payload->cmd->params->pad.mode == MAG_PAD_MODE_CONSTANT) { \
-        use_constant = false; \
-        for (int64_t d=0; d < R; ++d) { \
-          int64_t ic = oc[d] - payload->cmd->params->pad.pre_pad[d]; \
-          if (ic < 0 || ic >= in_shape[d]) { \
-            use_constant = true; \
-            break; \
-          } \
-          si[d] = ic; \
+      if (outside || (mode == MAG_PAD_MODE_CONSTANT && c0 == c1)) { \
+        for (int64_t c=0; c < ocols; ++c) pr[c*rs] = fill; \
+        continue; \
+      } \
+      const T *px = bx + xo; \
+      if (mode == MAG_PAD_MODE_CONSTANT) { \
+        if (rs == 1) { \
+          for (int64_t c=0; c < c0; ++c) pr[c] = fill; \
+          if (xs == 1) memcpy(pr+c0, px+(c0-p0), (size_t)(c1-c0)*sizeof(T)); \
+          else for (int64_t c=c0; c < c1; ++c) pr[c] = px[(c-p0)*xs]; \
+          for (int64_t c=c1; c < ocols; ++c) pr[c] = fill; \
+        } else { \
+          for (int64_t c=0; c < ocols; ++c) pr[c*rs] = c >= c0 && c < c1 ? px[(c-p0)*xs] : fill; \
         } \
       } else { \
-        for (int64_t d=0; d < R; ++d) { \
-          int64_t ic = oc[d] - payload->cmd->params->pad.pre_pad[d]; \
-          si[d] = mag_pad_map_index(ic, in_shape[d], payload->cmd->params->pad.mode); \
+        for (int64_t c=0; c < ocols; ++c) { \
+          int64_t ic = c - p0; \
+          if (ic < 0 || ic >= icols) ic = mag_pad_map_index(ic, icols, mode); \
+          pr[c*rs] = px[ic*xs]; \
         } \
-      } \
-      mag_bnd_chk(br+ri, r->storage->base, r->storage->size); \
-      if (use_constant) { \
-        br[ri] = fill; \
-      } else { \
-        int64_t xi = 0; \
-        for (int64_t d=0; d < R; ++d) xi += si[d]*in_stride[d]; \
-        mag_bnd_chk(bx+xi, x->storage->base, x->storage->size); \
-        br[ri] = bx[xi]; \
       } \
     } \
     return MAG_OK; \
