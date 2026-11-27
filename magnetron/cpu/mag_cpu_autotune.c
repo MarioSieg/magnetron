@@ -1,4 +1,3 @@
-#include <stdlib.h>
 /*
 ** +---------------------------------------------------------------------+
 ** | (c) 2026 Mario Sieg <mario.sieg.64@gmail.com>                       |
@@ -25,8 +24,7 @@
 static uint32_t mag_cpu_matmul_worker_cap(const mag_command_t *cmd, const mag_cpu_device_t *cpu_dvc) {
   const mag_tensor_t *x = cmd->in[0];
   double flops = 2.0*(double)cmd->out[0]->meta.numel*(double)x->meta.coords.shape[x->meta.coords.rank-1];
-  static double thr = -1; if (thr < 0) { const char *e = getenv("MAG_DBG_SMT_GF"); thr = e ? atof(e)*1e9 : MAG_MATMUL_SMT_FLOPS_THRESHOLD; }
-  return flops >= thr ? cpu_dvc->num_allocated_workers : cpu_dvc->num_core_workers;
+  return flops >= MAG_MATMUL_SMT_FLOPS_THRESHOLD ? cpu_dvc->num_allocated_workers : cpu_dvc->num_core_workers;
 }
 
 static uint32_t mag_cpu_matmul_static_workers(const mag_command_t *cmd, const mag_cpu_device_t *cpu_dvc) {

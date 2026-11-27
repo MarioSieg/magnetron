@@ -728,23 +728,26 @@ static void mag_gemm_pick_tiles_da(int64_t tc, int64_t M, int64_t N, int64_t K, 
   *pnt = nt;
 }
 
-/* Tiles for the packed-A path: A is repacked once per column tile and B once per row tile; pick the grid with enough tiles that minimizes total repacking. */
-static void mag_gemm_pick_tiles_pk(int64_t tc, int64_t M, int64_t N, int64_t K, int64_t *pmt, int64_t *pnt) {
+static bool mag_gemm_pick_tiles_pk(int64_t tc, int64_t M, int64_t N, int64_t K, int64_t *pmt, int64_t *pnt) {
   int64_t want = MAG_GEMM_TILES_PER_THREAD*tc;
-  int64_t best = INT64_MAX, bmt = mag_vmin((int64_t)MAG_GEMM_MC, mag_gemm_round_up(M, MAG_GEMM_MR)), bnt = mag_vmin((int64_t)MAG_GEMM_NC, mag_gemm_round_up(N, MAG_GEMM_NR));
+  int64_t best_par = 0, best_cost = INT64_MAX, bmt = 0, bnt = 0;
   for (int64_t mt=MAG_GEMM_MIN_MT; mt <= MAG_GEMM_MC; mt += MAG_GEMM_MR) {
     int64_t tm = (M + mt-1)/mt;
     for (int64_t nt=MAG_GEMM_MIN_NT; nt <= MAG_GEMM_NC; nt += MAG_GEMM_NR) {
       int64_t tn = (N + nt-1)/nt;
-      if (tm*tn < want || 2*mag_vmin(mt, M)*mag_vmin(nt, N)*K < MAG_GEMM_MIN_TILE_FLOPS) continue;
-      int64_t cost = tn*M + tm*N;
-      if (cost < best) { best = cost; bmt = mt; bnt = nt; }
-      if (mt >= M) break;
+      if (2*mag_vmin(mt, M)*mag_vmin(nt, N)*K >= MAG_GEMM_MIN_TILE_FLOPS) {
+        int64_t par = mag_vmin(tm*tn, want);
+        int64_t cost = tn*M + tm*N;
+        if (par > best_par || (par == best_par && cost < best_cost)) { best_par = par; best_cost = cost; bmt = mt; bnt = nt; }
+      }
+      if (nt >= N) break;
     }
     if (mt >= M) break;
   }
+  if (!best_par) return false;
   *pmt = bmt;
   *pnt = bnt;
+  return true;
 }
 
 static MAG_HOTPROC void mag_gemm_tile(
@@ -878,8 +881,8 @@ static MAG_HOTPROC void mag_matmul_gemm_impl(
   }
   int64_t mt, nt;
   if (!thin && batch == 1 && fmt->pairs && sx1 == 1 && !(K & 1)) mag_gemm_pick_tiles_da(tc, M, N, K, &mt, &nt);
-  else if (!thin && batch == 1 && tc > 1 && M*N*K >= (16ll<<20)) mag_gemm_pick_tiles_pk(tc, M, N, K, &mt, &nt);
-  else mag_gemm_pick_tiles(tc, batch, M, N, K, el, !thin, &mt, &nt);
+  else if (thin || batch != 1 || tc <= 1 || !fmt->pairs || !mag_gemm_pick_tiles_pk(tc, M, N, K, &mt, &nt)) /* f32 kernels: generic picker measured faster */
+    mag_gemm_pick_tiles(tc, batch, M, N, K, el, !thin, &mt, &nt);
   int64_t tiles_m = (M + mt-1)/mt;
   int64_t tiles_n = (N + nt-1)/nt;
   int64_t tiles_per_batch = tiles_m*tiles_n;

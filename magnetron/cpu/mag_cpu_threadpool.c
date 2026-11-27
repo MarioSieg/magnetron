@@ -1,7 +1,3 @@
-#define _GNU_SOURCE
-#include <sched.h>
-#include <pthread.h>
-#include <stdlib.h>
 /*
 ** +---------------------------------------------------------------------+
 ** | (c) 2026 Mario Sieg <mario.sieg.64@gmail.com>                       |
@@ -82,7 +78,6 @@ static MAG_HOTPROC void mag_worker_thread_entry(void *arg) {
   /*mag_thread_set_prio(pool->sched_prio);*/
   if (mag_numa_is_numa(pool->numa_ctrl)) /* Pin numa affinity if numa system */
     mag_numa_pin_thread_affinity(pool->numa_ctrl, payload->thread_idx);
-  if (getenv("MAG_DBG_PIN")) { cpu_set_t cs; CPU_ZERO(&cs); CPU_SET((int)payload->thread_idx, &cs); pthread_setaffinity_np(pthread_self(), sizeof(cs), &cs); }
   mag_scratch_arena_reserve(&mag_tls_arena, 1u<<20); /* warm the per thread scratch arena (and allocator thread state) before the first op */
   mag_atomic32_fetch_add(&pool->num_workers_online, 1, MAG_MO_SEQ_CST);
   while (mag_likely(mag_worker_await_work(worker, pool)))  /* Main work loop: wait, work, signal stat */
@@ -178,7 +173,7 @@ void mag_threadpool_destroy(mag_thread_pool_t *pool) {
 static void mag_threadpool_kickoff(mag_thread_pool_t *pool, const mag_command_t *cmd, uint32_t num_active_workers, mag_tile_sched_t *tile_sched) {
   mag_assert2(num_active_workers >= 1 && (int32_t)num_active_workers <= pool->num_allocated_workers);
   pool->num_active_workers = num_active_workers;
-  mag_phase_fence_arm(&pool->fence, (int32_t)num_active_workers); /
+  mag_phase_fence_arm(&pool->fence, (int32_t)num_active_workers);
   for (uint32_t i=0; i < num_active_workers; ++i) { /* Set up payload */
     mag_kernel_payload_t *payload = &pool->workers[i].payload;
     payload->cmd = cmd;
