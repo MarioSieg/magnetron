@@ -182,7 +182,7 @@ static mag_status_t mag_cpu_alloc_storage(mag_error_t *err, mag_device_t *device
     .ctx = ctx,
     .aux = {},
     .flags = MAG_STORAGE_FLAG_ACCESS_W|MAG_STORAGE_FLAG_HOST_VISIBLE,
-    .alignment = MAG_CPU_BUF_ALIGN,
+    .alignment = MAG_CPU_BUF_MIN_REQ_ALIGN,
     .base = 0,
     .size = size,
     .device = device,
@@ -198,7 +198,7 @@ static mag_status_t mag_cpu_alloc_storage(mag_error_t *err, mag_device_t *device
     }
     buf->base = (uintptr_t)base;
   }
-  mag_assert2(!(buf->base&(MAG_CPU_BUF_ALIGN-1))); /* Ensure alignment */
+  mag_assert2(!(buf->base&(MAG_CPU_BUF_MIN_REQ_ALIGN-1))); /* Ensure alignment */
   mag_rc_init_object(buf, &mag_cpu_storage_dtor);
   mag_atomic64_fetch_add(&device->ctx->telemetry.num_alive_storages, 1, MAG_MO_RELAXED);
   *out = buf;

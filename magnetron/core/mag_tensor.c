@@ -254,7 +254,7 @@ mag_status_t mag_borrow_host_buffer(
       .flags=flags,
       .base=(uintptr_t)data,
       .size=num_bytes,
-      .alignment=MAG_CPU_BUF_ALIGN, /* TODO: check that data is actually aligned to this */
+      .alignment=MAG_CPU_BUF_MIN_REQ_ALIGN, /* TODO: check that data is actually aligned to this */
       .device=cpu_device,
     };
     buf->aux.impl = cookie;

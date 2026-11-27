@@ -373,12 +373,13 @@ defined(__WIN32__) || defined(__TOS_WIN__) || defined(__WINDOWS__)
 #else
 #define MAG_DESTRUCTIVE_INTERFERENCE_SIZE 64
 #endif
-#define MAG_PAGE_SIZE_4K 0x1000     /* 4 KiB page buf_size */
-#define MAG_PAGE_SIZE_2M 0x200000   /* 2 MiB page buf_size */
-#define MAG_CPU_BUF_ALIGN 16            /* CPU buffer alignment */
-#define MAG_CPU_HEAP_BUF_ALIGN 64       /* Alignment of heap allocated (non intrusive) CPU storage */
-#define MAG_CPU_BUF_INTRUSIVE_CAP 32    /* Number of bytes to be allocated in the storage header itself, (small storage optimization) */
-mag_static_assert(MAG_CPU_BUF_ALIGN >= 8 && !(MAG_CPU_BUF_ALIGN&(MAG_CPU_BUF_ALIGN-1)));
+#define MAG_PAGE_SIZE_4K 0x1000                                     /* 4 KiB page buf_size */
+#define MAG_PAGE_SIZE_2M 0x200000                                   /* 2 MiB page buf_size */
+#define MAG_CPU_BUF_MIN_REQ_ALIGN 16                                /* Guaranteed minimum alignment of ANY CPU storage (heap, intrusive, borrowed) */
+#define MAG_CPU_HEAP_BUF_ALIGN MAG_DESTRUCTIVE_INTERFERENCE_SIZE    /* Actual alignment of owned heap CPU storage (cache line; perf only, not a guarantee) */
+#define MAG_CPU_BUF_INTRUSIVE_CAP 32                                /* Number of bytes to be allocated in the storage header itself, (small storage optimization) */
+mag_static_assert(MAG_CPU_BUF_MIN_REQ_ALIGN >= 8 && !(MAG_CPU_BUF_MIN_REQ_ALIGN&(MAG_CPU_BUF_MIN_REQ_ALIGN-1)));
+mag_static_assert(MAG_CPU_HEAP_BUF_ALIGN >= MAG_CPU_BUF_MIN_REQ_ALIGN && !(MAG_CPU_HEAP_BUF_ALIGN&(MAG_CPU_HEAP_BUF_ALIGN-1)));
 mag_static_assert(MAG_CPU_BUF_INTRUSIVE_CAP >= sizeof(void *) && !(MAG_CPU_BUF_INTRUSIVE_CAP&(MAG_CPU_BUF_INTRUSIVE_CAP-1)));
 
 /* Logging and panic utilities. */

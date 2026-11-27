@@ -217,7 +217,6 @@ mag_status_t mag_threadpool_parallel_compute(mag_error_t *err, mag_thread_pool_t
   mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) uint8_t op_scratch[MAG_CPU_OP_SCRATCH_SIZE];
   mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) mag_tile_sched_t tile_sched = {0};
   tile_sched.scratch = op_scratch;
-  tile_sched.scratch = op_scratch;
   mag_threadpool_kickoff(pool, cmd, num_active_workers, &tile_sched); /* Kick off workers */
   mag_worker_exec_and_broadcast(err, pool, pool->kernels, &pool->workers->payload, &pool->workers[0].stat); /* Main thread does work too */
   mag_threadpool_barrier(pool); /* Wait for all workers to finish */
