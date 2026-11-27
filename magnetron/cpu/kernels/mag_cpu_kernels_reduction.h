@@ -335,53 +335,89 @@ static MAG_AINLINE void mag_red_prod_flush(mag_prod_acc_t *lanes, mag_vf32_t acc
   }
 }
 
+static MAG_NOINLINE MAG_COLDPROC void mag_red_prod_rescue(mag_prod_acc_t *lanes, bool *flushed, mag_vf32_t *acc, mag_vi32_t *ve, const mag_vf32_t *v, int nk) {
+  mag_vf32_t one = mag_vf32_splat(1.f);
+  for (int k=0; k < nk; ++k) {
+    mag_vf32_t np = mag_vf32_mul(acc[k], v[k]);
+    if (nk == 1 && !mag_vmask32_any(mag_red_prod_oor(np))) { acc[k] = np; continue; }
+    mag_vi32_t vek = ve[k];
+    mag_vmask32_t sp;
+    mag_vf32_t m = mag_vf32_renorm(np, &vek, &sp);
+    if (mag_likely(!mag_vmask32_any(sp))) { acc[k] = m; ve[k] = vek; continue; }
+    if (!*flushed) { for (int64_t l=0; l < 4*MAG_VF32_LANES; ++l) lanes[l] = (mag_prod_acc_t){1.0, 0}; *flushed = true; }
+    float xv[MAG_VF32_LANES];
+    mag_vf32_storeu(xv, v[k]);
+    mag_red_prod_flush(lanes+k*MAG_VF32_LANES, acc[k], xv);
+    acc[k] = one;
+  }
+}
+
+static MAG_AINLINE mag_prod_acc_t mag_red_prod_combine(mag_vf32_t a0, mag_vf32_t a1, mag_vf32_t a2, mag_vf32_t a3, mag_vi32_t e0, mag_vi32_t e1, mag_vi32_t e2, mag_vi32_t e3) {
+  mag_prod_acc_t res = {1.0, 0};
+  mag_vi32_t r0 = e0, r1 = e1, r2 = e2, r3 = e3;
+  mag_vmask32_t s0, s1, s2, s3;
+  mag_vf32_t m0 = mag_vf32_renorm(a0, &r0, &s0), m1 = mag_vf32_renorm(a1, &r1, &s1);
+  mag_vf32_t m2 = mag_vf32_renorm(a2, &r2, &s2), m3 = mag_vf32_renorm(a3, &r3, &s3);
+  if (mag_likely(!mag_vmask32_any(mag_vmask32_or(mag_vmask32_or(s0, s1), mag_vmask32_or(s2, s3))))) {
+    float fm[MAG_VF32_LANES];
+    int32_t fe[MAG_VF32_LANES];
+    mag_vf32_storeu(fm, mag_vf32_mul(mag_vf32_mul(m0, m1), mag_vf32_mul(m2, m3)));
+    mag_vi32_storeu(fe, mag_vi32_add(mag_vi32_add(r0, r1), mag_vi32_add(r2, r3)));
+    double p0 = 1.0, p1 = 1.0;
+    int64_t es = 0;
+    for (int64_t l=0; l < MAG_VF32_LANES; l += 2) {
+      p0 *= (double)fm[l];
+      p1 *= (double)fm[l+1];
+      es += (int64_t)fe[l] + fe[l+1];
+    }
+    res.m = p0*p1;
+    res.e = es;
+    mag_prod_acc_norm(&res);
+    return res;
+  }
+  float fa[4*MAG_VF32_LANES];
+  int32_t fe[4*MAG_VF32_LANES];
+  mag_vf32_storeu(fa, a0); mag_vf32_storeu(fa+MAG_VF32_LANES, a1); mag_vf32_storeu(fa+2*MAG_VF32_LANES, a2); mag_vf32_storeu(fa+3*MAG_VF32_LANES, a3);
+  mag_vi32_storeu(fe, e0); mag_vi32_storeu(fe+MAG_VF32_LANES, e1); mag_vi32_storeu(fe+2*MAG_VF32_LANES, e2); mag_vi32_storeu(fe+3*MAG_VF32_LANES, e3);
+  for (int64_t l=0; l < MAG_VF32_LANES; ++l) {
+    mag_prod_acc_mul(&res, (double)fa[l]*(double)fa[MAG_VF32_LANES+l]*(double)fa[2*MAG_VF32_LANES+l]*(double)fa[3*MAG_VF32_LANES+l]);
+    res.e += (int64_t)fe[l] + fe[MAG_VF32_LANES+l] + fe[2*MAG_VF32_LANES+l] + fe[3*MAG_VF32_LANES+l];
+  }
+  return res;
+}
+
 #define mag_red_gen_part_prod(T, TF, VLOAD, CVT) \
   static mag_prod_acc_t MAG_HOTPROC mag_red_part_prod_##TF(const T *p, int64_t n) { \
     mag_prod_acc_t lanes[4*MAG_VF32_LANES]; \
     bool flushed = false; \
     mag_vf32_t one = mag_vf32_splat(1.f); \
-    mag_vf32_t acc[4] = {one, one, one, one}; \
-    mag_vi32_t ve[4] = {mag_vi32_zero(), mag_vi32_zero(), mag_vi32_zero(), mag_vi32_zero()}; \
+    mag_vf32_t lim_hi = mag_vf32_splat(0x1p64f), lim_lo = mag_vf32_splat(0x1p-64f); \
+    mag_vf32_t a0 = one, a1 = one, a2 = one, a3 = one; \
+    mag_vi32_t e0 = mag_vi32_zero(), e1 = e0, e2 = e0, e3 = e0; \
     int64_t i = 0; \
     for (; i+4*MAG_VF32_LANES <= n; i += 4*MAG_VF32_LANES) { \
-      mag_vf32_t v[4], np[4]; \
-      for (int k=0; k < 4; ++k) { v[k] = VLOAD(p+i+k*MAG_VF32_LANES); np[k] = mag_vf32_mul(acc[k], v[k]); } \
-      mag_vf32_t a0 = mag_vf32_abs(np[0]), a1 = mag_vf32_abs(np[1]), a2 = mag_vf32_abs(np[2]), a3 = mag_vf32_abs(np[3]); \
-      mag_vf32_t hi = mag_vf32_max(mag_vf32_max(a0, a1), mag_vf32_max(a2, a3)); \
-      mag_vf32_t lo = mag_vf32_min(mag_vf32_min(a0, a1), mag_vf32_min(a2, a3)); \
-      mag_vmask32_t bad = mag_vmask32_or(mag_vf32_cmpgt(hi, mag_vf32_splat(0x1p64f)), mag_vf32_cmplt(lo, mag_vf32_splat(0x1p-64f))); \
-      if (mag_likely(!mag_vmask32_any(bad))) { for (int k=0; k < 4; ++k) acc[k] = np[k]; continue; } \
-      for (int k=0; k < 4; ++k) { \
-        mag_vi32_t vek = ve[k]; \
-        mag_vmask32_t sp; \
-        mag_vf32_t m = mag_vf32_renorm(np[k], &vek, &sp); \
-        if (mag_likely(!mag_vmask32_any(sp))) { acc[k] = m; ve[k] = vek; continue; } \
-        if (!flushed) { for (int64_t l=0; l < 4*MAG_VF32_LANES; ++l) lanes[l] = (mag_prod_acc_t){1.0, 0}; flushed = true; } \
-        float xv[MAG_VF32_LANES]; \
-        mag_vf32_storeu(xv, v[k]); \
-        mag_red_prod_flush(lanes+k*MAG_VF32_LANES, acc[k], xv); \
-        acc[k] = one; \
+      mag_vf32_t v0 = VLOAD(p+i), v1 = VLOAD(p+i+MAG_VF32_LANES), v2 = VLOAD(p+i+2*MAG_VF32_LANES), v3 = VLOAD(p+i+3*MAG_VF32_LANES); \
+      mag_vf32_t n0 = mag_vf32_mul(a0, v0), n1 = mag_vf32_mul(a1, v1), n2 = mag_vf32_mul(a2, v2), n3 = mag_vf32_mul(a3, v3); \
+      mag_vf32_t b0 = mag_vf32_abs(n0), b1 = mag_vf32_abs(n1), b2 = mag_vf32_abs(n2), b3 = mag_vf32_abs(n3); \
+      mag_vf32_t hi = mag_vf32_max(mag_vf32_max(b0, b1), mag_vf32_max(b2, b3)); \
+      mag_vf32_t lo = mag_vf32_min(mag_vf32_min(b0, b1), mag_vf32_min(b2, b3)); \
+      if (mag_likely(!mag_vmask32_any(mag_vmask32_or(mag_vf32_cmpgt(hi, lim_hi), mag_vf32_cmplt(lo, lim_lo))))) { \
+        a0 = n0; a1 = n1; a2 = n2; a3 = n3; \
+        continue; \
       } \
+      mag_vf32_t ac[4] = {a0, a1, a2, a3}, vv[4] = {v0, v1, v2, v3}; \
+      mag_vi32_t ve[4] = {e0, e1, e2, e3}; \
+      mag_red_prod_rescue(lanes, &flushed, ac, ve, vv, 4); \
+      a0 = ac[0]; a1 = ac[1]; a2 = ac[2]; a3 = ac[3]; \
+      e0 = ve[0]; e1 = ve[1]; e2 = ve[2]; e3 = ve[3]; \
     } \
     for (; i+MAG_VF32_LANES <= n; i += MAG_VF32_LANES) { \
       mag_vf32_t v = VLOAD(p+i); \
-      mag_vf32_t np = mag_vf32_mul(acc[0], v); \
-      if (mag_unlikely(mag_vmask32_any(mag_red_prod_oor(np)))) { \
-        if (!flushed) { for (int64_t l=0; l < 4*MAG_VF32_LANES; ++l) lanes[l] = (mag_prod_acc_t){1.0, 0}; flushed = true; } \
-        float xv[MAG_VF32_LANES]; \
-        mag_vf32_storeu(xv, v); \
-        mag_red_prod_flush(lanes, acc[0], xv); \
-        acc[0] = one; \
-      } else acc[0] = np; \
+      mag_vf32_t np = mag_vf32_mul(a0, v); \
+      if (mag_likely(!mag_vmask32_any(mag_red_prod_oor(np)))) { a0 = np; continue; } \
+      mag_red_prod_rescue(lanes, &flushed, &a0, &e0, &v, 1); \
     } \
-    float fa[4*MAG_VF32_LANES]; \
-    int32_t fe[4*MAG_VF32_LANES]; \
-    for (int k=0; k < 4; ++k) { mag_vf32_storeu(fa+k*MAG_VF32_LANES, acc[k]); mag_vi32_storeu(fe+k*MAG_VF32_LANES, ve[k]); } \
-    mag_prod_acc_t res = {1.0, 0}; \
-    for (int64_t l=0; l < MAG_VF32_LANES; ++l) { \
-      mag_prod_acc_mul(&res, (double)fa[l]*(double)fa[MAG_VF32_LANES+l]*(double)fa[2*MAG_VF32_LANES+l]*(double)fa[3*MAG_VF32_LANES+l]); \
-      res.e += (int64_t)fe[l] + fe[MAG_VF32_LANES+l] + fe[2*MAG_VF32_LANES+l] + fe[3*MAG_VF32_LANES+l]; \
-    } \
+    mag_prod_acc_t res = mag_red_prod_combine(a0, a1, a2, a3, e0, e1, e2, e3); \
     for (; i < n; ++i) mag_prod_acc_mul(&res, (double)CVT(p[i])); \
     if (flushed) for (int64_t l=0; l < 4*MAG_VF32_LANES; ++l) mag_prod_acc_merge(&res, lanes[l]); \
     return res; \
