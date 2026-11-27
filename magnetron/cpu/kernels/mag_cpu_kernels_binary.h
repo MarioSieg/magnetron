@@ -567,7 +567,6 @@ mag_gen_shift_all(shr)
     return MAG_OK; \
   }
 
-#define mag_cvt_nop(x) (x)
 
 #define mag_gen_cmp_all(name, OP) \
   mag_gen_cmp(float,float32,name,OP,mag_cvt_nop) \
@@ -597,7 +596,6 @@ mag_gen_cmp_all(ge, >=)
 #undef mag_bin_tiled_impl
 #undef mag_bin_tile_gather
 #undef MAG_BIN_TILE
-#undef mag_cvt_nop
 #undef mag_gen_shift_all
 #undef mag_gen_shift
 #undef mag_gen_int_signed_unsigned
