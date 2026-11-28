@@ -638,11 +638,9 @@ static MAG_AINLINE mag_vmask32_t mag_vf32_cmpgt_nan(mag_vf32_t a, mag_vf32_t b) 
 static MAG_AINLINE mag_vmask32_t mag_vf32_cmplt_nan(mag_vf32_t a, mag_vf32_t b) { return mag_vmask32_or(mag_vf32_cmplt(a, b), mag_vf32_nan_beats(a, b)); }
 
 static MAG_AINLINE mag_vf32_t mag_vf32_renorm(mag_vf32_t v, mag_vi32_t *ve, mag_vmask32_t *special) {
-  mag_vi32_t b = mag_vi32_reinterpret_from_vf32(v);
-  mag_vi32_t e = mag_vi32_and(mag_vi32_srli(b, 23), mag_vi32_splat(0xff));
-  *special = mag_vmask32_or(mag_vi32_cmpeq(e, mag_vi32_zero()), mag_vi32_cmpeq(e, mag_vi32_splat(0xff)));
-  mag_vi32_t ne = mag_vi32_add(*ve, mag_vi32_sub(e, mag_vi32_splat(127)));
+  mag_vi32_t e = mag_vf32_getexp(v);
+  *special = mag_vf32_getexp_special(e);
+  mag_vi32_t ne = mag_vi32_add(*ve, e);
   *ve = mag_vi32_max(mag_vi32_min(ne, mag_vi32_splat(1<<24)), mag_vi32_splat(-(1<<24)));
-  b = mag_vi32_or(mag_vi32_and(b, mag_vi32_splat((int32_t)0x807fffff)), mag_vi32_splat(127<<23));
-  return mag_vf32_reinterpret_from_vi32(b);
+  return mag_vf32_getmant(v);
 }

@@ -2336,6 +2336,26 @@ static MAG_AINLINE mag_vf32_t mag_vf32_rint_generic(mag_vf32_t x) {
   static MAG_AINLINE mag_vf32_t mag_vf32_rint(mag_vf32_t x) { return rintf(x); }
 #endif
 
+#if defined(__AVX512F__)
+  static MAG_AINLINE mag_vf32_t mag_vf32_getmant(mag_vf32_t x) { return _mm512_getmant_ps(x, _MM_MANT_NORM_1_2,_MM_MANT_SIGN_src); }
+  static MAG_AINLINE mag_vi32_t mag_vf32_getexp(mag_vf32_t x) { return _mm512_cvttps_epi32(_mm512_getexp_ps(x)); }
+#else
+  static MAG_AINLINE mag_vf32_t mag_vf32_getmant(mag_vf32_t x) {
+    mag_vi32_t b = mag_vi32_reinterpret_from_vf32(x);
+    b = mag_vi32_or(mag_vi32_and(b, mag_vi32_splat((int32_t)0x807fffff)), mag_vi32_splat(127<<23));
+    return mag_vf32_reinterpret_from_vi32(b);
+  }
+
+  static MAG_AINLINE mag_vi32_t mag_vf32_getexp(mag_vf32_t x) {
+    mag_vi32_t e = mag_vi32_and(mag_vi32_srli(mag_vi32_reinterpret_from_vf32(x), 23), mag_vi32_splat(0xff));
+    return mag_vi32_sub(e, mag_vi32_splat(127));
+  }
+#endif
+
+static MAG_AINLINE mag_vmask32_t mag_vf32_getexp_special(mag_vi32_t e) {
+  return mag_vmask32_or(mag_vi32_cmplt(e, mag_vi32_splat(-126)), mag_vi32_cmpgt(e, mag_vi32_splat(127)));
+}
+
 static MAG_AINLINE void mag_vmask32_store_u8(uint8_t *p, mag_vmask32_t m) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     uint16x4_t h = vmovn_u32(vandq_u32(m, vdupq_n_u32(1)));
