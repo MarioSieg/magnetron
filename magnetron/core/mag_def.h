@@ -71,6 +71,11 @@ extern "C" {
 #define MAG_PACKED __attribute__((packed))
 #define MAG_FALLTHROUGH __attribute__((fallthrough))
 #define MAG_UNUSED __attribute__((unused))
+#ifdef __clang__
+#define MAG_IVDEP _Pragma("clang loop vectorize(assume_safety)")
+#else
+#define MAG_IVDEP _Pragma("GCC ivdep")
+#endif
 #define MAG_THREAD_LOCAL __thread
 #define mag_likely(x) __builtin_expect(!!(x), 1)
 #define mag_unlikely(x) __builtin_expect(!!(x), 0)
@@ -170,6 +175,7 @@ unsigned char _BitScanReverse64(unsigned long *, unsigned __int64);
 #define MAG_PACKED __declspec(align(1))
 #define MAG_FALLTHROUGH
 #define MAG_UNUSED
+#define MAG_IVDEP __pragma(loop(ivdep))
 #define MAG_THREAD_LOCAL __declspec(thread)
 #define mag_likely(x) (x)
 #define mag_unlikely(x) (x)
@@ -373,11 +379,13 @@ defined(__WIN32__) || defined(__TOS_WIN__) || defined(__WINDOWS__)
 #else
 #define MAG_DESTRUCTIVE_INTERFERENCE_SIZE 64
 #endif
-#define MAG_PAGE_SIZE_4K 0x1000     /* 4 KiB page buf_size */
-#define MAG_PAGE_SIZE_2M 0x200000   /* 2 MiB page buf_size */
-#define MAG_CPU_BUF_ALIGN 16            /* CPU buffer alignment */
-#define MAG_CPU_BUF_INTRUSIVE_CAP 32    /* Number of bytes to be allocated in the storage header itself, (small storage optimization) */
-mag_static_assert(MAG_CPU_BUF_ALIGN >= 8 && !(MAG_CPU_BUF_ALIGN&(MAG_CPU_BUF_ALIGN-1)));
+#define MAG_PAGE_SIZE_4K 0x1000                                     /* 4 KiB page buf_size */
+#define MAG_PAGE_SIZE_2M 0x200000                                   /* 2 MiB page buf_size */
+#define MAG_CPU_BUF_MIN_REQ_ALIGN 16                                /* Guaranteed minimum alignment of ANY CPU storage (heap, intrusive, borrowed) */
+#define MAG_CPU_HEAP_BUF_ALIGN MAG_DESTRUCTIVE_INTERFERENCE_SIZE    /* Actual alignment of owned heap CPU storage (cache line; perf only, not a guarantee) */
+#define MAG_CPU_BUF_INTRUSIVE_CAP 32                                /* Number of bytes to be allocated in the storage header itself, (small storage optimization) */
+mag_static_assert(MAG_CPU_BUF_MIN_REQ_ALIGN >= 8 && !(MAG_CPU_BUF_MIN_REQ_ALIGN&(MAG_CPU_BUF_MIN_REQ_ALIGN-1)));
+mag_static_assert(MAG_CPU_HEAP_BUF_ALIGN >= MAG_CPU_BUF_MIN_REQ_ALIGN && !(MAG_CPU_HEAP_BUF_ALIGN&(MAG_CPU_HEAP_BUF_ALIGN-1)));
 mag_static_assert(MAG_CPU_BUF_INTRUSIVE_CAP >= sizeof(void *) && !(MAG_CPU_BUF_INTRUSIVE_CAP&(MAG_CPU_BUF_INTRUSIVE_CAP-1)));
 
 /* Logging and panic utilities. */

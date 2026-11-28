@@ -1787,6 +1787,7 @@ namespace mag::bindings {
     bind_unary_pair(cls, sigmoid, MAG_OP_SIGMOID, "Sigmoid 1/(1+exp(-x)).");
     bind_unary_pair(cls, hard_sigmoid, MAG_OP_HARD_SIGMOID, "Hard sigmoid approximation.");
     bind_unary_pair(cls, silu, MAG_OP_SILU, "SiLU (Swish) x*sigmoid(x).");
+    bind_unary_pair(cls, softplus, MAG_OP_SOFTPLUS, "Softplus log(1 + exp(x)).");
     bind_unary_pair(cls, relu, MAG_OP_RELU, "ReLU max(0, x).");
     bind_unary_pair(cls, gelu, MAG_OP_GELU, "GELU activation.");
     bind_unary_pair(cls, gelu_approx, MAG_OP_GELU_APPROX, "GELU approximate form.");
@@ -1888,20 +1889,39 @@ namespace mag::bindings {
       "Matrix multiplication."
     );
 
-    cls.def("rms_norm", [](const tensor_wrapper &self, const std::optional<tensor_wrapper> &weight, double eps, double weight_offset) -> tensor_wrapper {
+    cls.def("rms_norm", [](const tensor_wrapper &self, const std::optional<tensor_wrapper> &weight, double eps, double weight_offset, const std::optional<tensor_wrapper> &gate) -> tensor_wrapper {
       mag_tensor_t *out = nullptr;
       mag_error_t err {};
       mag_tensor_t *w = weight ? **weight : nullptr;
+      mag_tensor_t *g = gate ? **gate : nullptr;
+      auto invoke = [&] { return g ? mag_rms_norm_gated(&err, &out, *self, w, g, eps, weight_offset) : mag_rms_norm(&err, &out, *self, w, eps, weight_offset); };
       if constexpr (enable_op_recorder) {
-        op_recorder::singleton().profile(MAG_OP_RMS_NORM, [&] {
-          throw_if_error(invoke_auto_gil(self, [&] { return mag_rms_norm(&err, &out, *self, w, eps, weight_offset); }), err);
-        }, {*self});
+        op_recorder::singleton().profile(MAG_OP_RMS_NORM, [&] { throw_if_error(invoke_auto_gil(self, invoke), err); }, {*self});
       } else {
-        throw_if_error(invoke_auto_gil(self, [&] { return mag_rms_norm(&err, &out, *self, w, eps, weight_offset); }), err);
+        throw_if_error(invoke_auto_gil(self, invoke), err);
       }
       return tensor_wrapper{out};
-    }, "weight"_a = nb::none(), "eps"_a = 1e-6, "weight_offset"_a = 0.0,
-    "Fused RMS norm over the last dim: x / sqrt(mean(x**2) + eps) * (weight_offset + weight), float32 accumulation, returns the dtype of x.");
+    }, "weight"_a = nb::none(), "eps"_a = 1e-6, "weight_offset"_a = 0.0, "gate"_a = nb::none(),
+    "Fused RMS norm over the last dim: x / sqrt(mean(x**2) + eps) * (weight_offset + weight), times silu(gate) if a gate of the shape of x is given. Float32 accumulation, returns the dtype of x.");
+
+    cls.def("swiglu", [](const tensor_wrapper &self, nb::handle other) -> tensor_wrapper {
+      tensor_wrapper b = normalize_rhs_to_tensor(self, other);
+      mag_tensor_t *out = nullptr;
+      mag_error_t err {};
+      auto invoke = [&] { return mag_swiglu(&err, &out, *self, *b); };
+      if constexpr (enable_op_recorder) {
+        op_recorder::singleton().profile(MAG_OP_SWIGLU, [&] { throw_if_error(invoke_auto_gil(self, b, invoke), err); }, {*self, *b});
+      } else {
+        throw_if_error(invoke_auto_gil(self, b, invoke), err);
+      }
+      return tensor_wrapper{out};
+    }, "other"_a,
+    "Fused SwiGLU silu(self) * other, element-wise with broadcasting.");
+
+    cls.def("l2_norm", [](const tensor_wrapper &self, int64_t dim, double eps) -> tensor_wrapper {
+      return call_op_maybe_without_gil(self, mag_l2_norm, *self, dim, eps);
+    }, "dim"_a = -1, "eps"_a = 1e-6,
+    "L2 norm along dim: x * rsqrt(sum(x**2) + eps).");
 
     // Special / DSP stuff
 

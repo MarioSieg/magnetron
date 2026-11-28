@@ -25,6 +25,48 @@ static MAG_HOTPROC void mag_matmul_gemv_mat_vec_impl(
   if (mag_unlikely(start >= end)) return;
   int64_t Mt = end-start;
   int64_t el = (int64_t)mag_type_trait(dtype)->size;
+  if (sx0 == 1 && sx1 != 1 && dtype <= MAG_DTYPE_BFLOAT16) {
+    for (int64_t m0=start; m0 < end; m0 += 512) {
+      int64_t mb = mag_vmin((int64_t)512, end-m0);
+      int64_t mbv = mb - mb%MAG_VF32_LANES;
+      float acc[512];
+      memset(acc, 0, (size_t)mb*sizeof(float));
+      for (int64_t k=0; k < K; ++k) {
+        switch (dtype) {
+          case MAG_DTYPE_FLOAT32: {
+            const float *col = (const float *)px + m0 + k*sx1;
+            float yk = ((const float *)py)[k*sy];
+            mag_vf32_t vy = mag_vf32_splat(yk);
+            int64_t i = 0;
+            for (; i < mbv; i += MAG_VF32_LANES) mag_vf32_storeu(acc+i, mag_vf32_fmadd(vy, mag_vf32_loadu(col+i), mag_vf32_loadu(acc+i)));
+            for (; i < mb; ++i) acc[i] += yk*col[i];
+          } break;
+          case MAG_DTYPE_FLOAT16: {
+            const mag_float16_t *col = (const mag_float16_t *)px + m0 + k*sx1;
+            float yk = mag_float16_to_float32(((const mag_float16_t *)py)[k*sy]);
+            mag_vf32_t vy = mag_vf32_splat(yk);
+            int64_t i = 0;
+            for (; i < mbv; i += MAG_VF32_LANES) mag_vf32_storeu(acc+i, mag_vf32_fmadd(vy, mag_vf32_loadu_f16(col+i), mag_vf32_loadu(acc+i)));
+            for (; i < mb; ++i) acc[i] += yk*mag_float16_to_float32(col[i]);
+          } break;
+          default: {
+            const mag_bfloat16_t *col = (const mag_bfloat16_t *)px + m0 + k*sx1;
+            float yk = mag_bfloat16_to_float32(((const mag_bfloat16_t *)py)[k*sy]);
+            mag_vf32_t vy = mag_vf32_splat(yk);
+            int64_t i = 0;
+            for (; i < mbv; i += MAG_VF32_LANES) mag_vf32_storeu(acc+i, mag_vf32_fmadd(vy, mag_vf32_loadu_bf16(col+i), mag_vf32_loadu(acc+i)));
+            for (; i < mb; ++i) acc[i] += yk*mag_bfloat16_to_float32(col[i]);
+          } break;
+        }
+      }
+      switch (dtype) {
+        case MAG_DTYPE_FLOAT32: memcpy((float *)pr + m0, acc, (size_t)mb*sizeof(float)); break;
+        case MAG_DTYPE_FLOAT16: for (int64_t i=0; i < mb; ++i) ((mag_float16_t *)pr)[m0+i] = mag_float32_to_float16(acc[i]); break;
+        default: for (int64_t i=0; i < mb; ++i) ((mag_bfloat16_t *)pr)[m0+i] = mag_float32_to_bfloat16(acc[i]); break;
+      }
+    }
+    return;
+  }
   pr = (uint8_t *)pr + start*el;
   px = (const uint8_t *)px + start*sx0*el;
   if (sx1 == 1 && sy == 1)

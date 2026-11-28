@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define MAG_SPIN_MIN_NS 1000u
+#define MAG_SPIN_MIN_NS 200000u
 #define MAG_SPIN_MAX_NS 1000000u
 #define MAG_SPIN_INIT_NS 50000u
 
@@ -57,13 +57,11 @@ static MAG_AINLINE void mag_spin_ctrl_update(mag_spin_ctrl_t *ctrl, const mag_sp
   ctrl->budget_ns = (uint32_t)budget;
 }
 
-/* Per-worker wake-up gate */
 typedef struct mag_worker_gate_t {
-  mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) mag_atomic32_t phase;  /* Incremented once per op the worker is asked to run */
-  mag_atomic32_t parked;                                                /* 1 while the worker is about to be blocked in futex_wait */
+  mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) mag_atomic32_t phase;
+  mag_atomic32_t parked;
 } mag_worker_gate_t;
 
-/* Completion fence shared by the master and the active workers of one op. */
 typedef struct mag_phase_fence_t {
   mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) mag_atomic32_t remaining;
   mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) mag_atomic32_t master_parked;
