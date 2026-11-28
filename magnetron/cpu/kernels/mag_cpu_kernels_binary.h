@@ -222,14 +222,14 @@ static MAG_AINLINE mag_vf32_t mag_vec_floordiv_f32(mag_vf32_t x, mag_vf32_t y) {
           mag_vf32_t vc = SPLAT(cs); \
           if (plan.flags&MAG_VAX_CX) { \
             for (; t+MAG_VF32_LANES <= run; t += MAG_VF32_LANES) STORE(pr+t, VF(vc, LOAD(py+t))); \
-            for (; t < run; ++t) pr[t] = F(cs, py[t]); \
+            if (t < run) STORE##_tail(pr+t, VF(vc, LOAD##_tail(py+t, run-t)), run-t); \
           } else { \
             for (; t+MAG_VF32_LANES <= run; t += MAG_VF32_LANES) STORE(pr+t, VF(LOAD(px+t), vc)); \
-            for (; t < run; ++t) pr[t] = F(px[t], cs); \
+            if (t < run) STORE##_tail(pr+t, VF(LOAD##_tail(px+t, run-t), vc), run-t); \
           } \
         } else { \
           for (; t+MAG_VF32_LANES <= run; t += MAG_VF32_LANES) STORE(pr+t, VF(LOAD(px+t), LOAD(py+t))); \
-          for (; t < run; ++t) pr[t] = F(px[t], py[t]); \
+          if (t < run) STORE##_tail(pr+t, VF(LOAD##_tail(px+t, run-t), LOAD##_tail(py+t, run-t)), run-t); \
         } \
         i += run; \
       } \
@@ -238,7 +238,7 @@ static MAG_AINLINE mag_vf32_t mag_vec_floordiv_f32(mag_vf32_t x, mag_vf32_t y) {
     mag_bin_stride_iter(T, T, \
       int64_t t = 0; \
       for (; t+MAG_VF32_LANES <= n; t += MAG_VF32_LANES) STORE(pr+t, VF(LOAD(px+t), LOAD(py+t))); \
-      for (; t < n; ++t) pr[t] = F(px[t], py[t]); \
+      if (t < n) STORE##_tail(pr+t, VF(LOAD##_tail(px+t, n-t), LOAD##_tail(py+t, n-t)), n-t); \
     )
 
 
@@ -299,7 +299,7 @@ static MAG_AINLINE mag_vf32_t mag_vec_floordiv_f32(mag_vf32_t x, mag_vf32_t y) {
         const T *px = tx + tb*MAG_BIN_TILE; const T *py = ty + tb*MAG_BIN_TILE; T *po = tr + tb*MAG_BIN_TILE; \
         int64_t ta = 0; \
         for (; ta+MAG_VF32_LANES <= an; ta += MAG_VF32_LANES) STORE(po+ta, VF(LOAD(px+ta), LOAD(py+ta))); \
-        for (; ta < an; ++ta) po[ta] = F(px[ta], py[ta]); \
+        if (ta < an) STORE##_tail(po+ta, VF(LOAD##_tail(px+ta, an-ta), LOAD##_tail(py+ta, an-ta)), an-ta); \
       } \
     )
 
@@ -371,7 +371,7 @@ static MAG_AINLINE mag_vf32_t mag_vec_floordiv_f32(mag_vf32_t x, mag_vf32_t y) {
         mag_vf32_t vr = mag_vec_##name##_f32(vx,vy); \
         STORE(br+i,vr); \
       } \
-      for (; i < rb; ++i) br[i] = mag_fn_##name##_##suffix(bx[i],by[i]); \
+      if (i < rb) STORE##_tail(br+i, mag_vec_##name##_f32(LOAD##_tail(bx+i, rb-i), LOAD##_tail(by+i, rb-i)), rb-i); \
       return MAG_OK; \
     } \
     if (y->meta.numel == 1 && mag_all_shapes_equal_and_contig((const mag_tensor_t *[2]){r,x},2)) { \
@@ -379,7 +379,7 @@ static MAG_AINLINE mag_vf32_t mag_vec_floordiv_f32(mag_vf32_t x, mag_vf32_t y) {
       mag_vf32_t vc = mag_splat_##suffix(cs); \
       int64_t i=ra; \
       for (; i+MAG_VF32_LANES <= rb; i += MAG_VF32_LANES) STORE(br+i, mag_vec_##name##_f32(LOAD(bx+i), vc)); \
-      for (; i < rb; ++i) br[i] = mag_fn_##name##_##suffix(bx[i],cs); \
+      if (i < rb) STORE##_tail(br+i, mag_vec_##name##_f32(LOAD##_tail(bx+i, rb-i), vc), rb-i); \
       return MAG_OK; \
     } \
     if (x->meta.numel == 1 && mag_all_shapes_equal_and_contig((const mag_tensor_t *[2]){r,y},2)) { \
@@ -387,7 +387,7 @@ static MAG_AINLINE mag_vf32_t mag_vec_floordiv_f32(mag_vf32_t x, mag_vf32_t y) {
       mag_vf32_t vc = mag_splat_##suffix(cs); \
       int64_t i=ra; \
       for (; i+MAG_VF32_LANES <= rb; i += MAG_VF32_LANES) STORE(br+i, mag_vec_##name##_f32(vc, LOAD(by+i))); \
-      for (; i < rb; ++i) br[i] = mag_fn_##name##_##suffix(cs,by[i]); \
+      if (i < rb) STORE##_tail(br+i, mag_vec_##name##_f32(vc, LOAD##_tail(by+i, rb-i)), rb-i); \
       return MAG_OK; \
     } \
     mag_bin_exec_impl_simd(T, LOAD, STORE, mag_splat_##suffix, mag_vec_##name##_f32, mag_fn_##name##_##suffix) \
