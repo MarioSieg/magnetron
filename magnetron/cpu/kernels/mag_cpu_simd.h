@@ -1249,6 +1249,8 @@ static MAG_AINLINE void mag_vf32_storeu_bf16(mag_bfloat16_t *p, mag_vf32_t v) {
     rounded = vbslq_u32(is_nan, vdupq_n_u32(0x7fc00000u), rounded);
     uint16x4_t h = vmovn_u32(vshrq_n_u32(rounded, 16));
     vst1_u16((uint16_t *)p, h);
+  #elif defined(__AVX512F__) && defined(__AVX512BF16__)
+    _mm256_storeu_si256((__m256i *)p, (__m256i)_mm512_cvtneps_pbh(v));
   #elif defined(__AVX512F__)
     __m512i u = _mm512_castps_si512(v);
     __m512i bias = _mm512_add_epi32(_mm512_and_si512(_mm512_srli_epi32(u, 16), _mm512_set1_epi32(1)), _mm512_set1_epi32(0x7fff));

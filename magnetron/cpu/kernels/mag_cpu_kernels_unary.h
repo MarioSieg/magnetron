@@ -340,6 +340,14 @@ static MAG_AINLINE mag_vf32_t mag_vec_sgn_f32(mag_vf32_t x) {
   );
 }
 
+#define mag_ivdep_int MAG_IVDEP
+#define mag_ivdep_bool MAG_IVDEP
+#define mag_ivdep_i
+#define mag_ivdep_u
+#define mag_ivdep_f32
+#define mag_ivdep_f16
+#define mag_ivdep_bf16
+#define mag_ivdep_f8_e4m3fn
 #define mag_gen_unary_scalar(T, TF, name, suffix) \
   static mag_status_t MAG_HOTPROC mag_##name##_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     (void)err; \
@@ -355,7 +363,7 @@ static MAG_AINLINE mag_vf32_t mag_vec_sgn_f32(mag_vf32_t x) {
     int64_t rb = mag_vmin(ra+chunk, total); \
     if (mag_unlikely(rb <= ra)) return MAG_OK; \
     if (mag_all_shapes_equal_and_contig((const mag_tensor_t *[2]){r, x}, 2)) { \
-      for (int64_t i=ra; i < rb; ++i) \
+      mag_ivdep_##suffix for (int64_t i=ra; i < rb; ++i) \
         br[i] = mag_fn_##name##_##suffix(bx[i]); \
       return MAG_OK; \
     } \

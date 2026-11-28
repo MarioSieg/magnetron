@@ -120,8 +120,20 @@ mag_gen_stub_bincount(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_f
       if (a >= b || pos >= cap) return MAG_OK; \
       int64_t idx[MAG_MAX_DIMS] = {0}; \
       { int64_t tmp = a; for (int64_t k=rank-1; k >= 0; --k) { idx[k] = tmp % x->meta.coords.shape[k]; tmp /= x->meta.coords.shape[k]; } } \
+      int64_t end = mag_vmin(pos + n, cap); \
       if (rank == 1) { \
-        for (int64_t i=a; i < b && pos < cap; ++i) if (IS_NZ(bx[i])) br[pos++] = i; \
+        for (int64_t i=a; pos < end; ++i) { br[pos] = i; pos += IS_NZ(bx[i]) != 0; } \
+        return MAG_OK; \
+      } \
+      if (rank == 2) { \
+        int64_t cols = x->meta.coords.shape[1]; \
+        int64_t i0 = idx[0], i1 = idx[1]; \
+        const T *px = bx + a; \
+        while (pos < end) { \
+          int64_t lim = mag_vmin(cols, i1 + (b - (px - bx))); \
+          for (; i1 < lim && pos < end; ++i1, ++px) { int64_t *row = br + 2*pos; row[0] = i0; row[1] = i1; pos += IS_NZ(*px) != 0; } \
+          i1 = 0; ++i0; \
+        } \
         return MAG_OK; \
       } \
       for (int64_t i=a; i < b && pos < cap; ++i) { \

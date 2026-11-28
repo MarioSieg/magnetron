@@ -320,17 +320,17 @@ static MAG_AINLINE mag_vf32_t mag_vec_floordiv_f32(mag_vf32_t x, mag_vf32_t y) {
     int64_t rb = mag_vmin(ra+chunk,total); \
     if (mag_unlikely(rb <= ra)) return MAG_OK; \
     if (mag_all_shapes_equal_and_contig((const mag_tensor_t *[3]){r,x,y},3)) { \
-      for (int64_t i=ra; i < rb; ++i) br[i] = mag_fn_##name##_##suffix(bx[i],by[i]); \
+      mag_ivdep_##suffix for (int64_t i=ra; i < rb; ++i) br[i] = mag_fn_##name##_##suffix(bx[i],by[i]); \
       return MAG_OK; \
     } \
     if (y->meta.numel == 1 && mag_all_shapes_equal_and_contig((const mag_tensor_t *[2]){r,x},2)) { \
       T cs = *by; \
-      for (int64_t i=ra; i < rb; ++i) br[i] = mag_fn_##name##_##suffix(bx[i],cs); \
+      mag_ivdep_##suffix for (int64_t i=ra; i < rb; ++i) br[i] = mag_fn_##name##_##suffix(bx[i],cs); \
       return MAG_OK; \
     } \
     if (x->meta.numel == 1 && mag_all_shapes_equal_and_contig((const mag_tensor_t *[2]){r,y},2)) { \
       T cs = *bx; \
-      for (int64_t i=ra; i < rb; ++i) br[i] = mag_fn_##name##_##suffix(cs,by[i]); \
+      mag_ivdep_##suffix for (int64_t i=ra; i < rb; ++i) br[i] = mag_fn_##name##_##suffix(cs,by[i]); \
       return MAG_OK; \
     } \
     mag_bin_exec_impl(T, T, mag_fn_##name##_##suffix(xa,ya)) \

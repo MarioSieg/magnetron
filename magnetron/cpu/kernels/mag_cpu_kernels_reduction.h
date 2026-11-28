@@ -207,6 +207,10 @@ static bool mag_red_flat_dense(const mag_tensor_t *x, const uint8_t **base, int6
     int64_t row_len = plan->nk > 0 && plan->in_strides[plan->keep_axes[plan->nk-1]] == 1 ? plan->in_shape[plan->keep_axes[plan->nk-1]] : 0; \
     mag_red_full_try(T, double, mag_red_part_##FUNC##_##TF, mag_red_comb_##FUNC, br[0] = RCVT((float)FINAL_ACC(acc_));) \
     int64_t chunk = (numel+tc - 1)/tc; \
+    if (row_len >= MAG_VF32_LANES && inner == 1) { \
+      int64_t cl = mag_vmax((int64_t)MAG_VF32_LANES, (int64_t)(MAG_DESTRUCTIVE_INTERFERENCE_SIZE/sizeof(T))); \
+      chunk = (chunk + cl - 1)/cl*cl; \
+    } \
     int64_t oa = ti*chunk; \
     int64_t ob = mag_vmin(oa+chunk, numel); \
     int64_t oi = oa; \
@@ -220,13 +224,16 @@ static bool mag_red_flat_dense(const mag_tensor_t *x, const uint8_t **base, int6
           float accs[MAG_REDUCE_ROW_BLOCK]; \
           for (int64_t j=0; j < nb; ++j) accs[j] = (SINIT); \
           for (int64_t ri=0; ri < red_prod; ++ri) { \
-            int64_t tmp = ri; \
             int64_t roff = base+j0; \
-            for (int64_t k=red_rank - 1; k >= 0; --k) { \
-              int64_t sz = plan->red_sizes[k]; \
-              int64_t idx = tmp % sz; \
-              tmp /= sz; \
-              roff += idx*plan->red_strides[k]; \
+            if (red_rank == 1) roff += ri*plan->red_strides[0]; \
+            else { \
+              int64_t tmp = ri; \
+              for (int64_t k=red_rank - 1; k >= 0; --k) { \
+                int64_t sz = plan->red_sizes[k]; \
+                int64_t idx = tmp % sz; \
+                tmp /= sz; \
+                roff += idx*plan->red_strides[k]; \
+              } \
             } \
             const T *p = bx+roff; \
             mag_bnd_chk(p+nb - 1, x->storage->base, x->storage->size); \
@@ -444,7 +451,10 @@ mag_red_gen_part_prod(mag_float8_e4m3fn_t, float8_e4m3fn, mag_vf32_loadu_float8_
     bool mag_contig = plan->red_rank == 1 && plan->red_strides[0] == 1; \
     int64_t row_len = plan->nk > 0 && plan->in_strides[plan->keep_axes[plan->nk-1]] == 1 ? plan->in_shape[plan->keep_axes[plan->nk-1]] : 0; \
     int64_t chunk = (numel + tc - 1)/tc; \
-    if (row_len > 0 && !mag_contig) chunk = (chunk + MAG_VF32_LANES - 1)/MAG_VF32_LANES*MAG_VF32_LANES; \
+    if (row_len > 0 && !mag_contig) { /* whole interference units per thread */ \
+      int64_t cl = mag_vmax((int64_t)MAG_VF32_LANES, (int64_t)(MAG_DESTRUCTIVE_INTERFERENCE_SIZE/sizeof(T))); \
+      chunk = (chunk + cl - 1)/cl*cl; \
+    } \
     int64_t oa = ti*chunk; \
     int64_t ob = mag_vmin(oa + chunk, numel); \
     for (int64_t oi=oa; oi < ob; ++oi) { \
@@ -479,13 +489,16 @@ mag_red_gen_part_prod(mag_float8_e4m3fn_t, float8_e4m3fn, mag_vf32_loadu_float8_
           int64_t nbv = nb - nb%MAG_VF32_LANES; \
           for (int64_t j=0; j < nbv; ++j) { pv[j] = 1.f; pe[j] = 0; } \
           for (int64_t ri=0; ri < red_prod; ++ri) { \
-            int64_t tmp = ri; \
             int64_t roff0 = base + j0; \
-            for (int64_t k=plan->red_rank - 1; k >= 0; --k) { \
-              int64_t sz = plan->red_sizes[k]; \
-              int64_t idx = tmp % sz; \
-              tmp /= sz; \
-              roff0 += idx*plan->red_strides[k]; \
+            if (plan->red_rank == 1) roff0 += ri*plan->red_strides[0]; \
+            else { \
+              int64_t tmp = ri; \
+              for (int64_t k=plan->red_rank - 1; k >= 0; --k) { \
+                int64_t sz = plan->red_sizes[k]; \
+                int64_t idx = tmp % sz; \
+                tmp /= sz; \
+                roff0 += idx*plan->red_strides[k]; \
+              } \
             } \
             mag_bnd_chk(bx + roff0 + nb - 1, x->storage->base, x->storage->size); \
             const T *p = bx + roff0; \
@@ -698,7 +711,10 @@ static int64_t mag_red_flat_to_logical(const mag_tensor_t *x, int64_t p) {
     mag_red_argext_full_try(T, CVT, mag_red_argext_part_##FUNC##_##TF, mag_red_argext_comb_##FUNC) \
     bool mag_contig = plan->red_rank == 1 && plan->red_strides[0] == 1; \
     int64_t row_len = plan->nk > 0 && plan->in_strides[plan->keep_axes[plan->nk-1]] == 1 ? plan->in_shape[plan->keep_axes[plan->nk-1]] : 0; \
-    if (row_len > 0 && !mag_contig) { chunk = (chunk + row_len - 1)/row_len*row_len; oa = ti*chunk; ob = mag_vmin(oa + chunk, numel); } \
+    if (row_len > 0 && !mag_contig) { /* whole interference units per thread */ \
+      int64_t cl = mag_vmax((int64_t)MAG_VF32_LANES, (int64_t)(MAG_DESTRUCTIVE_INTERFERENCE_SIZE/sizeof(T))); \
+      chunk = (chunk + cl - 1)/cl*cl; oa = ti*chunk; ob = mag_vmin(oa + chunk, numel); \
+    } \
     for (int64_t oi=oa; oi < ob; ++oi) { \
       int64_t base = mag_reduce_plan_to_offset(plan, oi); \
       float best = 0.f; \
@@ -731,30 +747,51 @@ static int64_t mag_red_flat_to_logical(const mag_tensor_t *x, int64_t p) {
           float xv = CVT(p[ri]); \
           if (SCMP(xv, best)) { best = xv; best_idx = ri; } \
         } \
-      } else if (row_len >= 2 && oi % row_len == 0 && oi + row_len <= ob) { \
-        for (int64_t j0=0; j0 < row_len; j0 += MAG_REDUCE_ROW_BLOCK) { \
-          int64_t nb = mag_vmin((int64_t)MAG_REDUCE_ROW_BLOCK, row_len-j0); \
+      } else if (row_len >= 2) { \
+        int64_t row_start = oi - oi%row_len; \
+        int64_t seg_end = mag_vmin(ob, row_start + row_len); \
+        base = mag_reduce_plan_to_offset(plan, row_start); \
+        for (int64_t j0=oi-row_start; j0 < seg_end-row_start; j0 += MAG_REDUCE_ROW_BLOCK) { \
+          int64_t nb = mag_vmin((int64_t)MAG_REDUCE_ROW_BLOCK, seg_end-row_start-j0); \
+          int64_t nbv = red_prod < (1ll<<24) ? nb - nb%MAG_VF32_LANES : 0; \
           float bests[MAG_REDUCE_ROW_BLOCK]; \
+          float vids[MAG_REDUCE_ROW_BLOCK]; \
           int64_t idxs[MAG_REDUCE_ROW_BLOCK]; \
           for (ri=0; ri < red_prod; ++ri) { \
-            int64_t tmp = ri; \
             int64_t roff0 = base + j0; \
-            for (int64_t k=plan->red_rank - 1; k >= 0; --k) { \
-              int64_t sz = plan->red_sizes[k]; \
-              int64_t idx = tmp % sz; \
-              tmp /= sz; \
-              roff0 += idx*plan->red_strides[k]; \
+            if (plan->red_rank == 1) roff0 += ri*plan->red_strides[0]; \
+            else { \
+              int64_t tmp = ri; \
+              for (int64_t k=plan->red_rank - 1; k >= 0; --k) { \
+                int64_t sz = plan->red_sizes[k]; \
+                int64_t idx = tmp % sz; \
+                tmp /= sz; \
+                roff0 += idx*plan->red_strides[k]; \
+              } \
             } \
             const T *p = bx + roff0; \
             mag_bnd_chk(p + nb - 1, x->storage->base, x->storage->size); \
-            for (int64_t j=0; j < nb; ++j) { \
+            if (ri == 0) { \
+              for (int64_t j=0; j < nbv; j += MAG_VF32_LANES) { mag_vf32_storeu(bests+j, VLOAD(p+j)); mag_vf32_storeu(vids+j, mag_vf32_zero()); } \
+            } else { \
+              mag_vf32_t vri = mag_vf32_splat((float)ri); \
+              for (int64_t j=0; j < nbv; j += MAG_VF32_LANES) { \
+                mag_vf32_t v = VLOAD(p+j); \
+                mag_vf32_t vb = mag_vf32_loadu(bests+j); \
+                mag_vmask32_t m = VCMP(v, vb); \
+                mag_vf32_storeu(bests+j, mag_vf32_blend(m, v, vb)); \
+                mag_vf32_storeu(vids+j, mag_vf32_blend(m, vri, mag_vf32_loadu(vids+j))); \
+              } \
+            } \
+            for (int64_t j=nbv; j < nb; ++j) { \
               float xv = CVT(p[j]); \
               if (ri == 0 || SCMP(xv, bests[j])) { bests[j] = xv; idxs[j] = ri; } \
             } \
           } \
-          for (int64_t j=0; j < nb; ++j) br[oi + j0 + j] = idxs[j]; \
+          for (int64_t j=0; j < nbv; ++j) idxs[j] = (int64_t)vids[j]; \
+          for (int64_t j=0; j < nb; ++j) br[row_start + j0 + j] = idxs[j]; \
         } \
-        oi += row_len - 1; \
+        oi = seg_end - 1; \
         continue; \
       } else { \
         for (ri=0; ri < red_prod; ++ri) { \
