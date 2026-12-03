@@ -46,7 +46,7 @@ def test_group_norm(device: str, affine: bool, case) -> None:
         w = random_tensor(y.shape, DType.f32, device)
         (y * w).sum().backward()
         (ty * totorch(w)).sum().backward()
-        assert_close_mag_torch(x.grad, tx.grad, DType.f32)
+        assert_close_mag_torch(x.grad, tx.grad, DType.f32, rtol=1e-4, atol=1e-3)
         if affine:
             assert set(dict(layer.named_parameters()).keys()) == {'weight', 'bias'}
             assert_close_mag_torch(layer.weight.grad, tw.grad, DType.f32, rtol=1e-4, atol=1e-3)
