@@ -60,15 +60,15 @@ def _run(device: str, make_mag: Callable, make_torch: Callable) -> None:
         topt.zero_grad()
         loss = _loss(ps, targets)
         tloss = _loss(tps, ttargets)
-        assert_close_mag_torch(loss, tloss.detach(), dtype.float32)
+        assert_close_mag_torch(loss, tloss.detach(), DType.f32)
         loss.backward()
         tloss.backward()
         for p, tp in zip(ps, tps):
-            assert_close_mag_torch(p.grad, tp.grad, dtype.float32)
+            assert_close_mag_torch(p.grad, tp.grad, DType.f32)
         opt.step()
         topt.step()
         for p, tp in zip(ps, tps):
-            assert_close_mag_torch(p, tp.detach(), dtype.float32)
+            assert_close_mag_torch(p, tp.detach(), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)

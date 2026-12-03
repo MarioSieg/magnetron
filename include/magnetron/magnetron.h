@@ -371,8 +371,7 @@ extern MAG_EXPORT bool mag_promote_type(mag_dtype_t *out, mag_dtype_t lhs, mag_d
  * Static properties of a data type.
  */
 typedef struct mag_type_traits_t {
-  const char *name;           /* Name of the data type. eg. bfloat16 */
-  const char *short_name;     /* Short name of the data type. eg. bf16 */
+  const char *name;           /* Name of the data type. eg. bf16 */
   size_t size;                /* Size of the data type in bytes. Must be a power of two. */
   size_t alignment;           /* CPU Alignment of the data type in bytes. Must be a power of two. */
   mag_scalar_t min_val;       /* Minimum finite value representable by this data type, as a scalar. For integer types, this is the smallest integer. For floating point types, this is the smallest normalized positive value. */
@@ -4372,7 +4371,7 @@ extern MAG_EXPORT mag_status_t mag_tensor_item(
 );
 
 /**
- * Format the tensor contents and metadata as a string.
+ * Format the tensor contents as a string.
  *
  * @param tensor Tensor to format; may reside on any device.
  * @param head Elements shown at the start of each truncated dim; negative selects the default.

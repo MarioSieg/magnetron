@@ -9,11 +9,11 @@ import torch.nn.functional
 from ..common import *
 
 
-@pytest.mark.parametrize('dt', dtype.all)
-def test_factory_full(dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', DType.all)
+def test_factory_full(dt: DType) -> None:
     # We only test full here because Tensor.full_like, Tensor.ones etc. are just wrappers around Tensor.full
     def test(shape: tuple[int, ...]) -> None:
-        if dt == dtype.boolean:
+        if dt == DType.bool:
             fill_value = random.randint(0, 1)
         elif dt.is_integer():
             fill_value = random.randint(-100, 100)
@@ -22,7 +22,7 @@ def test_factory_full(dt: dtype.DType) -> None:
         if dt.is_unsigned_integer():
             fill_value = abs(fill_value)
         x = Tensor.full(shape, fill_value=fill_value, dtype=dt)
-        if dt == dtype.boolean:
+        if dt == DType.bool:
             y = torch.full(shape, bool(fill_value), dtype=torch.bool)
         else:
             y = torch.full(shape, fill_value=fill_value, dtype=totorch_dtype(dt))
@@ -31,8 +31,8 @@ def test_factory_full(dt: dtype.DType) -> None:
     for_all_shapes(test)
 
 
-@pytest.mark.parametrize('dt', tuple(d for d in dtype.numeric if d != dtype.float8_e4m3fn))
-def test_factory_arange(dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', tuple(d for d in DType.numeric if d != DType.f8e4m3fn))
+def test_factory_arange(dt: DType) -> None:
     # We test against numpy here because torch does not support arange for unsigned integers (uint8, uint16, uint32, uint64)
     rtol, atol = compare_tol(dt) if dt.is_floating_point() else (1e-7, 0)
 
@@ -84,9 +84,9 @@ def _assert_uniform(t: torch.Tensor, low: float, high: float) -> None:
     _assert_mean_std(t, (low + high) / 2.0, (high - low) / math.sqrt(12.0))
 
 
-@pytest.mark.parametrize('dt', (dtype.float32, dtype.float16, dtype.bfloat16), ids=['float32', 'float16', 'bfloat16'])
+@pytest.mark.parametrize('dt', (DType.f32, DType.f16, DType.bf16), ids=['float32', 'float16', 'bfloat16'])
 @pytest.mark.parametrize('low, high', [(-1.0, 1.0), (0.0, 1.0), (2.5, 7.5), (-10.0, -3.0)])
-def test_uniform_distribution(dt: dtype.DType, low: float, high: float) -> None:
+def test_uniform_distribution(dt: DType, low: float, high: float) -> None:
     _assert_uniform(_stats(Tensor.uniform(_STAT_N, low=low, high=high, dtype=dt)), low, high)
     x = Tensor.zeros(_STAT_N, dtype=dt)
     x.uniform_(low, high)
@@ -106,9 +106,9 @@ def test_bernoulli_distribution(p: float) -> None:
     n = _STAT_N[0] * _STAT_N[1]
     se = math.sqrt(p * (1.0 - p) / n)
     x = Tensor.bernoulli(_STAT_N, p=p)
-    assert x.dtype == dtype.boolean
+    assert x.dtype == DType.bool
     assert abs(_stats(x).mean().item() - p) <= _SIGMAS * se
-    y = Tensor.zeros(_STAT_N, dtype=dtype.boolean)
+    y = Tensor.zeros(_STAT_N, dtype=DType.bool)
     y.bernoulli_(p=p)
     assert abs(_stats(y).mean().item() - p) <= _SIGMAS * se
 
@@ -127,10 +127,10 @@ def test_rand_perm_is_uniform_over_positions() -> None:
 
 
 @pytest.mark.parametrize('factory', ['uniform', 'normal', 'bernoulli'])
-@pytest.mark.parametrize('dt', (dtype.float32, dtype.float16, dtype.bfloat16, dtype.int32), ids=['float32', 'float16', 'bfloat16', 'int32'])
-def test_random_factories_advance_generator_like_torch(factory: str, dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', (DType.f32, DType.f16, DType.bf16, DType.i32), ids=['float32', 'float16', 'bfloat16', 'int32'])
+def test_random_factories_advance_generator_like_torch(factory: str, dt: DType) -> None:
     if factory == 'bernoulli':
-        if dt != dtype.float32:
+        if dt != DType.f32:
             pytest.skip('bernoulli only produces booleans')
         make = lambda shape: Tensor.bernoulli(shape, p=0.5)
         tmake = lambda shape: torch.rand(shape) < 0.5
@@ -149,8 +149,8 @@ def test_random_factories_advance_generator_like_torch(factory: str, dt: dtype.D
         assert a.tolist() != b.tolist()
         assert not torch.equal(ta, tb)
     inplace = f'{factory}_'
-    c = Tensor.zeros((256,), dtype=dtype.boolean if factory == 'bernoulli' else dt)
-    d = Tensor.zeros((256,), dtype=dtype.boolean if factory == 'bernoulli' else dt)
+    c = Tensor.zeros((256,), dtype=DType.bool if factory == 'bernoulli' else dt)
+    d = Tensor.zeros((256,), dtype=DType.bool if factory == 'bernoulli' else dt)
     getattr(c, inplace)()
     getattr(d, inplace)()
     assert c.tolist() != d.tolist()

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import torch.nn.functional
 
-from magnetron import dtype
+from magnetron import DType
 from ..common import *
 
 
-@pytest.mark.parametrize('dtype', dtype.all)
-def test_view(dtype: dtype.DType) -> None:
+@pytest.mark.parametrize('dtype', DType.all)
+def test_view(dtype: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         if len(shape) == 0:  # Requires at least one dim
             return
@@ -23,8 +23,8 @@ def test_view(dtype: dtype.DType) -> None:
     for_all_shapes(test)
 
 
-@pytest.mark.parametrize('dtype', dtype.all)
-def test_reshape(dtype: dtype.DType) -> None:
+@pytest.mark.parametrize('dtype', DType.all)
+def test_reshape(dtype: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         if len(shape) == 0:  # Requires at least one dim
             return
@@ -39,8 +39,8 @@ def test_reshape(dtype: dtype.DType) -> None:
     for_all_shapes(test)
 
 
-@pytest.mark.parametrize('dtype', dtype.all)
-def test_transpose(dtype: dtype.DType) -> None:
+@pytest.mark.parametrize('dtype', DType.all)
+def test_transpose(dtype: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         if len(shape) < 2:  # transpose requires at least 2 dimensions
             return
@@ -56,8 +56,8 @@ def test_transpose(dtype: dtype.DType) -> None:
     for_all_shapes(test)
 
 
-@pytest.mark.parametrize('dtype', dtype.all)
-def test_permute(dtype: dtype.DType) -> None:
+@pytest.mark.parametrize('dtype', DType.all)
+def test_permute(dtype: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         if len(shape) == 0:  # Requires at least one dim
             return
@@ -69,8 +69,8 @@ def test_permute(dtype: dtype.DType) -> None:
     for_all_shapes(test)
 
 
-@pytest.mark.parametrize('dtype', dtype.all)
-def test_contiguous(dtype: dtype.DType) -> None:
+@pytest.mark.parametrize('dtype', DType.all)
+def test_contiguous(dtype: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         if len(shape) < 2:
             return
@@ -90,8 +90,8 @@ def test_contiguous(dtype: dtype.DType) -> None:
     for_all_shapes(test)
 
 
-@pytest.mark.parametrize('dtype', dtype.all)
-def test_squeeze(dtype: dtype.DType) -> None:
+@pytest.mark.parametrize('dtype', DType.all)
+def test_squeeze(dtype: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         if len(shape) == 0:  # squeeze on scalars is not supported
             return
@@ -103,8 +103,8 @@ def test_squeeze(dtype: dtype.DType) -> None:
     for_all_shapes(test)
 
 
-@pytest.mark.parametrize('dtype', dtype.all)
-def test_unsqueeze(dtype: dtype.DType) -> None:
+@pytest.mark.parametrize('dtype', DType.all)
+def test_unsqueeze(dtype: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         if len(shape) == 0:  # squeeze on scalars is not supported
             return
@@ -117,8 +117,8 @@ def test_unsqueeze(dtype: dtype.DType) -> None:
     for_all_shapes(test)
 
 
-@pytest.mark.parametrize('dtype', dtype.all)
-def test_flatten(dtype: dtype.DType) -> None:
+@pytest.mark.parametrize('dtype', DType.all)
+def test_flatten(dtype: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         if len(shape) == 0:  # squeeze on scalars is not supported
             return
@@ -133,8 +133,8 @@ def test_flatten(dtype: dtype.DType) -> None:
     for_all_shapes(test)
 
 
-@pytest.mark.parametrize('dtype', dtype.all)
-def test_unflatten(dtype: dtype.DType) -> None:
+@pytest.mark.parametrize('dtype', DType.all)
+def test_unflatten(dtype: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         if len(shape) == 0:  # unflatten on scalars is weird, skip
             return
@@ -154,8 +154,8 @@ def test_unflatten(dtype: dtype.DType) -> None:
     for_all_shapes(test)
 
 
-@pytest.mark.parametrize('dtype', dtype.all)
-def test_narrow(dtype: dtype.DType) -> None:
+@pytest.mark.parametrize('dtype', DType.all)
+def test_narrow(dtype: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         if len(shape) == 0:
             return
@@ -176,8 +176,8 @@ def test_narrow(dtype: dtype.DType) -> None:
     for_all_shapes(test)
 
 
-@pytest.mark.parametrize('dtype', dtype.all)
-def test_movedim(dtype: dtype.DType) -> None:
+@pytest.mark.parametrize('dtype', DType.all)
+def test_movedim(dtype: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         if len(shape) < 2:
             return
@@ -191,8 +191,8 @@ def test_movedim(dtype: dtype.DType) -> None:
     for_all_shapes(test)
 
 
-@pytest.mark.parametrize('dtype', dtype.all)
-def test_select(dtype: dtype.DType) -> None:
+@pytest.mark.parametrize('dtype', DType.all)
+def test_select(dtype: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         if len(shape) == 0:
             return
@@ -211,8 +211,8 @@ def test_select(dtype: dtype.DType) -> None:
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dtype', dtype.all)
-def test_unbind(device: str, dtype: dtype.DType) -> None:
+@pytest.mark.parametrize('dtype', DType.all)
+def test_unbind(device: str, dtype: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         if len(shape) == 0:
             return
@@ -230,8 +230,8 @@ def test_unbind(device: str, dtype: dtype.DType) -> None:
     for_all_shapes(test)
 
 
-@pytest.mark.parametrize('dtype', dtype.all)
-def test_split_and_cat_roundtrip(dtype: dtype.DType) -> None:
+@pytest.mark.parametrize('dtype', DType.all)
+def test_split_and_cat_roundtrip(dtype: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         if len(shape) == 0:
             return
@@ -257,8 +257,8 @@ def test_split_and_cat_roundtrip(dtype: dtype.DType) -> None:
     for_all_shapes(test)
 
 
-@pytest.mark.parametrize('dtype', dtype.all)
-def test_cat(dtype: dtype.DType) -> None:
+@pytest.mark.parametrize('dtype', DType.all)
+def test_cat(dtype: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         if len(shape) == 0:
             return

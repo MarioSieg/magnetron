@@ -2104,7 +2104,7 @@ mag_status_t mag_one_hot(mag_error_t *err, mag_tensor_t **out_result, mag_tensor
   *out_result = NULL;
   mag_context_t *ctx = indices->ctx;
   if (mag_unlikely(indices->meta.dtype != MAG_DTYPE_INT64))
-      return mag_set_error(err, MAG_ERR_PARAM, "one_hot: indices must have dtype int64, but got %s.", mag_type_trait(indices->meta.dtype)->name);
+      return mag_set_error(err, MAG_ERR_PARAM, "one_hot: indices must have dtype i64, but got %s.", mag_type_trait(indices->meta.dtype)->name);
   if (mag_unlikely(num_classes < -1))
       return mag_set_error(err, MAG_ERR_PARAM, "one_hot: num_classes must be >= -1, but got %" PRIi64 ".", num_classes);
   if (num_classes == -1) {
@@ -2675,7 +2675,7 @@ mag_status_t mag_gather(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_
   *out_result = NULL;
   mag_tensor_t *result = NULL;
   if (mag_unlikely(!(idx->meta.dtype == MAG_DTYPE_INT64)))
-      return mag_set_error(err, MAG_ERR_PARAM, "gather: index tensor must have dtype int64, but got %s.", mag_type_trait(idx->meta.dtype)->name);
+      return mag_set_error(err, MAG_ERR_PARAM, "gather: index tensor must have dtype i64, but got %s.", mag_type_trait(idx->meta.dtype)->name);
   if (tensor->meta.coords.rank > 0) mag_norm_axis(&dim, tensor->meta.coords.rank);
   if (mag_unlikely(!(dim >= 0 && dim < tensor->meta.coords.rank)))
       return mag_set_error(err, MAG_ERR_PARAM, "gather: dim must be in [-%" PRIi64 ", %" PRIi64 "), but got %" PRIi64 ".", tensor->meta.coords.rank, tensor->meta.coords.rank, dim);
@@ -2713,7 +2713,7 @@ mag_status_t mag_embedding(mag_error_t *err, mag_tensor_t **out_result, mag_tens
     return stat;
   }
   if (mag_unlikely(indices->meta.dtype != MAG_DTYPE_INT64))
-      return mag_set_error(err, MAG_ERR_PARAM, "embedding: indices tensor must have dtype int64, but got %s.", mag_type_trait(indices->meta.dtype)->name);
+      return mag_set_error(err, MAG_ERR_PARAM, "embedding: indices tensor must have dtype i64, but got %s.", mag_type_trait(indices->meta.dtype)->name);
   if (mag_unlikely(weight->meta.coords.rank < 1))
       return mag_set_error(err, MAG_ERR_PARAM, "embedding: weight must have rank >= 1.");
   int64_t ork = 0;
@@ -2739,7 +2739,7 @@ static mag_status_t mag_index_add_validate(mag_error_t *err, mag_tensor_t *self,
   if (mag_unlikely(!(self != NULL && index != NULL && source != NULL)))
       return mag_set_error(err, MAG_ERR_PARAM, "index_add_: tensors must not be NULL.");
   if (mag_unlikely(index->meta.dtype != MAG_DTYPE_INT64))
-      return mag_set_error(err, MAG_ERR_PARAM, "index_add_: index must have dtype int64, but got %s.", mag_type_trait(index->meta.dtype)->name);
+      return mag_set_error(err, MAG_ERR_PARAM, "index_add_: index must have dtype i64, but got %s.", mag_type_trait(index->meta.dtype)->name);
   if (mag_unlikely(index->meta.coords.rank != 1))
       return mag_set_error(err, MAG_ERR_PARAM, "index_add_: index must be 1-D, but got rank %" PRIi64 ".", index->meta.coords.rank);
   if (mag_unlikely(self->meta.coords.rank <= 0))
@@ -2801,7 +2801,7 @@ static mag_status_t mag_scatter_validate(mag_error_t *err, const char *name, mag
   if (mag_unlikely(!(self != NULL && index != NULL && src != NULL)))
       return mag_set_error(err, MAG_ERR_PARAM, "%s: tensors must not be NULL.", name);
   if (mag_unlikely(index->meta.dtype != MAG_DTYPE_INT64))
-      return mag_set_error(err, MAG_ERR_PARAM, "%s: index must have dtype int64, but got %s.", name, mag_type_trait(index->meta.dtype)->name);
+      return mag_set_error(err, MAG_ERR_PARAM, "%s: index must have dtype i64, but got %s.", name, mag_type_trait(index->meta.dtype)->name);
   if (mag_unlikely(self->meta.dtype != src->meta.dtype))
       return mag_set_error(err, MAG_ERR_PARAM, "%s: self and src must have the same dtype, but got %s and %s.", name, mag_type_trait(self->meta.dtype)->name, mag_type_trait(src->meta.dtype)->name);
   if (mag_unlikely(self->meta.coords.rank <= 0))

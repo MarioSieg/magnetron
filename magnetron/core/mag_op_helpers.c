@@ -515,13 +515,13 @@ void MAG_COLDPROC mag_dbg_trace_op_ir(
   int64_t rank = tin ? tin->meta.coords.rank : tout->meta.coords.rank;
   printf("%s.%s:%u.%s%s.", opcode, dvcname, dvc->device_ordinal, cont ? "cont" : "stri", inplace ? ".inl" : "");
   if (op == MAG_OP_CAST && num_in && num_out) {
-    printf("%s.%s.", mag_type_trait(out[0]->meta.dtype)->short_name, mag_type_trait(in[0]->meta.dtype)->short_name);
+    printf("%s.%s.", mag_type_trait(out[0]->meta.dtype)->name, mag_type_trait(in[0]->meta.dtype)->name);
   } else if (num_out == 1) {
-    printf("%s.", mag_type_trait(out[0]->meta.dtype)->short_name);
+    printf("%s.", mag_type_trait(out[0]->meta.dtype)->name);
   } else {
     putchar('(');
     for (uint32_t i=0; i < num_out; ++i) {
-      fputs(mag_type_trait(out[i]->meta.dtype)->short_name, stdout);
+      fputs(mag_type_trait(out[i]->meta.dtype)->name, stdout);
       if (i+1 < num_out) putchar(',');
     }
     printf(").");
@@ -576,7 +576,7 @@ mag_status_t mag_check_dtype_and_device_compat(mag_error_t *err, mag_opcode_t op
   }
   if (op == MAG_OP_GATHER || op == MAG_OP_EMBEDDING) {
     if (mag_unlikely(inputs[1]->meta.dtype != MAG_DTYPE_INT64))
-        return mag_set_error(err, MAG_ERR_PARAM, "op_validate: index tensor for operator '%s' must have dtype int64, but got '%s'.\n\tHint: cast the indices to int64.", meta->mnemonic, mag_type_trait(inputs[1]->meta.dtype)->name);
+        return mag_set_error(err, MAG_ERR_PARAM, "op_validate: index tensor for operator '%s' must have dtype i64, but got '%s'.\n\tHint: cast the indices to i64.", meta->mnemonic, mag_type_trait(inputs[1]->meta.dtype)->name);
     return MAG_OK;
   }
   if (op == MAG_OP_MASKED_FILL) {

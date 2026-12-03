@@ -21,7 +21,7 @@ def test_inplace_on_view_rebases_like_torch() -> None:
     ty[0].mul_(3.0)
     y.sum().backward()
     ty.sum().backward()
-    assert_close_mag_torch(x.grad, tx.grad, dtype.float32)
+    assert_close_mag_torch(x.grad, tx.grad, DType.f32)
 
 
 @pytest.mark.xfail(reason='floor division has a zero gradient here; torch has no derivative for floor_divide at all', **_STRICT)

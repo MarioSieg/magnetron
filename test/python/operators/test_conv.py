@@ -68,10 +68,10 @@ def _mag_conv(spatial: int, T: bool):
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', [dtype.float32, dtype.float16, dtype.bfloat16])
+@pytest.mark.parametrize('dt', [DType.f32, DType.f16, DType.bf16])
 @pytest.mark.parametrize('use_bias', [True, False])
 @pytest.mark.parametrize('case', _CONV_CASES)
-def test_conv_forward(device: str, dt: dtype.DType, use_bias: bool, case) -> None:
+def test_conv_forward(device: str, dt: DType, use_bias: bool, case) -> None:
     spatial, n, cin, cout, in_size, k, stride, padding, dilation, groups = case
     x = random_tensor((n, cin, *in_size), dt, device)
     w = random_tensor((cout, cin // groups, *k), dt, device)
@@ -82,14 +82,14 @@ def test_conv_forward(device: str, dt: dtype.DType, use_bias: bool, case) -> Non
     t = _torch_conv(spatial, False)(tx, tw, tb, stride, padding, dilation, groups)
     assert r.shape == tuple(t.shape)
     tol = compare_tol(dt)
-    assert_close_mag_torch(totorch(r).float(), t, dtype.float32, rtol=tol[0] * 4, atol=tol[1] * 4)
+    assert_close_mag_torch(totorch(r).float(), t, DType.f32, rtol=tol[0] * 4, atol=tol[1] * 4)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', [dtype.float32, dtype.float16, dtype.bfloat16])
+@pytest.mark.parametrize('dt', [DType.f32, DType.f16, DType.bf16])
 @pytest.mark.parametrize('use_bias', [True, False])
 @pytest.mark.parametrize('case', _CONVT_CASES)
-def test_conv_transpose_forward(device: str, dt: dtype.DType, use_bias: bool, case) -> None:
+def test_conv_transpose_forward(device: str, dt: DType, use_bias: bool, case) -> None:
     spatial, n, cin, cout, in_size, k, stride, padding, output_padding, dilation, groups = case
     x = random_tensor((n, cin, *in_size), dt, device)
     w = random_tensor((cin, cout // groups, *k), dt, device)
@@ -100,16 +100,16 @@ def test_conv_transpose_forward(device: str, dt: dtype.DType, use_bias: bool, ca
     t = _torch_conv(spatial, True)(tx, tw, tb, stride, padding, output_padding, groups, dilation)
     assert r.shape == tuple(t.shape)
     tol = compare_tol(dt)
-    assert_close_mag_torch(totorch(r).float(), t, dtype.float32, rtol=tol[0] * 4, atol=tol[1] * 4)
+    assert_close_mag_torch(totorch(r).float(), t, DType.f32, rtol=tol[0] * 4, atol=tol[1] * 4)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('case', _CONV_CASES)
 def test_conv_backward(device: str, case) -> None:
     spatial, n, cin, cout, in_size, k, stride, padding, dilation, groups = case
-    x = random_tensor((n, cin, *in_size), dtype.float32, device)
-    w = random_tensor((cout, cin // groups, *k), dtype.float32, device)
-    b = random_tensor((cout,), dtype.float32, device)
+    x = random_tensor((n, cin, *in_size), DType.f32, device)
+    w = random_tensor((cout, cin // groups, *k), DType.f32, device)
+    b = random_tensor((cout,), DType.f32, device)
     tx, tw, tb = totorch(x).clone(), totorch(w).clone(), totorch(b).clone()
     x.requires_grad = True
     w.requires_grad = True
@@ -118,22 +118,22 @@ def test_conv_backward(device: str, case) -> None:
     tw.requires_grad = True
     tb.requires_grad = True
     y = _mag_conv(spatial, False)(x, w, b, stride, padding, dilation, groups)
-    scale = random_tensor(y.shape, dtype.float32, device)
+    scale = random_tensor(y.shape, DType.f32, device)
     (y * scale).sum().backward()
     ty = _torch_conv(spatial, False)(tx, tw, tb, stride, padding, dilation, groups)
     (ty * totorch(scale)).sum().backward()
-    assert_close_mag_torch(x.grad, tx.grad, dtype.float32)
-    assert_close_mag_torch(w.grad, tw.grad, dtype.float32)
-    assert_close_mag_torch(b.grad, tb.grad, dtype.float32)
+    assert_close_mag_torch(x.grad, tx.grad, DType.f32)
+    assert_close_mag_torch(w.grad, tw.grad, DType.f32)
+    assert_close_mag_torch(b.grad, tb.grad, DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('case', _CONVT_CASES)
 def test_conv_transpose_backward(device: str, case) -> None:
     spatial, n, cin, cout, in_size, k, stride, padding, output_padding, dilation, groups = case
-    x = random_tensor((n, cin, *in_size), dtype.float32, device)
-    w = random_tensor((cin, cout // groups, *k), dtype.float32, device)
-    b = random_tensor((cout,), dtype.float32, device)
+    x = random_tensor((n, cin, *in_size), DType.f32, device)
+    w = random_tensor((cin, cout // groups, *k), DType.f32, device)
+    b = random_tensor((cout,), DType.f32, device)
     tx, tw, tb = totorch(x).clone(), totorch(w).clone(), totorch(b).clone()
     x.requires_grad = True
     w.requires_grad = True
@@ -142,39 +142,39 @@ def test_conv_transpose_backward(device: str, case) -> None:
     tw.requires_grad = True
     tb.requires_grad = True
     y = _mag_conv(spatial, True)(x, w, b, stride, padding, output_padding, groups, dilation)
-    scale = random_tensor(y.shape, dtype.float32, device)
+    scale = random_tensor(y.shape, DType.f32, device)
     (y * scale).sum().backward()
     ty = _torch_conv(spatial, True)(tx, tw, tb, stride, padding, output_padding, groups, dilation)
     (ty * totorch(scale)).sum().backward()
-    assert_close_mag_torch(x.grad, tx.grad, dtype.float32)
-    assert_close_mag_torch(w.grad, tw.grad, dtype.float32)
-    assert_close_mag_torch(b.grad, tb.grad, dtype.float32)
+    assert_close_mag_torch(x.grad, tx.grad, DType.f32)
+    assert_close_mag_torch(w.grad, tw.grad, DType.f32)
+    assert_close_mag_torch(b.grad, tb.grad, DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_conv_non_contiguous_inputs(device: str) -> None:
-    x = random_tensor((2, 6, 5, 4), dtype.float32, device).transpose(2, 3)
-    w = random_tensor((3, 3, 6, 4), dtype.float32, device).transpose(1, 2)
+    x = random_tensor((2, 6, 5, 4), DType.f32, device).transpose(2, 3)
+    w = random_tensor((3, 3, 6, 4), DType.f32, device).transpose(1, 2)
     r = x.conv2D(w, padding=1)
     t = F.conv2d(totorch(x), totorch(w), padding=1)
-    assert_close_mag_torch(r, t, dtype.float32)
+    assert_close_mag_torch(r, t, DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_conv_invalid_args(device: str) -> None:
-    x = random_tensor((1, 4, 8), dtype.float32, device)
+    x = random_tensor((1, 4, 8), DType.f32, device)
     with pytest.raises(RuntimeError):
-        x.conv1D(random_tensor((2, 3, 3), dtype.float32, device))
+        x.conv1D(random_tensor((2, 3, 3), DType.f32, device))
     with pytest.raises(RuntimeError):
-        x.conv1D(random_tensor((2, 4, 3), dtype.float32, device), stride=0)
+        x.conv1D(random_tensor((2, 4, 3), DType.f32, device), stride=0)
     with pytest.raises(RuntimeError):
-        x.conv1D(random_tensor((2, 4, 9), dtype.float32, device))
+        x.conv1D(random_tensor((2, 4, 9), DType.f32, device))
     with pytest.raises(RuntimeError):
-        x.conv1D(random_tensor((2, 2, 3), dtype.float32, device), groups=3)
+        x.conv1D(random_tensor((2, 2, 3), DType.f32, device), groups=3)
     with pytest.raises(RuntimeError):
-        x.convT1D(random_tensor((4, 2, 3), dtype.float32, device), stride=2, output_padding=2)
+        x.convT1D(random_tensor((4, 2, 3), DType.f32, device), stride=2, output_padding=2)
     with pytest.raises(RuntimeError):
-        x.conv1D(random_tensor((2, 4, 3), dtype.float32, device), bias=random_tensor((3,), dtype.float32, device))
+        x.conv1D(random_tensor((2, 4, 3), DType.f32, device), bias=random_tensor((3,), DType.f32, device))
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -184,7 +184,7 @@ def test_conv_module(device: str, spatial: int, transposed: bool) -> None:
     cls = getattr(nn, f'ConvT{spatial}D' if transposed else f'Conv{spatial}D')
     with mag.device(device):
         layer = cls(4, 6, kernel_size=3, stride=2, padding=1, groups=2)
-        x = random_tensor((2, 4, *([7] * spatial)), dtype.float32, device)
+        x = random_tensor((2, 4, *([7] * spatial)), DType.f32, device)
         y = layer(x)
     params = dict(layer.named_parameters())
     assert set(params.keys()) == {'weight', 'bias'}
@@ -194,6 +194,6 @@ def test_conv_module(device: str, spatial: int, transposed: bool) -> None:
     else:
         assert layer.weight.shape == (6, 2, *([3] * spatial))
         ref = _torch_conv(spatial, False)(totorch(x), totorch(layer.weight), totorch(layer.bias), 2, 1, 1, 2)
-    assert_close_mag_torch(y, ref, dtype.float32)
+    assert_close_mag_torch(y, ref, DType.f32)
     layer_no_bias = cls(4, 6, kernel_size=3, bias=False)
     assert layer_no_bias.bias is None

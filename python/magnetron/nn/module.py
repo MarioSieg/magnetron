@@ -12,7 +12,7 @@ from collections.abc import Iterator, Callable, MutableMapping
 from collections import OrderedDict
 from collections.abc import Mapping
 from typing import Any
-from .. import Tensor, dtype, no_grad
+from .. import Tensor, DType, no_grad
 
 
 class Parameter(Tensor):
@@ -154,7 +154,7 @@ class Module:
             p.requires_grad = requires_grad
         return self
 
-    def cast(self, dt: dtype.DType) -> Module:
+    def cast(self, dt: DType) -> Module:
         with no_grad():  # the casted tensor must be a fresh leaf, not a node whose backward edge points at the old storage
             for p in self.parameters():
                 p._replace(p.cast(dt))

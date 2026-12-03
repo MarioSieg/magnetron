@@ -430,6 +430,13 @@ namespace mag::bindings {
     return is_advanced_component(index);
   }
 
+  [[nodiscard]] static nb::str tensor_to_str(const tensor_wrapper &self, int64_t head, int64_t tail, int64_t threshold) {
+    const char *cstr = mag_tensor_to_string(*self, head, tail, threshold);
+    if (!cstr) throw std::runtime_error("Failed to convert tensor to string");
+    on_scope_exit defer_free {[cstr] { mag_tensor_to_string_free_data(cstr); }};
+    return nb::str{cstr};
+  }
+
   void init_tensor_special_methods(nb::class_<tensor_wrapper> &cls) {
     cls
      .def("__iter__", [](const tensor_wrapper &self) -> nb::object {
@@ -447,19 +454,11 @@ namespace mag::bindings {
        return *mag_tensor_shape_ptr(*self);
      }, "Length of the first dimension.")
      .def("__str__", [](const tensor_wrapper &self) -> nb::str {
-       const char *cstr = mag_tensor_to_string(*self, 3, 3, 1000);
-       if (!cstr) throw std::runtime_error("Failed to convert tensor to string");
-       on_scope_exit defer_free {[cstr] { mag_tensor_to_string_free_data(cstr); }};
-       auto str = nb::str{cstr};
-       return str;
-     }, "Short string representation.")
+       return tensor_to_str(self, 3, 3, 1000);
+     }, "String representation.")
      .def("__repr__", [](const tensor_wrapper &self) -> nb::str {
-       const char *cstr = mag_tensor_to_string(*self, 3, 3, 1000);
-       if (!cstr) throw std::runtime_error("Failed to convert tensor to string");
-       on_scope_exit defer_free {[cstr] { mag_tensor_to_string_free_data(cstr); }};
-       auto str = nb::str {cstr};
-       return str;
-     }, "Full repr (shape, dtype, values).")
+       return tensor_to_str(self, 3, 3, 1000);
+     }, "Repr.")
     .def("__int__", [](const tensor_wrapper &self) -> int64_t {
       if (mag_tensor_numel(*self) != 1)
         throw nb::value_error("Only one-element tensors can be converted to Python scalars");

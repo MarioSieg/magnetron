@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 
 import magnetron as mag
-from magnetron import Tensor, dtype
+from magnetron import Tensor, DType
 
 
 def test_sync_api() -> None:
@@ -86,7 +86,7 @@ def test_manual_seed_is_reproducible() -> None:
 
 def test_deferred_kernel_error_is_raised() -> None:
     src = Tensor.full(10, fill_value=1.0)
-    idx = Tensor([100], dtype=dtype.int64)
+    idx = Tensor([100], dtype=DType.i64)
     with pytest.raises(IndexError, match='gather'):  # Out of bounds kernel error
         g = src.gather(0, idx)  # Async: queued, the kernel error surfaces at the next sync point
         mag.sync()
@@ -213,7 +213,7 @@ def test_snapshot_writes_queued_results(tmp_path) -> None:
 
 def test_deferred_error_surfaces_on_item() -> None:
     src = Tensor.full(10, fill_value=1.0)
-    idx = Tensor([1000], dtype=dtype.int64)
+    idx = Tensor([1000], dtype=DType.i64)
     with pytest.raises(IndexError):  # Out of bounds kernel errors raise IndexError, also when deferred
         src.gather(0, idx).sum().item()
     assert (src * 2).sum().item() == 20.0  # Device usable again
@@ -273,9 +273,9 @@ def test_async_mode_is_selected(mode: str) -> None:
 
 def test_launch_blocking_raises_at_call_site() -> None:
     code = """
-        from magnetron import Tensor, dtype
+        from magnetron import Tensor, DType
         src = Tensor.full(10, fill_value=1.0)
-        idx = Tensor([100], dtype=dtype.int64)
+        idx = Tensor([100], dtype=DType.i64)
         try:
             src.gather(0, idx)
         except IndexError:
@@ -316,10 +316,10 @@ def test_exit_with_pending_work(mode: str) -> None:
 
 def test_exit_with_pending_error() -> None:
     code = """
-        from magnetron import Tensor, dtype
+        from magnetron import Tensor, DType
         x = Tensor.uniform(1024, 1024)
         y = x @ x  # Keeps the queue busy so the gather below is queued, not run inline
-        Tensor.full(10, fill_value=1.0).gather(0, Tensor([100], dtype=dtype.int64))
+        Tensor.full(10, fill_value=1.0).gather(0, Tensor([100], dtype=DType.i64))
     """  # The error is never synced by the program: shutdown must report it without crashing or hanging
     r = _run(code, MAG_CPU_ASYNC='1')
     assert r.returncode == 0, r.stderr
@@ -341,63 +341,63 @@ def test_scalar_exponent_pow_with_queued_work() -> None:
     assert busy.sum().item() == 50.0 * busy.numel
 
 
-@pytest.mark.parametrize('dt', [dtype.float32, dtype.float16, dtype.bfloat16, dtype.int32, dtype.int64, dtype.uint8])
-def test_scalar_ops_all_dtypes(dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', [DType.f32, DType.f16, DType.bf16, DType.i32, DType.i64, DType.u8])
+def test_scalar_ops_all_dtypes(dt: DType) -> None:
     x = Tensor.full(8, fill_value=3, dtype=dt)
     assert (x + 2).tolist() == [5] * 8  # Python scalar operand becomes a scalar tensor of dtype dt
-    assert (x * 0.5 if dt in (dtype.float32, dtype.float16, dtype.bfloat16) else x * 2).tolist() == [1.5 if dt in (dtype.float32, dtype.float16, dtype.bfloat16) else 6] * 8
+    assert (x * 0.5 if dt in (DType.f32, DType.f16, DType.bf16) else x * 2).tolist() == [1.5 if dt in (DType.f32, DType.f16, DType.bf16) else 6] * 8
 
 
 def test_tensor_index_does_not_read_indices_on_host() -> None:
-    table = Tensor.arange(0, 40, dtype=dtype.float32).reshape(10, 4)
+    table = Tensor.arange(0, 40, dtype=DType.f32).reshape(10, 4)
     busy = Tensor.zeros(512, 512)
     for _ in range(50):
         busy += 1.0  # Pending work must not change indexing results
-    assert table[Tensor([[3]], dtype=dtype.int64)].tolist() == [[[12.0, 13.0, 14.0, 15.0]]]
-    assert table[Tensor([-1, 0], dtype=dtype.int64)].tolist() == [[36.0, 37.0, 38.0, 39.0], [0.0, 1.0, 2.0, 3.0]]
-    assert table[Tensor([2], dtype=dtype.int64), Tensor([-1], dtype=dtype.int64)].tolist() == [11.0]
+    assert table[Tensor([[3]], dtype=DType.i64)].tolist() == [[[12.0, 13.0, 14.0, 15.0]]]
+    assert table[Tensor([-1, 0], dtype=DType.i64)].tolist() == [[36.0, 37.0, 38.0, 39.0], [0.0, 1.0, 2.0, 3.0]]
+    assert table[Tensor([2], dtype=DType.i64), Tensor([-1], dtype=DType.i64)].tolist() == [11.0]
     assert busy.sum().item() == 50.0 * busy.numel
 
 
 def test_tensor_index_out_of_bounds_raised_by_kernel() -> None:
-    table = Tensor.arange(0, 40, dtype=dtype.float32).reshape(10, 4)
+    table = Tensor.arange(0, 40, dtype=DType.f32).reshape(10, 4)
     with pytest.raises(IndexError):  # Async: raised when the result is read
-        table[Tensor([10], dtype=dtype.int64)].tolist()
+        table[Tensor([10], dtype=DType.i64)].tolist()
     with pytest.raises(IndexError):
-        table[Tensor([-11], dtype=dtype.int64)].tolist()
+        table[Tensor([-11], dtype=DType.i64)].tolist()
     with pytest.raises(IndexError):
-        table[Tensor([0], dtype=dtype.int64), Tensor([4], dtype=dtype.int64)].tolist()  # In range once linearized, still out of bounds per axis
+        table[Tensor([0], dtype=DType.i64), Tensor([4], dtype=DType.i64)].tolist()  # In range once linearized, still out of bounds per axis
     with pytest.raises(IndexError):
-        table[Tensor([0], dtype=dtype.int64), Tensor([-5], dtype=dtype.int64)].tolist()
-    assert table[Tensor([1], dtype=dtype.int64)].tolist() == [[4.0, 5.0, 6.0, 7.0]]  # Error was taken, device usable again
+        table[Tensor([0], dtype=DType.i64), Tensor([-5], dtype=DType.i64)].tolist()
+    assert table[Tensor([1], dtype=DType.i64)].tolist() == [[4.0, 5.0, 6.0, 7.0]]  # Error was taken, device usable again
 
 
 def test_tensor_index_computed_on_device() -> None:
-    table = Tensor.arange(0, 40, dtype=dtype.float32).reshape(10, 4)
-    idx = Tensor([1, 2], dtype=dtype.int64) * 3  # Still being computed
+    table = Tensor.arange(0, 40, dtype=DType.f32).reshape(10, 4)
+    idx = Tensor([1, 2], dtype=DType.i64) * 3  # Still being computed
     assert table[idx].tolist() == [[12.0, 13.0, 14.0, 15.0], [24.0, 25.0, 26.0, 27.0]]
     with pytest.raises(IndexError):
-        table[Tensor([4], dtype=dtype.int64) * 3].tolist()
-    assert table[Tensor([-1], dtype=dtype.int32)].tolist() == [[36.0, 37.0, 38.0, 39.0]]  # Cast index
+        table[Tensor([4], dtype=DType.i64) * 3].tolist()
+    assert table[Tensor([-1], dtype=DType.i32)].tolist() == [[36.0, 37.0, 38.0, 39.0]]  # Cast index
 
 
 def test_tensor_index_setitem() -> None:
     t = Tensor.zeros(5, 3)
-    t[Tensor([0, -1], dtype=dtype.int64)] = 7.0
+    t[Tensor([0, -1], dtype=DType.i64)] = 7.0
     assert t.sum(dim=1).tolist() == [21.0, 0.0, 0.0, 0.0, 21.0]
     with pytest.raises(IndexError):
-        t[Tensor([5], dtype=dtype.int64)] = 1.0
+        t[Tensor([5], dtype=DType.i64)] = 1.0
         t.sync()
     with pytest.raises(IndexError):
-        t[Tensor([0], dtype=dtype.int64), Tensor([3], dtype=dtype.int64)] = 1.0  # Valid flat offset, out of bounds on axis 1
+        t[Tensor([0], dtype=DType.i64), Tensor([3], dtype=DType.i64)] = 1.0  # Valid flat offset, out of bounds on axis 1
         t.sync()
     assert t.sum(dim=1).tolist() == [21.0, 0.0, 0.0, 0.0, 21.0]  # Rejected writes left t unchanged
 
 
 @pytest.mark.parametrize('op', ['gather', 'scatter', 'scatter_add', 'index_add', 'one_hot'])
 def test_index_kernels_bounds_checked(op: str) -> None:
-    x = Tensor.arange(0, 12, dtype=dtype.float32).reshape(3, 4)
-    bad = Tensor([[0, 4]], dtype=dtype.int64)  # 4 is out of bounds for dim 1
+    x = Tensor.arange(0, 12, dtype=DType.f32).reshape(3, 4)
+    bad = Tensor([[0, 4]], dtype=DType.i64)  # 4 is out of bounds for dim 1
     with pytest.raises(IndexError):
         if op == 'gather':
             x.gather(1, bad).tolist()
@@ -406,9 +406,9 @@ def test_index_kernels_bounds_checked(op: str) -> None:
         elif op == 'scatter_add':
             x.scatter_add(1, bad, Tensor.ones(1, 2)).tolist()
         elif op == 'index_add':
-            x.index_add(1, Tensor([0, 4], dtype=dtype.int64), Tensor.ones(3, 2)).tolist()
+            x.index_add(1, Tensor([0, 4], dtype=DType.i64), Tensor.ones(3, 2)).tolist()
         else:
-            Tensor([0, 3], dtype=dtype.int64).one_hot(3).tolist()
+            Tensor([0, 3], dtype=DType.i64).one_hot(3).tolist()
 
 
 @pytest.mark.parametrize('e', [0, 1, 2, 3, 4, 5, 0.5, -0.5, -1, 2.5, -3.0, True])
@@ -427,8 +427,8 @@ def test_pow_python_number_exponent(e: float) -> None:
 
 
 def test_pow_python_number_exponent_dtypes() -> None:
-    xi = Tensor([1, 2, 3], dtype=dtype.int32)
-    assert (xi**2).dtype == dtype.int32 and (xi**2).tolist() == [1, 4, 9]
+    xi = Tensor([1, 2, 3], dtype=DType.i32)
+    assert (xi**2).dtype == DType.i32 and (xi**2).tolist() == [1, 4, 9]
     assert (xi**3).tolist() == [1, 8, 27]
     r = xi**0.5  # Float exponent on int base promotes like a float scalar tensor would
     assert r.dtype == mag.context.get_default_dtype()

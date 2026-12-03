@@ -5,7 +5,7 @@ import math
 import pytest
 import torch
 
-from magnetron import Tensor, dtype
+from magnetron import Tensor, DType
 
 from .common import totorch
 
@@ -178,7 +178,7 @@ def test_list_conversion_of_rows_matches_tolist() -> None:
 
 def test_index_with_0d_int64_tensor_matches_torch() -> None:
     got, ref = _pair(5, 3)
-    got_i = Tensor([2]).cast(dtype.int64).reshape(1, 1)[0, 0]
+    got_i = Tensor([2]).cast(DType.i64).reshape(1, 1)[0, 0]
     ref_i = torch.tensor([[2]])[0, 0]
     assert got_i.rank == 0 == ref_i.dim()
     _assert_same(got[got_i], ref[ref_i])
@@ -190,7 +190,7 @@ def test_index_with_0d_int64_tensor_matches_torch() -> None:
 
 def test_embedding_with_0d_index_matches_torch() -> None:
     got, ref = _pair(5, 3)
-    got_i = Tensor([4]).cast(dtype.int64)[0]
+    got_i = Tensor([4]).cast(DType.i64)[0]
     assert got_i.rank == 0
     _assert_same(got.embedding(got_i), torch.nn.functional.embedding(torch.tensor(4), ref))
 

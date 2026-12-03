@@ -50,12 +50,12 @@ _MINMAX: tuple[tuple[str, Callable, Callable], ...] = (
 )
 
 _DIV_LIKE = {'truediv', 'floordiv', 'mod'}
-_WIDE_UNSIGNED = {dtype.uint16, dtype.uint32, dtype.uint64}
-_INT_DTYPES = tuple(sorted(dtype.integer, key=lambda d: d.name))
+_WIDE_UNSIGNED = {DType.u16, DType.u32, DType.u64}
+_INT_DTYPES = tuple(sorted(DType.integer, key=lambda d: d.name))
 _FLOAT_DTYPES = tuple(sorted(FLOATING_NO_FLOAT8, key=lambda d: d.name))
 
 
-def _operand(shape: tuple[int, ...], dt: dtype.DType, op: str, is_rhs: bool, device: str) -> Tensor:
+def _operand(shape: tuple[int, ...], dt: DType, op: str, is_rhs: bool, device: str) -> Tensor:
     if op == 'pow':
         if dt.is_integer():
             return uniform_tensor(shape, low=0, high=4, dtype=dt, device=device)
@@ -70,7 +70,7 @@ def _operand(shape: tuple[int, ...], dt: dtype.DType, op: str, is_rhs: bool, dev
     return random_tensor(shape, dt, device)
 
 
-def _torch_ref(fn: Callable, x: Tensor, y: Tensor, dt: dtype.DType) -> torch.Tensor:
+def _torch_ref(fn: Callable, x: Tensor, y: Tensor, dt: DType) -> torch.Tensor:
     tx, ty = totorch(x), totorch(y)
     if fn is _FLOORDIV and dt.is_floating_point():
         return torch_floordiv(tx, ty)
@@ -80,10 +80,10 @@ def _torch_ref(fn: Callable, x: Tensor, y: Tensor, dt: dtype.DType) -> torch.Ten
     return fn(tx, ty)
 
 
-def _assert_same(r: Tensor, ref: torch.Tensor, dt: dtype.DType) -> None:
+def _assert_same(r: Tensor, ref: torch.Tensor, dt: DType) -> None:
     assert r.shape == tuple(ref.shape)
     if ref.dtype == torch.bool:
-        assert r.dtype == dtype.boolean
+        assert r.dtype == DType.bool
         assert r.tolist() == ref.tolist()
     elif dt.is_integer() and r.dtype.is_integer():
         assert r.dtype == dt
@@ -92,7 +92,7 @@ def _assert_same(r: Tensor, ref: torch.Tensor, dt: dtype.DType) -> None:
         assert_close_mag_torch(r, ref, dt)
 
 
-def _run_forward(device: str, dt: dtype.DType, name: str, fn: Callable, ref_fn: Callable, xs: tuple[int, ...], ys: tuple[int, ...]) -> None:
+def _run_forward(device: str, dt: DType, name: str, fn: Callable, ref_fn: Callable, xs: tuple[int, ...], ys: tuple[int, ...]) -> None:
     x = _operand(xs, dt, name, False, device)
     y = _operand(ys, dt, name, True, device)
     _assert_same(fn(x, y), _torch_ref(ref_fn, x, y, dt), dt)
@@ -102,7 +102,7 @@ def _run_forward(device: str, dt: dtype.DType, name: str, fn: Callable, ref_fn: 
 @pytest.mark.parametrize('dt', _FLOAT_DTYPES, ids=[d.name for d in _FLOAT_DTYPES])
 @pytest.mark.parametrize('name, fn', _ARITH + _COMPARE, ids=[c[0] for c in _ARITH + _COMPARE])
 @pytest.mark.parametrize('swap', [False, True])
-def test_broadcast_float(device: str, dt: dtype.DType, name: str, fn: Callable, swap: bool) -> None:
+def test_broadcast_float(device: str, dt: DType, name: str, fn: Callable, swap: bool) -> None:
     for xs, ys in _PAIRS:
         if swap:
             xs, ys = ys, xs
@@ -116,7 +116,7 @@ _INT_OPS = tuple(c for c in _ARITH if c[0] != 'truediv') + _COMPARE
 @pytest.mark.parametrize('dt', _INT_DTYPES, ids=[d.name for d in _INT_DTYPES])
 @pytest.mark.parametrize('name, fn', _INT_OPS, ids=[c[0] for c in _INT_OPS])
 @pytest.mark.parametrize('swap', [False, True])
-def test_broadcast_integer(device: str, dt: dtype.DType, name: str, fn: Callable, swap: bool) -> None:
+def test_broadcast_integer(device: str, dt: DType, name: str, fn: Callable, swap: bool) -> None:
     for xs, ys in _PAIRS:
         if swap:
             xs, ys = ys, xs
@@ -127,7 +127,7 @@ def test_broadcast_integer(device: str, dt: dtype.DType, name: str, fn: Callable
 @pytest.mark.parametrize('dt', _FLOAT_DTYPES + _INT_DTYPES, ids=[d.name for d in _FLOAT_DTYPES + _INT_DTYPES])
 @pytest.mark.parametrize('name, fn, ref_fn', _MINMAX, ids=[c[0] for c in _MINMAX])
 @pytest.mark.parametrize('swap', [False, True])
-def test_broadcast_minmax(device: str, dt: dtype.DType, name: str, fn: Callable, ref_fn: Callable, swap: bool) -> None:
+def test_broadcast_minmax(device: str, dt: DType, name: str, fn: Callable, ref_fn: Callable, swap: bool) -> None:
     for xs, ys in _PAIRS:
         if swap:
             xs, ys = ys, xs
@@ -135,9 +135,9 @@ def test_broadcast_minmax(device: str, dt: dtype.DType, name: str, fn: Callable,
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', (dtype.float32, dtype.float16, dtype.int32, dtype.uint8), ids=['float32', 'float16', 'int32', 'uint8'])
+@pytest.mark.parametrize('dt', (DType.f32, DType.f16, DType.i32, DType.u8), ids=['float32', 'float16', 'int32', 'uint8'])
 @pytest.mark.parametrize('name, fn', _ARITH, ids=[c[0] for c in _ARITH])
-def test_broadcast_inplace(device: str, dt: dtype.DType, name: str, fn: Callable) -> None:
+def test_broadcast_inplace(device: str, dt: DType, name: str, fn: Callable) -> None:
     if dt.is_integer() and name == 'truediv':
         pytest.skip('integer true division produces a float result and cannot be applied in place')
     dunder = f'__i{name}__'
@@ -162,12 +162,12 @@ def test_broadcast_inplace(device: str, dt: dtype.DType, name: str, fn: Callable
 @pytest.mark.parametrize('name, fn', _ARITH + _COMPARE, ids=[c[0] for c in _ARITH + _COMPARE])
 def test_broadcast_with_python_scalar(device: str, name: str, fn: Callable) -> None:
     for shape in ((), (3,), (2, 3), (2, 1, 4)):
-        x = _operand(shape, dtype.float32, name, False, device)
+        x = _operand(shape, DType.f32, name, False, device)
         s = 1.75
-        _assert_same(fn(x, s), fn(totorch(x), s), dtype.float32)
+        _assert_same(fn(x, s), fn(totorch(x), s), DType.f32)
         if name in _DIV_LIKE:
-            x = uniform_tensor(shape, low=0.5, high=2.0, dtype=dtype.float32, device=device)
-        _assert_same(fn(s, x), fn(s, totorch(x)), dtype.float32)
+            x = uniform_tensor(shape, low=0.5, high=2.0, dtype=DType.f32, device=device)
+        _assert_same(fn(s, x), fn(s, totorch(x)), DType.f32)
 
 
 _GRAD_OPS: tuple[tuple[str, Callable, Callable], ...] = (
@@ -205,11 +205,11 @@ def test_broadcast_backward(device: str, name: str, fn: Callable, ref_fn: Callab
         r = fn(x, y)
         tr = ref_fn(tx, ty)
         assert r.shape == tuple(tr.shape)
-        assert_close_mag_torch(r, tr.detach(), dtype.float32)
-        w = random_tensor(r.shape, dtype.float32, device)
+        assert_close_mag_torch(r, tr.detach(), DType.f32)
+        w = random_tensor(r.shape, DType.f32, device)
         (r * w).sum().backward()
         (tr * totorch(w)).sum().backward()
         assert x.grad.shape == xs
         assert y.grad.shape == ys
-        assert_close_mag_torch(x.grad, tx.grad, dtype.float32)
-        assert_close_mag_torch(y.grad, ty.grad, dtype.float32)
+        assert_close_mag_torch(x.grad, tx.grad, DType.f32)
+        assert_close_mag_torch(y.grad, ty.grad, DType.f32)

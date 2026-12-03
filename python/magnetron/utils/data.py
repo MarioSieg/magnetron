@@ -13,7 +13,7 @@ import math
 import random
 from abc import ABC, abstractmethod
 
-from magnetron import Tensor, dtype
+from magnetron import Tensor, DType
 from typing import Generic, TypeVar, Iterator, override, Any, Mapping, Sequence, Callable
 
 T = TypeVar('T')
@@ -49,7 +49,7 @@ class TensorDataset(Dataset[tuple[Tensor, ...]]):
 
     @override
     def __getitems__(self, idx: list[int]) -> list[T]:
-        idx = Tensor(idx, dtype=dtype.int64)
+        idx = Tensor(idx, dtype=DType.i64)
         return tuple(t[idx] for t in self.tensors)
 
 
@@ -120,11 +120,11 @@ def default_collate(batch: list[Any]) -> Any:
     if isinstance(elem, Tensor):
         return Tensor.stack(batch)
     if isinstance(elem, bool):
-        return Tensor(batch, dtype=dtype.boolean)
+        return Tensor(batch, dtype=DType.bool)
     if isinstance(elem, int):
-        return Tensor(batch, dtype=dtype.int64)
+        return Tensor(batch, dtype=DType.i64)
     if isinstance(elem, float):
-        return Tensor(batch, dtype=dtype.float32)
+        return Tensor(batch, dtype=DType.f32)
     if isinstance(elem, Mapping):
         return {k: default_collate([b[k] for b in batch]) for k in elem}
     if isinstance(elem, tuple) and hasattr(elem, '_fields'):

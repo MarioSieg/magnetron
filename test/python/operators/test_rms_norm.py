@@ -24,11 +24,11 @@ _SHAPES = [
     (300, 64),
 ]
 
-_TOLS: dict[dtype.DType, tuple[float, float]] = {
-    dtype.float32: (1e-5, 1e-5),
-    dtype.float16: (2e-3, 2e-3),
-    dtype.bfloat16: (1.6e-2, 1e-2),
-    dtype.float8_e4m3fn: (0.13, 0.03),
+_TOLS: dict[DType, tuple[float, float]] = {
+    DType.f32: (1e-5, 1e-5),
+    DType.f16: (2e-3, 2e-3),
+    DType.bf16: (1.6e-2, 1e-2),
+    DType.f8e4m3fn: (0.13, 0.03),
 }
 
 
@@ -41,10 +41,10 @@ def _reference(x: torch.Tensor, w: torch.Tensor | None, eps: float, off: float) 
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', [dtype.float32, dtype.float16, dtype.bfloat16, dtype.float8_e4m3fn])
+@pytest.mark.parametrize('dt', [DType.f32, DType.f16, DType.bf16, DType.f8e4m3fn])
 @pytest.mark.parametrize('shape', _SHAPES)
 @pytest.mark.parametrize('weight,off', [(False, 0.0), (True, 0.0), (True, 1.0)])
-def test_rms_norm_forward(device: str, dt: dtype.DType, shape: tuple[int, ...], weight: bool, off: float) -> None:
+def test_rms_norm_forward(device: str, dt: DType, shape: tuple[int, ...], weight: bool, off: float) -> None:
     x = random_tensor(shape, dt, device)
     w = random_tensor((shape[-1],), dt, device) if weight else None
     eps = 1e-6
@@ -58,10 +58,10 @@ def test_rms_norm_forward(device: str, dt: dtype.DType, shape: tuple[int, ...], 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_rms_norm_noncontiguous_and_mixed_weight_dtype(device: str) -> None:
-    x = random_tensor((96, 40), dtype.bfloat16, device).T  # (40, 96), not contiguous
-    w = random_tensor((96,), dtype.float32, device)  # cast to bfloat16 by the op
+    x = random_tensor((96, 40), DType.bf16, device).T  # (40, 96), not contiguous
+    w = random_tensor((96,), DType.f32, device)  # cast to bfloat16 by the op
     r = x.rms_norm(w, eps=1e-5, weight_offset=1.0)
-    assert r.dtype == dtype.bfloat16
+    assert r.dtype == DType.bf16
     ref = _reference(totorch(x).float(), totorch(w).bfloat16().float(), 1e-5, 1.0)
     torch.testing.assert_close(totorch(r).double(), ref, rtol=1.6e-2, atol=1e-2)
 
@@ -71,13 +71,13 @@ def test_rms_norm_noncontiguous_and_mixed_weight_dtype(device: str) -> None:
 @pytest.mark.parametrize('weight,off', [(False, 0.0), (True, 0.0), (True, 1.0)])
 def test_rms_norm_backward(device: str, shape: tuple[int, ...], weight: bool, off: float) -> None:
     eps = 1e-6
-    x = random_tensor(shape, dtype.float32, device)
-    up = random_tensor(shape, dtype.float32, device)
+    x = random_tensor(shape, DType.f32, device)
+    up = random_tensor(shape, DType.f32, device)
     tx = totorch(x).double().requires_grad_(True)
     x.requires_grad = True
     w = tw = None
     if weight:
-        w = random_tensor((shape[-1],), dtype.float32, device)
+        w = random_tensor((shape[-1],), DType.f32, device)
         tw = totorch(w).double().requires_grad_(True)
         w.requires_grad = True
     (x.rms_norm(w, eps=eps, weight_offset=off) * up).sum().backward()
@@ -90,19 +90,19 @@ def test_rms_norm_backward(device: str, shape: tuple[int, ...], weight: bool, of
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('off', [0.0, 1.0])
 def test_rms_norm_module_matches_reference(device: str, off: float) -> None:
-    norm = nn.RMSNorm(256, eps=1e-6, gamma_offset=off, dtype=dtype.bfloat16)
-    norm.weight.data = random_tensor((256,), dtype.bfloat16, device)
-    x = random_tensor((3, 256), dtype.bfloat16, device)
+    norm = nn.RMSNorm(256, eps=1e-6, gamma_offset=off, dtype=DType.bf16)
+    norm.weight.data = random_tensor((256,), DType.bf16, device)
+    x = random_tensor((3, 256), DType.bf16, device)
     r = norm(x)
     ref = _reference(totorch(x).float(), totorch(norm.weight).float(), 1e-6, off)
     torch.testing.assert_close(totorch(r).double(), ref, rtol=1.6e-2, atol=1e-2)
 
 
 def test_rms_norm_rejects_bad_inputs() -> None:
-    x = random_tensor((2, 8), dtype.float32)
+    x = random_tensor((2, 8), DType.f32)
     with pytest.raises(RuntimeError):
-        x.rms_norm(random_tensor((7,), dtype.float32))
+        x.rms_norm(random_tensor((7,), DType.f32))
     with pytest.raises(RuntimeError):
         x.rms_norm(eps=-1.0)
     with pytest.raises(RuntimeError):
-        Tensor([[1, 2], [3, 4]], dtype=dtype.int32).rms_norm()
+        Tensor([[1, 2], [3, 4]], dtype=DType.i32).rms_norm()

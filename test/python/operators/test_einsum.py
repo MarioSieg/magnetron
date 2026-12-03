@@ -41,10 +41,10 @@ _EINSUM_CASES: tuple[EinsumCase, ...] = (
 )
 
 # we use all float types except float8_e4m3fn as torch doesnt support bmm for it on the CPU
-_TYPES: set[dtype.DType] = dtype.floating - {dtype.float8_e4m3fn}
+_TYPES: set[DType] = DType.floating - {DType.f8e4m3fn}
 
 
-def _make_small_positive_tensor(shape: tuple[int, ...], dt: dtype.DType, device: str) -> Tensor:
+def _make_small_positive_tensor(shape: tuple[int, ...], dt: DType, device: str) -> Tensor:
     return Tensor.uniform(*shape, dtype=dt, device=device) * Tensor.full(shape, fill_value=0.25, dtype=dt, device=device)
 
 
@@ -52,12 +52,12 @@ def _assert_einsum_close(
     equation: str,
     mag_args: list[Tensor],
     torch_args: list[torch.Tensor],
-    dt: dtype.DType,
+    dt: DType,
 ) -> None:
     r = Tensor.einsum(equation, *mag_args)
     ref = torch.einsum(equation, *torch_args)
     got = totorch(r)
-    if dt == dtype.float8_e4m3fn:
+    if dt == DType.f8e4m3fn:
         torch.testing.assert_close(
             got.float(),
             ref.float(),
@@ -65,7 +65,7 @@ def _assert_einsum_close(
             atol=0.25,
             equal_nan=True,
         )
-    elif dt in (dtype.float16, dtype.bfloat16):
+    elif dt in (DType.f16, DType.bf16):
         torch.testing.assert_close(
             got.float(),
             ref.float(),
@@ -86,7 +86,7 @@ def _assert_einsum_close(
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _TYPES)
 @pytest.mark.parametrize('case', _EINSUM_CASES)
-def test_einsum_cases(device: str, dt: dtype.DType, case: EinsumCase) -> None:
+def test_einsum_cases(device: str, dt: DType, case: EinsumCase) -> None:
     mag_args = [_make_small_positive_tensor(shape, dt, device) for shape in case.shapes]
     torch_args = [totorch(x) for x in mag_args]
     _assert_einsum_close(case.equation, mag_args, torch_args, dt)
@@ -94,7 +94,7 @@ def test_einsum_cases(device: str, dt: dtype.DType, case: EinsumCase) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _TYPES)
-def test_einsum_many_random_reduction_shapes(device: str, dt: dtype.DType) -> None:
+def test_einsum_many_random_reduction_shapes(device: str, dt: DType) -> None:
     cases = [
         EinsumCase('abc,cd,de,bef->af', ((1, 2, 3), (3, 2), (2, 4), (2, 4, 3))),
         EinsumCase('abc,cd,de,bef->af', ((2, 1, 4), (4, 3), (3, 2), (1, 2, 5))),
@@ -111,7 +111,7 @@ def test_einsum_many_random_reduction_shapes(device: str, dt: dtype.DType) -> No
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _TYPES)
-def test_einsum_repeated_labels(device: str, dt: dtype.DType) -> None:
+def test_einsum_repeated_labels(device: str, dt: DType) -> None:
     cases = (
         EinsumCase('ii->i', ((4, 4),)),
         EinsumCase('ii->', ((4, 4),)),
@@ -127,7 +127,7 @@ def test_einsum_repeated_labels(device: str, dt: dtype.DType) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _TYPES)
-def test_einsum_invalid_cases(device: str, dt: dtype.DType) -> None:
+def test_einsum_invalid_cases(device: str, dt: DType) -> None:
     x = _make_small_positive_tensor((2, 3), dt, device)
     y = _make_small_positive_tensor((4, 5), dt, device)
 

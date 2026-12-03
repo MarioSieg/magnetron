@@ -66,13 +66,13 @@ _AA_CASES = [
 ]
 
 
-def _tol(dt: dtype.DType) -> tuple[float, float]:
+def _tol(dt: DType) -> tuple[float, float]:
     rtol, atol = compare_tol(dt)
     return rtol * 4, atol * 4
 
 
 def _check_backward(device: str, shape, mode, size, scale, align_corners=False, antialias=False, mag_kwargs=None) -> None:
-    x = random_tensor(shape, dtype.float32, device)
+    x = random_tensor(shape, DType.f32, device)
     tx = totorch(x).clone()
     x.requires_grad = True
     tx.requires_grad = True
@@ -85,18 +85,18 @@ def _check_backward(device: str, shape, mode, size, scale, align_corners=False, 
         kwargs['antialias'] = True
         tkwargs['antialias'] = True
     y = x.interpolate(**kwargs)
-    w = random_tensor(y.shape, dtype.float32, device)
+    w = random_tensor(y.shape, DType.f32, device)
     (y * w).sum().backward()
     ty = F.interpolate(tx, **tkwargs)
     (ty * totorch(w)).sum().backward()
-    assert_close_mag_torch(x.grad, tx.grad, dtype.float32, rtol=1e-4, atol=1e-4)
+    assert_close_mag_torch(x.grad, tx.grad, DType.f32, rtol=1e-4, atol=1e-4)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('mode', ['nearest', 'nearest-exact'])
-@pytest.mark.parametrize('dt', [dtype.float32, dtype.float16, dtype.bfloat16, dtype.int32, dtype.uint8, dtype.int64])
+@pytest.mark.parametrize('dt', [DType.f32, DType.f16, DType.bf16, DType.i32, DType.u8, DType.i64])
 @pytest.mark.parametrize('case', _NEAREST_CASES)
-def test_interpolate_nearest_forward(device: str, mode: str, dt: dtype.DType, case) -> None:
+def test_interpolate_nearest_forward(device: str, mode: str, dt: DType, case) -> None:
     shape, size, scale = case
     x = random_tensor(shape, dt, device)
     r = x.interpolate(size=size, scale_factor=scale, mode=mode)
@@ -117,10 +117,10 @@ def test_interpolate_nearest_backward(device: str, mode: str, case) -> None:
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', [dtype.float32, dtype.float16, dtype.bfloat16])
+@pytest.mark.parametrize('dt', [DType.f32, DType.f16, DType.bf16])
 @pytest.mark.parametrize('align_corners', [False, True])
 @pytest.mark.parametrize('case', _LINEAR_CASES)
-def test_interpolate_linear_forward(device: str, dt: dtype.DType, align_corners: bool, case) -> None:
+def test_interpolate_linear_forward(device: str, dt: DType, align_corners: bool, case) -> None:
     mode, shape, size, scale = case
     x = random_tensor(shape, dt, device)
     r = x.interpolate(size=size, scale_factor=scale, mode=mode, align_corners=align_corners)
@@ -128,7 +128,7 @@ def test_interpolate_linear_forward(device: str, dt: dtype.DType, align_corners:
     assert r.shape == tuple(t.shape)
     assert r.dtype == dt
     rtol, atol = _tol(dt)
-    assert_close_mag_torch(totorch(r).float(), t, dtype.float32, rtol=rtol, atol=atol)
+    assert_close_mag_torch(totorch(r).float(), t, DType.f32, rtol=rtol, atol=atol)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -140,16 +140,16 @@ def test_interpolate_linear_backward(device: str, align_corners: bool, case) -> 
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', [dtype.float32, dtype.float16, dtype.bfloat16])
+@pytest.mark.parametrize('dt', [DType.f32, DType.f16, DType.bf16])
 @pytest.mark.parametrize('case', _AREA_CASES)
-def test_interpolate_area_forward(device: str, dt: dtype.DType, case) -> None:
+def test_interpolate_area_forward(device: str, dt: DType, case) -> None:
     shape, size, scale = case
     x = random_tensor(shape, dt, device)
     r = x.interpolate(size=size, scale_factor=scale, mode='area')
     t = F.interpolate(totorch(x).float(), size=size, scale_factor=scale, mode='area')
     assert r.shape == tuple(t.shape)
     rtol, atol = _tol(dt)
-    assert_close_mag_torch(totorch(r).float(), t, dtype.float32, rtol=rtol, atol=atol)
+    assert_close_mag_torch(totorch(r).float(), t, DType.f32, rtol=rtol, atol=atol)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -164,29 +164,29 @@ def test_interpolate_area_backward(device: str, case) -> None:
 @pytest.mark.parametrize('case', _AA_CASES)
 def test_interpolate_antialias(device: str, align_corners: bool, case) -> None:
     mode, shape, size = case
-    x = random_tensor(shape, dtype.float32, device)
+    x = random_tensor(shape, DType.f32, device)
     r = x.interpolate(size=size, mode=mode, align_corners=align_corners, antialias=True)
     t = F.interpolate(totorch(x), size=size, mode=mode, align_corners=align_corners, antialias=True)
     assert r.shape == tuple(t.shape)
-    assert_close_mag_torch(r, t, dtype.float32, rtol=1e-4, atol=1e-4)
+    assert_close_mag_torch(r, t, DType.f32, rtol=1e-4, atol=1e-4)
     _check_backward(device, shape, mode, size, None, align_corners=align_corners, antialias=True)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_interpolate_non_contiguous_input(device: str) -> None:
-    x = random_tensor((2, 5, 4, 3), dtype.float32, device).transpose(2, 3)
+    x = random_tensor((2, 5, 4, 3), DType.f32, device).transpose(2, 3)
     r = x.interpolate(scale_factor=2)
     t = F.interpolate(totorch(x), scale_factor=2, mode='nearest')
     assert r.shape == tuple(t.shape)
     assert totorch(r).tolist() == t.tolist()
     r = x.interpolate(scale_factor=2, mode='bilinear')
     t = F.interpolate(totorch(x), scale_factor=2, mode='bilinear')
-    assert_close_mag_torch(r, t, dtype.float32)
+    assert_close_mag_torch(r, t, DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_interpolate_invalid_args(device: str) -> None:
-    x = random_tensor((1, 2, 4, 4), dtype.float32, device)
+    x = random_tensor((1, 2, 4, 4), DType.f32, device)
     with pytest.raises(ValueError):
         x.interpolate()
     with pytest.raises(ValueError):
@@ -196,7 +196,7 @@ def test_interpolate_invalid_args(device: str) -> None:
     with pytest.raises(ValueError):
         x.interpolate(scale_factor=0)
     with pytest.raises(ValueError):
-        random_tensor((4, 4), dtype.float32, device).interpolate(scale_factor=2)
+        random_tensor((4, 4), DType.f32, device).interpolate(scale_factor=2)
     with pytest.raises(RuntimeError):
         x.interpolate(size=(0, 8))
     with pytest.raises(ValueError):
@@ -212,19 +212,19 @@ def test_interpolate_invalid_args(device: str) -> None:
     with pytest.raises(RuntimeError):
         x.interpolate(size=(8, 8), mode='nearest', antialias=True)
     with pytest.raises(RuntimeError):
-        random_tensor((1, 2, 4), dtype.float32, device).interpolate(size=(8,), mode='linear', antialias=True)
+        random_tensor((1, 2, 4), DType.f32, device).interpolate(size=(8,), mode='linear', antialias=True)
     with pytest.raises(RuntimeError):
-        random_tensor((1, 2, 4, 4), dtype.int32, device).interpolate(size=(8, 8), mode='bilinear')
+        random_tensor((1, 2, 4, 4), DType.i32, device).interpolate(size=(8, 8), mode='bilinear')
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_upsample_module(device: str) -> None:
     with mag.device(device):
-        x = random_tensor((2, 3, 5, 6), dtype.float32, device)
+        x = random_tensor((2, 3, 5, 6), DType.f32, device)
         assert totorch(nn.Upsample(scale_factor=2)(x)).tolist() == F.interpolate(totorch(x), scale_factor=2, mode='nearest').tolist()
         assert totorch(nn.Upsample(size=(7, 9))(x)).tolist() == F.interpolate(totorch(x), size=(7, 9), mode='nearest').tolist()
         y = nn.Upsample(scale_factor=2, mode='bilinear', align_corners=True)(x)
-        assert_close_mag_torch(y, F.interpolate(totorch(x), scale_factor=2, mode='bilinear', align_corners=True), dtype.float32)
+        assert_close_mag_torch(y, F.interpolate(totorch(x), scale_factor=2, mode='bilinear', align_corners=True), DType.f32)
     with pytest.raises(ValueError):
         nn.Upsample()
     with pytest.raises(ValueError):

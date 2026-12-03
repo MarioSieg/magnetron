@@ -117,7 +117,7 @@ def test_autograd_inherit_nograd() -> None:
 
 
 def test_detach_clears_requires_grad_and_shares_storage() -> None:
-    t = mag.Tensor([1.0, 2.0, 3.0, 4.0], dtype=mag.dtype.float32)
+    t = mag.Tensor([1.0, 2.0, 3.0, 4.0], dtype=mag.DType.f32)
     t.requires_grad = True
 
     d = t.detach()
@@ -149,7 +149,7 @@ def test_cross_entropy_matches_torch_and_is_stable() -> None:
     logits = torch.tensor([[0.0, 200.0], [-300.0, 5.0], [1.0, -1.0], [0.5, 0.5]], requires_grad=True)
     targets = torch.tensor([1, 0, 1, 0])
     x = mag.Tensor(logits.tolist(), requires_grad=True)
-    y = mag.Tensor(targets.tolist(), dtype=mag.dtype.int64).one_hot(2).cast(mag.dtype.float32)
+    y = mag.Tensor(targets.tolist(), dtype=mag.DType.i64).one_hot(2).cast(mag.DType.f32)
     loss = nn.CrossEntropyLoss()(x, y)
     loss.backward()
     ref = torch.nn.functional.cross_entropy(logits, targets)

@@ -1338,7 +1338,7 @@ namespace mag::bindings {
         }
         return tensor_wrapper{out};
       },
-      "dim"_a = 0,
+      "dim"_a,
       "index"_a,
       "Gather values along dim using index. index must have the same rank as self (torch.gather semantics)."
     )

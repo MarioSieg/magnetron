@@ -14,17 +14,17 @@ from pathlib import Path
 
 import pytest
 
-from magnetron import Tensor, dtype
+from magnetron import Tensor, DType
 from magnetron.snapshot import SnapshotWriter, _FileManifest, _TBLOB_ALIGN, deserialize
 
 _HDR_SIZE: int = 4 + 4 + 4 + 8 + 8 + 8 + 8  # magic, version, aux, meta range, blob range
 
 
-def _sample(dt: dtype.DType, *shape: int) -> Tensor:
+def _sample(dt: DType, *shape: int) -> Tensor:
     numel: int = 1
     for dim in shape:
         numel *= dim
-    return Tensor.arange(numel, dtype=dtype.float32).reshape(*shape).cast(dt)
+    return Tensor.arange(numel, dtype=DType.f32).reshape(*shape).cast(dt)
 
 
 def _write(path: Path, tensors: dict[str, Tensor], metadata: dict | None = None) -> Path:
@@ -42,8 +42,8 @@ def _read_manifest(path: Path) -> tuple[_FileManifest, int]:
     return _FileManifest.deserialize(raw[meta_off : meta_off + meta_len].decode()), blob_len
 
 
-@pytest.mark.parametrize('dt', sorted(dtype.all, key=lambda d: d.ordinal), ids=lambda d: d.name)
-def test_roundtrip_preserves_values_for_every_dtype(tmp_path: Path, dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', sorted(DType.all, key=lambda d: d.ordinal), ids=lambda d: d.name)
+def test_roundtrip_preserves_values_for_every_dtype(tmp_path: Path, dt: DType) -> None:
     src = {'mat': _sample(dt, 2, 3), 'vec': _sample(dt, 5), 'cube': _sample(dt, 2, 2, 2)}
     got, _ = deserialize(_write(tmp_path / 'dtypes.mag', src))
     assert set(got) == set(src)
@@ -55,17 +55,17 @@ def test_roundtrip_preserves_values_for_every_dtype(tmp_path: Path, dt: dtype.DT
 
 def test_roundtrip_preserves_metadata(tmp_path: Path) -> None:
     meta = {'arch': 'qwen3', 'layers': [1, 2, 3], 'cfg': {'tied': True, 'rope': 1e6}, 'none': None}
-    _, got = deserialize(_write(tmp_path / 'meta.mag', {'t': _sample(dtype.float32, 4)}, meta))
+    _, got = deserialize(_write(tmp_path / 'meta.mag', {'t': _sample(DType.f32, 4)}, meta))
     assert got == meta
 
 
 def test_roundtrip_without_metadata(tmp_path: Path) -> None:
-    _, got = deserialize(_write(tmp_path / 'nometa.mag', {'t': _sample(dtype.float32, 4)}))
+    _, got = deserialize(_write(tmp_path / 'nometa.mag', {'t': _sample(DType.f32, 4)}))
     assert got == {}
 
 
 def test_every_tensor_starts_on_a_page(tmp_path: Path) -> None:
-    src = {f't{i}': _sample(dtype.float32, i + 1) for i in range(6)}  # Sizes that never land on a page by luck
+    src = {f't{i}': _sample(DType.f32, i + 1) for i in range(6)}  # Sizes that never land on a page by luck
     path = _write(tmp_path / 'aligned.mag', src)
     manifest, blob_len = _read_manifest(path)
     manifest.validate(blob_len)
@@ -78,11 +78,11 @@ def test_every_tensor_starts_on_a_page(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize('position', ['leading', 'interior', 'trailing'])
 def test_zero_element_tensors(tmp_path: Path, position: str) -> None:
-    empty = Tensor.empty(0, dtype=dtype.float32)
+    empty = Tensor.empty(0, dtype=DType.f32)
     order = {
-        'leading': [('e', empty), ('a', _sample(dtype.float32, 3))],
-        'interior': [('a', _sample(dtype.float32, 3)), ('e', empty), ('b', _sample(dtype.float32, 2))],
-        'trailing': [('a', _sample(dtype.float32, 3)), ('e', empty)],
+        'leading': [('e', empty), ('a', _sample(DType.f32, 3))],
+        'interior': [('a', _sample(DType.f32, 3)), ('e', empty), ('b', _sample(DType.f32, 2))],
+        'trailing': [('a', _sample(DType.f32, 3)), ('e', empty)],
     }[position]
     got, _ = deserialize(_write(tmp_path / f'{position}.mag', dict(order)))
     assert tuple(got['e'].shape) == (0,)
@@ -90,7 +90,7 @@ def test_zero_element_tensors(tmp_path: Path, position: str) -> None:
 
 
 def test_mmap_load_shares_the_file_and_copy_does_not(tmp_path: Path) -> None:
-    path = _write(tmp_path / 'share.mag', {'t': _sample(dtype.float32, 4)})
+    path = _write(tmp_path / 'share.mag', {'t': _sample(DType.f32, 4)})
     owned, _ = deserialize(path, mmap=False)
     owned['t'].fill_(7.0)
     assert owned['t'].tolist() == [7.0] * 4
@@ -102,13 +102,13 @@ def test_large_text_metadata_survives_byte_identical(tmp_path: Path) -> None:
     tricky = 'quote " backslash \\ newline \n accent \u00e9 kanji \u6f22'
     blob = json.dumps({'vocab': {f'tok{i}': i for i in range(70_000)}, 'tricky': tricky})
     assert len(blob) > (1 << 20)
-    _, got = deserialize(_write(tmp_path / 'bigmeta.mag', {'t': _sample(dtype.float32, 4)}, {'tokenizer_json': blob}))
+    _, got = deserialize(_write(tmp_path / 'bigmeta.mag', {'t': _sample(DType.f32, 4)}, {'tokenizer_json': blob}))
     assert got['tokenizer_json'] == blob
     assert json.loads(got['tokenizer_json'])['tricky'] == tricky
 
 
 def test_borrowed_tensor_outlives_the_reader(tmp_path: Path) -> None:
-    path = _write(tmp_path / 'life.mag', {'a': _sample(dtype.float32, 4), 'b': _sample(dtype.float32, 4)})
+    path = _write(tmp_path / 'life.mag', {'a': _sample(DType.f32, 4), 'b': _sample(DType.f32, 4)})
     tensors, _ = deserialize(path)
     survivor = tensors['b']
     del tensors
@@ -120,35 +120,35 @@ def test_writes_must_follow_declaration_order(tmp_path: Path) -> None:
     path = tmp_path / 'order.mag'
     with pytest.raises(RuntimeError, match='declared order'):
         with SnapshotWriter(path) as writer:
-            writer.declare('a', (2,), dtype.float32)
-            writer.declare('b', (2,), dtype.float32)
-            writer.write('b', _sample(dtype.float32, 2))
+            writer.declare('a', (2,), DType.f32)
+            writer.declare('b', (2,), DType.f32)
+            writer.write('b', _sample(DType.f32, 2))
     assert not path.exists(), 'a failed write must not leave a snapshot behind'
 
 
 def test_duplicate_declaration_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(KeyError):
         with SnapshotWriter(tmp_path / 'dup.mag') as writer:
-            writer.declare('a', (2,), dtype.float32)
-            writer.declare('a', (2,), dtype.float32)
+            writer.declare('a', (2,), DType.f32)
+            writer.declare('a', (2,), DType.f32)
 
 
 def test_undelivered_tensor_leaves_no_file(tmp_path: Path) -> None:
     path = tmp_path / 'short.mag'
     with pytest.raises(RuntimeError, match='never written'):
         with SnapshotWriter(path) as writer:
-            writer.declare('a', (2,), dtype.float32)
-            writer.declare('b', (2,), dtype.float32)
-            writer.write('a', _sample(dtype.float32, 2))
+            writer.declare('a', (2,), DType.f32)
+            writer.declare('b', (2,), DType.f32)
+            writer.write('a', _sample(DType.f32, 2))
     assert not path.exists()
 
 
 @pytest.mark.parametrize('mismatch', ['shape', 'dtype'])
 def test_payload_must_match_its_declaration(tmp_path: Path, mismatch: str) -> None:
-    payload = _sample(dtype.float32, 3) if mismatch == 'shape' else _sample(dtype.int32, 2)
+    payload = _sample(DType.f32, 3) if mismatch == 'shape' else _sample(DType.i32, 2)
     with pytest.raises(RuntimeError, match='declared'):
         with SnapshotWriter(tmp_path / 'mismatch.mag') as writer:
-            writer.declare('a', (2,), dtype.float32)
+            writer.declare('a', (2,), DType.f32)
             writer.write('a', payload)
 
 
@@ -166,7 +166,7 @@ def _corrupt(raw: bytes, what: str) -> bytes:
 
 @pytest.mark.parametrize('what', ['magic', 'version', 'endianness', 'reserved_aux', 'truncated', 'stub', 'blob_past_eof'])
 def test_corrupt_files_are_rejected(tmp_path: Path, what: str) -> None:
-    good = _write(tmp_path / 'good.mag', {'t': _sample(dtype.float32, 8)})
+    good = _write(tmp_path / 'good.mag', {'t': _sample(DType.f32, 8)})
     bad = tmp_path / 'bad.mag'
     bad.write_bytes(_corrupt(good.read_bytes(), what))
     with pytest.raises(Exception):
@@ -174,7 +174,7 @@ def test_corrupt_files_are_rejected(tmp_path: Path, what: str) -> None:
 
 
 def test_manifest_that_does_not_tile_the_blob_is_rejected(tmp_path: Path) -> None:
-    manifest, blob_len = _read_manifest(_write(tmp_path / 'tile.mag', {'a': _sample(dtype.float32, 4), 'b': _sample(dtype.float32, 4)}))
+    manifest, blob_len = _read_manifest(_write(tmp_path / 'tile.mag', {'a': _sample(DType.f32, 4), 'b': _sample(DType.f32, 4)}))
     manifest.validate(blob_len)
     manifest.tensor_map['b'].offset = manifest.tensor_map['a'].offset  # Overlap
     with pytest.raises(ValueError, match='overlaps'):
@@ -182,7 +182,7 @@ def test_manifest_that_does_not_tile_the_blob_is_rejected(tmp_path: Path) -> Non
 
 
 def test_writer_stats_describe_the_file(tmp_path: Path) -> None:
-    src = {'a': _sample(dtype.float32, 3), 'b': _sample(dtype.int64, 4)}
+    src = {'a': _sample(DType.f32, 3), 'b': _sample(DType.i64, 4)}
     path = tmp_path / 'stats.mag'
     with SnapshotWriter(path, {'k': 'v'}) as writer:
         for name, tensor in src.items():

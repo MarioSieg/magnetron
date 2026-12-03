@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from .. import Tensor, dtype, context
+from .. import Tensor, DType, context
 from .module import Module, Parameter
 from .init import *
 
@@ -28,7 +28,7 @@ class Linear(Module):
         in_features: int,
         out_features: int,
         bias: bool = True,
-        dtype: dtype.DType | None = None,
+        dtype: DType | None = None,
         weight_init: InitStrategy | None = None,
         bias_init: InitStrategy | None = None,
     ) -> None:
@@ -104,7 +104,7 @@ class Pad(Module):
 
 
 class Embedding(Module):
-    def __init__(self, num_embeddings: int, embedding_dim: int, dtype: dtype.DType | None = None, weight_init: InitStrategy | None = None) -> None:
+    def __init__(self, num_embeddings: int, embedding_dim: int, dtype: DType | None = None, weight_init: InitStrategy | None = None) -> None:
         super().__init__()
         if dtype is None:
             dtype = context.get_default_dtype()
@@ -126,7 +126,7 @@ class Embedding(Module):
 
 class RMSNorm(Module):
     def __init__(
-        self, dim: int, eps: float = 1e-5, dtype: dtype.DType | None = None, weight_init: InitStrategy | None = None, gamma_offset: float = 0.0
+        self, dim: int, eps: float = 1e-5, dtype: DType | None = None, weight_init: InitStrategy | None = None, gamma_offset: float = 0.0
     ) -> None:
         super().__init__()
         if dtype is None:
@@ -151,7 +151,7 @@ class RMSNorm(Module):
 
 class RMSNormGated(RMSNorm):
     def __init__(
-        self, dim: int, eps: float = 1e-5, dtype: dtype.DType | None = None, weight_init: InitStrategy | None = None, gamma_offset: float = 0.0
+        self, dim: int, eps: float = 1e-5, dtype: DType | None = None, weight_init: InitStrategy | None = None, gamma_offset: float = 0.0
     ) -> None:
         super().__init__(dim=dim, eps=eps, dtype=dtype, weight_init=weight_init, gamma_offset=gamma_offset)
 
@@ -165,7 +165,7 @@ class LayerNorm(Module):
         ndim: int,
         bias: bool = True,
         eps: float = 1e-5,
-        dtype: dtype.DType | None = None,
+        dtype: DType | None = None,
         weight_init: InitStrategy | None = None,
         bias_init: InitStrategy | None = None,
     ) -> None:
@@ -191,7 +191,7 @@ class LayerNorm(Module):
 
     def forward(self, x: Tensor) -> Tensor:
         dt = x.dtype
-        h = x.cast(dtype.float32)
+        h = x.cast(DType.f32)
         xm = h - h.mean(dim=-1, keepdim=True)
         y = xm * (xm.sqr().mean(dim=-1, keepdim=True) + self.eps).rsqrt() * self.weight.cast(h.dtype)
         if self.bias is not None:
@@ -254,7 +254,7 @@ class GroupNorm(Module):
         num_channels: int,
         eps: float = 1e-5,
         affine: bool = True,
-        dtype: dtype.DType | None = None,
+        dtype: DType | None = None,
         weight_init: InitStrategy | None = None,
         bias_init: InitStrategy | None = None,
     ) -> None:
@@ -285,7 +285,7 @@ class GroupNorm(Module):
         if x.rank < 2 or x.shape[1] != self.num_channels:
             raise ValueError(f'expected input of shape [N, {self.num_channels}, ...], but got {x.shape}')
         dt = x.dtype
-        xg = x.reshape(x.shape[0], self.num_groups, -1).cast(dtype.float32)  # Accumulate in fp32 like torch
+        xg = x.reshape(x.shape[0], self.num_groups, -1).cast(DType.f32)  # Accumulate in fp32 like torch
         xm = xg - xg.mean(dim=-1, keepdim=True)
         var = xm.sqr().mean(dim=-1, keepdim=True)
         y = (xm * (var + self.eps).rsqrt()).reshape(*x.shape)
@@ -349,7 +349,7 @@ class _ConvND(Module):
         dilation: int | Sequence[int] = 1,
         groups: int = 1,
         bias: bool = True,
-        dtype: dtype.DType | None = None,
+        dtype: DType | None = None,
         weight_init: InitStrategy | None = None,
         bias_init: InitStrategy | None = None,
     ) -> None:
@@ -532,7 +532,7 @@ class _RNNCellBase(Module):
         input_size: int,
         hidden_size: int,
         bias: bool = True,
-        dtype: dtype.DType | None = None,
+        dtype: DType | None = None,
         weight_init: InitStrategy | None = None,
         bias_init: InitStrategy | None = None,
     ) -> None:
@@ -592,7 +592,7 @@ class _RNNBase(Module):
         batch_first: bool = False,
         dropout: float = 0.0,
         bidirectional: bool = False,
-        dtype: dtype.DType | None = None,
+        dtype: DType | None = None,
         weight_init: InitStrategy | None = None,
         bias_init: InitStrategy | None = None,
     ) -> None:

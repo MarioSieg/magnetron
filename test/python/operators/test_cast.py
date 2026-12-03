@@ -7,9 +7,9 @@ import torch.nn.functional
 from ..common import *
 
 
-@pytest.mark.parametrize('src_dtype', dtype.all)
-@pytest.mark.parametrize('dst_dtype', dtype.all)
-def test_cast_op(src_dtype: dtype.DType, dst_dtype: dtype.DType) -> None:
+@pytest.mark.parametrize('src_dtype', DType.all)
+@pytest.mark.parametrize('dst_dtype', DType.all)
+def test_cast_op(src_dtype: DType, dst_dtype: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         x = random_tensor(shape, dt=src_dtype)
         r = x.cast(dst_dtype)

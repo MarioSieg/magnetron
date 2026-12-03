@@ -7,18 +7,18 @@ import torch.nn.functional as F
 
 from ..common import *
 
-_F32_I32 = (dtype.float32, dtype.int32)
-_F32_I32_BOOL = (dtype.float32, dtype.int32, dtype.boolean)
+_F32_I32 = (DType.f32, DType.i32)
+_F32_I32_BOOL = (DType.f32, DType.i32, DType.bool)
 
 
-def _rand(shape: tuple[int, ...], dt: dtype.DType, device: str) -> Tensor:
+def _rand(shape: tuple[int, ...], dt: DType, device: str) -> Tensor:
     return random_tensor(shape, dt, device)
 
 
-def _same(r: Tensor, ref: torch.Tensor, dt: dtype.DType) -> None:
+def _same(r: Tensor, ref: torch.Tensor, dt: DType) -> None:
     assert r.shape == tuple(ref.shape)
     if ref.dtype == torch.bool:
-        assert r.dtype == dtype.boolean
+        assert r.dtype == DType.bool
         assert r.tolist() == ref.tolist()
     elif dt.is_integer():
         assert r.tolist() == ref.tolist()
@@ -32,7 +32,7 @@ _EXPAND_CASES = (((3, 1), (3, 4)), ((1, 4), (3, 4)), ((3, 1, 5), (3, 4, 5)), ((3
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _F32_I32_BOOL, ids=[d.name for d in _F32_I32_BOOL])
 @pytest.mark.parametrize('method', ['expand', 'broadcast'])
-def test_expand_matches_torch(device: str, dt: dtype.DType, method: str) -> None:
+def test_expand_matches_torch(device: str, dt: DType, method: str) -> None:
     for src, dst in _EXPAND_CASES:
         x = _rand(src, dt, device)
         tx = totorch(x)
@@ -56,8 +56,8 @@ _STRIDED_CASES = (
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', (dtype.int64, dtype.float32), ids=['int64', 'float32'])
-def test_strided_view_matches_as_strided(device: str, dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', (DType.i64, DType.f32), ids=['int64', 'float32'])
+def test_strided_view_matches_as_strided(device: str, dt: DType) -> None:
     for base, shape, strides, offset in _STRIDED_CASES:
         x = Tensor.arange(24, device=device).reshape(*base).cast(dt)
         tx = totorch(x)
@@ -71,7 +71,7 @@ _VIEW_SLICE_CASES = (((10,), 0, 1, 4, 2), ((4, 6), 1, 0, 3, 2), ((4, 6), -1, 1, 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _F32_I32, ids=[d.name for d in _F32_I32])
-def test_view_slice_matches_torch_slicing(device: str, dt: dtype.DType) -> None:
+def test_view_slice_matches_torch_slicing(device: str, dt: DType) -> None:
     for shape, dim, start, length, step in _VIEW_SLICE_CASES:
         x = _rand(shape, dt, device)
         tx = totorch(x)
@@ -87,7 +87,7 @@ _REPEAT_CASES = (((3,), (2,)), ((3,), (2, 2)), ((2, 3), (2, 1)), ((2, 3), (1, 2)
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _F32_I32_BOOL, ids=[d.name for d in _F32_I32_BOOL])
-def test_repeat_matches_torch(device: str, dt: dtype.DType) -> None:
+def test_repeat_matches_torch(device: str, dt: DType) -> None:
     for shape, reps in _REPEAT_CASES:
         x = _rand(shape, dt, device)
         _same(x.repeat(*reps), totorch(x).repeat(*reps), dt)
@@ -97,8 +97,8 @@ _RI_CASES = (((3,), 2, None), ((2, 3), 2, None), ((2, 3), 3, 1), ((2, 3), 2, 0),
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', (dtype.float32, dtype.int64), ids=['float32', 'int64'])
-def test_repeat_interleave_matches_torch(device: str, dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', (DType.f32, DType.i64), ids=['float32', 'int64'])
+def test_repeat_interleave_matches_torch(device: str, dt: DType) -> None:
     for shape, reps, dim in _RI_CASES:
         x = _rand(shape, dt, device)
         tx = totorch(x)
@@ -115,7 +115,7 @@ _INDEX_ADD_CASES = (((5, 3), 0, [0, 4, 2], (3, 3), 1.0), ((5, 3), 1, [2, 0], (5,
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _F32_I32, ids=[d.name for d in _F32_I32])
-def test_index_add_matches_torch(device: str, dt: dtype.DType) -> None:
+def test_index_add_matches_torch(device: str, dt: DType) -> None:
     for shape, dim, index, src_shape, alpha in _INDEX_ADD_CASES:
         x = _rand(shape, dt, device)
         src = _rand(src_shape, dt, device)
@@ -126,8 +126,8 @@ def test_index_add_matches_torch(device: str, dt: dtype.DType) -> None:
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', (dtype.float32, dtype.float16, dtype.int32), ids=['float32', 'float16', 'int32'])
-def test_outer_matches_torch(device: str, dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', (DType.f32, DType.f16, DType.i32), ids=['float32', 'float16', 'int32'])
+def test_outer_matches_torch(device: str, dt: DType) -> None:
     for n, m in ((1, 1), (3, 4), (7, 5), (16, 33), (1, 9)):
         a = _rand((n,), dt, device)
         b = _rand((m,), dt, device)
@@ -135,9 +135,9 @@ def test_outer_matches_torch(device: str, dt: dtype.DType) -> None:
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', (dtype.float32, dtype.float16), ids=['float32', 'float16'])
+@pytest.mark.parametrize('dt', (DType.f32, DType.f16), ids=['float32', 'float16'])
 @pytest.mark.parametrize('shape', [(4,), (3, 4), (2, 3, 5)])
-def test_lerp_matches_torch(device: str, dt: dtype.DType, shape) -> None:
+def test_lerp_matches_torch(device: str, dt: DType, shape) -> None:
     a = _rand(shape, dt, device)
     b = _rand(shape, dt, device)
     ta, tb = totorch(a), totorch(b)
@@ -165,7 +165,7 @@ def _gather_index(shape: tuple[int, ...], dim: int, idx_shape: tuple[int, ...], 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _F32_I32, ids=[d.name for d in _F32_I32])
-def test_gather_matches_torch(device: str, dt: dtype.DType) -> None:
+def test_gather_matches_torch(device: str, dt: DType) -> None:
     for shape, dim, idx_shape in _GATHER_CASES:
         x = _rand(shape, dt, device)
         idx, tidx = _gather_index(shape, dim, idx_shape, device)
@@ -185,7 +185,7 @@ def _unique_index(shape: tuple[int, ...], dim: int, idx_shape: tuple[int, ...]) 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _F32_I32, ids=[d.name for d in _F32_I32])
-def test_scatter_matches_torch(device: str, dt: dtype.DType) -> None:
+def test_scatter_matches_torch(device: str, dt: DType) -> None:
     for shape, dim, idx_shape in _SCATTER_CASES:
         base = _rand(shape, dt, device)
         src = _rand(idx_shape, dt, device)
@@ -202,7 +202,7 @@ def test_scatter_matches_torch(device: str, dt: dtype.DType) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _F32_I32, ids=[d.name for d in _F32_I32])
-def test_scatter_add_matches_torch(device: str, dt: dtype.DType) -> None:
+def test_scatter_add_matches_torch(device: str, dt: DType) -> None:
     for shape, dim, idx_shape in _SCATTER_CASES:
         base = _rand(shape, dt, device)
         src = _rand(idx_shape, dt, device)
@@ -222,7 +222,7 @@ _FLIP_SHAPES = ((5,), (3, 4), (2, 3, 4), (2, 1, 3, 2))
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _F32_I32_BOOL, ids=[d.name for d in _F32_I32_BOOL])
-def test_flip_matches_torch(device: str, dt: dtype.DType) -> None:
+def test_flip_matches_torch(device: str, dt: DType) -> None:
     for shape in _FLIP_SHAPES:
         x = _rand(shape, dt, device)
         tx = totorch(x)
@@ -238,28 +238,28 @@ _CUM_SHAPES = ((7,), (3, 5), (2, 3, 4), (2, 1, 5, 3))
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', (dtype.float32, dtype.int32, dtype.int64), ids=['float32', 'int32', 'int64'])
-def test_cumsum_matches_torch(device: str, dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', (DType.f32, DType.i32, DType.i64), ids=['float32', 'int32', 'int64'])
+def test_cumsum_matches_torch(device: str, dt: DType) -> None:
     for shape in _CUM_SHAPES:
         x = _rand(shape, dt, device)
         tx = totorch(x)
         for dim in range(-len(shape), len(shape)):
             r = x.cusum(dim)
-            out_dt = dt if dt.is_floating_point() else dtype.int64  # integer scans widen to int64 like torch
+            out_dt = dt if dt.is_floating_point() else DType.i64  # integer scans widen to int64 like torch
             assert r.dtype == out_dt
             assert totorch_dtype(r.dtype) == tx.cumsum(dim).dtype
             _same(r, tx.cumsum(dim).to(totorch_dtype(out_dt)), out_dt)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', (dtype.float32, dtype.int32, dtype.int64), ids=['float32', 'int32', 'int64'])
-def test_cumprod_matches_torch(device: str, dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', (DType.f32, DType.i32, DType.i64), ids=['float32', 'int32', 'int64'])
+def test_cumprod_matches_torch(device: str, dt: DType) -> None:
     for shape in _CUM_SHAPES:
         x = uniform_tensor(shape, low=1, high=4, dtype=dt, device=device) if dt.is_integer() else uniform_tensor(shape, low=0.8, high=1.25, dtype=dt, device=device)
         tx = totorch(x)
         for dim in range(-len(shape), len(shape)):
             r = x.cuprod(dim)
-            out_dt = dt if dt.is_floating_point() else dtype.int64  # integer scans widen to int64 like torch
+            out_dt = dt if dt.is_floating_point() else DType.i64  # integer scans widen to int64 like torch
             assert r.dtype == out_dt
             assert totorch_dtype(r.dtype) == tx.cumprod(dim).dtype
             _same(r, tx.cumprod(dim).to(totorch_dtype(out_dt)), out_dt)
@@ -267,8 +267,8 @@ def test_cumprod_matches_torch(device: str, dt: dtype.DType) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('op', ['cumax', 'cumin'])
-@pytest.mark.parametrize('dt', (dtype.float32, dtype.int32), ids=['float32', 'int32'])
-def test_cummax_cummin_matches_torch(device: str, op: str, dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', (DType.f32, DType.i32), ids=['float32', 'int32'])
+def test_cummax_cummin_matches_torch(device: str, op: str, dt: DType) -> None:
     tname = 'cummax' if op == 'cumax' else 'cummin'
     for shape in _CUM_SHAPES:
         if dt.is_integer():
@@ -280,7 +280,7 @@ def test_cummax_cummin_matches_torch(device: str, op: str, dt: dtype.DType) -> N
         for dim in range(-len(shape), len(shape)):
             values, indices = getattr(x, op)(dim)
             t = getattr(tx, tname)(dim)
-            assert indices.dtype == dtype.int64
+            assert indices.dtype == DType.i64
             _same(values, t.values, dt)
             assert indices.tolist() == t.indices.tolist()
 
@@ -291,14 +291,14 @@ def test_one_hot_matches_torch(device: str) -> None:
         tidx = torch.randint(0, 4, shape)
         idx = Tensor(tidx.tolist(), device=device)
         r = idx.one_hot()
-        assert r.dtype == dtype.int64
-        _same(r, F.one_hot(tidx), dtype.int64)
-        _same(idx.one_hot(num_classes=7), F.one_hot(tidx, num_classes=7), dtype.int64)
+        assert r.dtype == DType.i64
+        _same(r, F.one_hot(tidx), DType.i64)
+        _same(idx.one_hot(num_classes=7), F.one_hot(tidx, num_classes=7), DType.i64)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', (dtype.float32, dtype.int64), ids=['float32', 'int64'])
-def test_meshgrid_ij_matches_torch(device: str, dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', (DType.f32, DType.i64), ids=['float32', 'int64'])
+def test_meshgrid_ij_matches_torch(device: str, dt: DType) -> None:
     for lengths in ((3, 2), (2, 3, 4), (1, 5), (4,)):
         xs = [_rand((n,), dt, device) for n in lengths]
         txs = [totorch(x) for x in xs]
@@ -313,13 +313,13 @@ def test_meshgrid_ij_matches_torch(device: str, dt: dtype.DType) -> None:
 def test_linspace_matches_torch(device: str) -> None:
     for start, end, steps in ((0.0, 1.0, 5), (-10.0, 10.0, 5), (3.0, 10.0, 1), (0.0, 1.0, 2), (1.0, 0.0, 7), (0.5, 0.75, 33), (-1000.0, 1000.0, 129), (2.0, 2.0, 4)):
         r = Tensor.linspace(start, end, steps=steps, device=device)
-        assert_close_mag_torch(r, torch.linspace(start, end, steps=steps), dtype.float32)
+        assert_close_mag_torch(r, torch.linspace(start, end, steps=steps), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _F32_I32, ids=[d.name for d in _F32_I32])
 @pytest.mark.parametrize('shape', [(3, 4), (2, 3, 4), (6,)])
-def test_masked_fill_matches_torch(device: str, dt: dtype.DType, shape) -> None:
+def test_masked_fill_matches_torch(device: str, dt: DType, shape) -> None:
     mask_shapes = [shape, (shape[-1],), (1,) * len(shape)]
     if len(shape) >= 2:
         mask_shapes.append(shape[:-1] + (1,))
@@ -342,7 +342,7 @@ _PAD_REFLECT_REPLICATE = (((2, 3, 5), (2, 1)), ((2, 3, 4, 5), (1, 2, 2, 1)), ((1
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _F32_I32, ids=[d.name for d in _F32_I32])
-def test_pad_constant_matches_torch(device: str, dt: dtype.DType) -> None:
+def test_pad_constant_matches_torch(device: str, dt: DType) -> None:
     for shape, pad, value in _PAD_CONSTANT:
         v = int(value) if dt.is_integer() else value
         x = _rand(shape, dt, device)
@@ -353,8 +353,8 @@ def test_pad_constant_matches_torch(device: str, dt: dtype.DType) -> None:
 @pytest.mark.parametrize('mode', ['reflect', 'replicate'])
 def test_pad_reflect_replicate_matches_torch(device: str, mode: str) -> None:
     for shape, pad in _PAD_REFLECT_REPLICATE:
-        x = _rand(shape, dtype.float32, device)
-        _same(x.pad(list(pad), mode=mode), F.pad(totorch(x), list(pad), mode=mode), dtype.float32)
+        x = _rand(shape, DType.f32, device)
+        _same(x.pad(list(pad), mode=mode), F.pad(totorch(x), list(pad), mode=mode), DType.f32)
 
 
 _WHERE_CASES = (((2, 3), (2, 3), (2, 3)), ((2, 3), (3,), (2, 1)), ((3, 1), (1, 4), (3, 4)), ((2, 1, 4), (3, 1), (1,)), ((4,), (2, 4), (2, 4)), ((), (2, 3), (2, 3)))
@@ -362,7 +362,7 @@ _WHERE_CASES = (((2, 3), (2, 3), (2, 3)), ((2, 3), (3,), (2, 1)), ((3, 1), (1, 4
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _F32_I32, ids=[d.name for d in _F32_I32])
-def test_where_matches_torch(device: str, dt: dtype.DType) -> None:
+def test_where_matches_torch(device: str, dt: DType) -> None:
     for cs, xs, ys in _WHERE_CASES:
         cond = Tensor.bernoulli(cs, p=0.5, device=device)
         x = _rand(xs, dt, device)
@@ -374,9 +374,9 @@ def test_where_matches_torch(device: str, dt: dtype.DType) -> None:
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', (dtype.float32, dtype.float16, dtype.int32, dtype.int8), ids=['float32', 'float16', 'int32', 'int8'])
+@pytest.mark.parametrize('dt', (DType.f32, DType.f16, DType.i32, DType.i8), ids=['float32', 'float16', 'int32', 'int8'])
 @pytest.mark.parametrize('shape', [(7,), (3, 4), (2, 3, 4)])
-def test_clamp_matches_torch(device: str, dt: dtype.DType, shape) -> None:
+def test_clamp_matches_torch(device: str, dt: DType, shape) -> None:
     x = _rand(shape, dt, device)
     tx = totorch(x)
     bounds = ((-3, 7), (0, 50), (-50, 0), (5, 5), (10, -10)) if dt.is_integer() else ((-0.5, 0.5), (0.0, 1.0), (-0.25, 0.0), (0.3, 0.3), (0.5, -0.5))
@@ -395,8 +395,8 @@ def test_clamp_matches_torch(device: str, dt: dtype.DType, shape) -> None:
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', (dtype.float32, dtype.float16, dtype.int32, dtype.uint8), ids=['float32', 'float16', 'int32', 'uint8'])
-def test_binary_minmax_matches_torch(device: str, dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', (DType.f32, DType.f16, DType.i32, DType.u8), ids=['float32', 'float16', 'int32', 'uint8'])
+def test_binary_minmax_matches_torch(device: str, dt: DType) -> None:
     for xs, ys in (((7,), (7,)), ((3, 4), (3, 4)), ((2, 3, 4), (2, 3, 4)), ((3, 1), (1, 4)), ((2, 3, 4), (4,)), ((5,), (2, 5)), ((), (3,))):
         x = _rand(xs, dt, device)
         y = _rand(ys, dt, device)
@@ -408,8 +408,8 @@ def test_binary_minmax_matches_torch(device: str, dt: dtype.DType) -> None:
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', (dtype.float32, dtype.float16, dtype.bfloat16), ids=['float32', 'float16', 'bfloat16'])
-def test_embedding_matches_torch(device: str, dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', (DType.f32, DType.f16, DType.bf16), ids=['float32', 'float16', 'bfloat16'])
+def test_embedding_matches_torch(device: str, dt: DType) -> None:
     for vocab, dim in ((6, 3), (10, 4), (1, 5)):
         w = _rand((vocab, dim), dt, device)
         tw = totorch(w)
@@ -420,13 +420,13 @@ def test_embedding_matches_torch(device: str, dt: dtype.DType) -> None:
             assert r.dtype == dt
             _same(r, F.embedding(tidx, tw), dt)
             tidx32 = tidx.to(torch.int32)
-            _same(w.embedding(Tensor(tidx32.tolist(), dtype=dtype.int32, device=device)), F.embedding(tidx32, tw), dt)
+            _same(w.embedding(Tensor(tidx32.tolist(), dtype=DType.i32, device=device)), F.embedding(tidx32, tw), dt)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _F32_I32_BOOL, ids=[d.name for d in _F32_I32_BOOL])
 @pytest.mark.parametrize('name', ['tril', 'triu'])
-def test_tril_triu_matches_torch(device: str, dt: dtype.DType, name: str) -> None:
+def test_tril_triu_matches_torch(device: str, dt: DType, name: str) -> None:
     for shape in ((3, 5), (5, 3), (4, 4), (2, 3, 4), (2, 1, 3, 3), (1, 6)):
         x = _rand(shape, dt, device)
         tx = totorch(x)
@@ -439,7 +439,7 @@ def test_tril_triu_matches_torch(device: str, dt: dtype.DType, name: str) -> Non
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _F32_I32, ids=[d.name for d in _F32_I32])
-def test_stack_family_matches_torch(device: str, dt: dtype.DType) -> None:
+def test_stack_family_matches_torch(device: str, dt: DType) -> None:
     for shape in ((3,), (2, 3), (2, 3, 4), ()):
         xs = [_rand(shape, dt, device) for _ in range(3)]
         txs = [totorch(x) for x in xs]
@@ -462,7 +462,7 @@ def test_stack_family_matches_torch(device: str, dt: dtype.DType) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _F32_I32, ids=[d.name for d in _F32_I32])
-def test_cat_matches_torch(device: str, dt: dtype.DType) -> None:
+def test_cat_matches_torch(device: str, dt: DType) -> None:
     for base, dim in (((3, 4), 0), ((3, 4), 1), ((3, 4), -1), ((2, 3, 4), 1), ((2, 3, 4), -3), ((5,), 0)):
         xs = []
         for n in (1, 2, 3):
@@ -475,27 +475,27 @@ def test_cat_matches_torch(device: str, dt: dtype.DType) -> None:
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('shape', [(5,), (3, 4), (2, 3, 4), (2, 3, 4, 5)])
 def test_softmax_any_dim_matches_torch(device: str, shape) -> None:
-    x = uniform_tensor(shape, -6.0, 6.0, dtype.float32, device)
+    x = uniform_tensor(shape, -6.0, 6.0, DType.f32, device)
     tx = totorch(x)
     for dim in range(-len(shape), len(shape)):
-        assert_close_mag_torch(x.softmax(dim), torch.softmax(tx, dim), dtype.float32)
+        assert_close_mag_torch(x.softmax(dim), torch.softmax(tx, dim), DType.f32)
         y = x.clone()
         y.softmax_(dim)
-        assert_close_mag_torch(y, torch.softmax(tx, dim), dtype.float32)
+        assert_close_mag_torch(y, torch.softmax(tx, dim), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('name', ['max', 'min'])
 def test_indexed_minmax_matches_torch(device: str, name: str) -> None:
     for shape in ((7,), (3, 4), (2, 3, 4)):
-        x = uniform_tensor(shape, -3.0, 3.0, dtype.float32, device)
+        x = uniform_tensor(shape, -3.0, 3.0, DType.f32, device)
         tx = totorch(x)
         for dim in range(-len(shape), len(shape)):
             for keepdim in (False, True):
                 values, indices = getattr(x, name)(dim, keepdim=keepdim)
                 ref = getattr(tx, name)(dim, keepdim=keepdim)
-                assert_close_mag_torch(values, ref.values, dtype.float32)
-                assert indices.dtype == dtype.int64
+                assert_close_mag_torch(values, ref.values, DType.f32)
+                assert indices.dtype == DType.i64
                 assert indices.tolist() == ref.indices.tolist()
     ties = torch.tensor([[1.0, 3.0, 3.0, 0.0], [2.0, 2.0, 2.0, 2.0], [-1.0, 5.0, -1.0, 5.0]])
     x = Tensor(ties.tolist(), device=device)
@@ -510,7 +510,7 @@ def test_indexed_minmax_matches_torch(device: str, name: str) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _F32_I32, ids=[d.name for d in _F32_I32])
-def test_index_add_out_of_place_matches_torch(device: str, dt: dtype.DType) -> None:
+def test_index_add_out_of_place_matches_torch(device: str, dt: DType) -> None:
     for shape, dim, index, src_shape, alpha in _INDEX_ADD_CASES:
         x = _rand(shape, dt, device)
         src = _rand(src_shape, dt, device)
@@ -526,17 +526,17 @@ def test_softmax_last_dim_matches_torch(device: str) -> None:
     for shape in ((5,), (3, 4), (2, 3, 4), (1, 1, 7), (4, 257)):
         x = uniform_tensor(shape, low=-6.0, high=6.0, device=device)
         tx = totorch(x)
-        assert_close_mag_torch(x.softmax(), torch.softmax(tx, -1), dtype.float32)
-        assert_close_mag_torch(x.softmax(-1), torch.softmax(tx, -1), dtype.float32)
-        assert_close_mag_torch(x.softmax(x.rank - 1), torch.softmax(tx, -1), dtype.float32)
+        assert_close_mag_torch(x.softmax(), torch.softmax(tx, -1), DType.f32)
+        assert_close_mag_torch(x.softmax(-1), torch.softmax(tx, -1), DType.f32)
+        assert_close_mag_torch(x.softmax(x.rank - 1), torch.softmax(tx, -1), DType.f32)
         y = x.clone()
         y.softmax_()
-        assert_close_mag_torch(y, torch.softmax(tx, -1), dtype.float32)
+        assert_close_mag_torch(y, torch.softmax(tx, -1), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _F32_I32, ids=[d.name for d in _F32_I32])
-def test_reshape_of_permuted_tensor_with_unit_dims_matches_torch(device: str, dt: dtype.DType) -> None:
+def test_reshape_of_permuted_tensor_with_unit_dims_matches_torch(device: str, dt: DType) -> None:
     cases = (
         ((2, 1, 3, 4), (0, 1, 3, 2), (8, 3)),
         ((2, 1, 3, 4), (0, 1, 3, 2), (2, 4, 3)),
@@ -560,9 +560,9 @@ def test_reshape_of_permuted_tensor_with_unit_dims_matches_torch(device: str, dt
             v = None
         if v is not None:
             _same(v, tp.reshape(new_shape), dt)
-        w = Tensor.uniform((new_shape[-1], 3), dtype=dtype.float32, device=device)
-        if dt == dtype.float32:
-            assert_close_mag_torch(p.reshape(new_shape) @ w, tp.reshape(new_shape) @ totorch(w), dtype.float32)
+        w = Tensor.uniform((new_shape[-1], 3), dtype=DType.f32, device=device)
+        if dt == DType.f32:
+            assert_close_mag_torch(p.reshape(new_shape) @ w, tp.reshape(new_shape) @ totorch(w), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -570,14 +570,14 @@ def test_reshape_of_permuted_tensor_with_unit_dims_matches_torch(device: str, dt
 def test_cummax_cummin_ties_match_torch(device: str, op: str) -> None:
     tname = 'cummax' if op == 'cumax' else 'cummin'
     for values in ([1, 3, 3, 2, 3], [3, 1, 1, 2, 1], [2, 2, 2, 2], [5], [1, 1, 5, 5, 0, 0, 5]):
-        for dt in (dtype.int32, dtype.float32):
+        for dt in (DType.i32, DType.f32):
             x = Tensor(values, dtype=dt, device=device)
             tx = torch.tensor(values, dtype=totorch_dtype(dt))
             v, i = getattr(x, op)(0)
             ref = getattr(tx, tname)(0)
             assert v.tolist() == ref.values.tolist()
             assert i.tolist() == ref.indices.tolist()
-    x = uniform_tensor((3, 4, 5), 0, 3, dtype.int32, device)
+    x = uniform_tensor((3, 4, 5), 0, 3, DType.i32, device)
     tx = totorch(x)
     for dim in range(-3, 3):
         v, i = getattr(x, op)(dim)
@@ -587,8 +587,8 @@ def test_cummax_cummin_ties_match_torch(device: str, op: str) -> None:
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', (dtype.float32, dtype.float16, dtype.bfloat16), ids=['float32', 'float16', 'bfloat16'])
-def test_binary_minmax_propagate_nan_like_torch(device: str, dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', (DType.f32, DType.f16, DType.bf16), ids=['float32', 'float16', 'bfloat16'])
+def test_binary_minmax_propagate_nan_like_torch(device: str, dt: DType) -> None:
     nan = float('nan')
     a = Tensor([nan, 1.0, 2.0, nan, -1.0], dtype=dt, device=device)
     b = Tensor([0.0, nan, 3.0, nan, -2.0], dtype=dt, device=device)
@@ -601,7 +601,7 @@ def test_binary_minmax_propagate_nan_like_torch(device: str, dt: dtype.DType) ->
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_meshgrid_xy_matches_torch(device: str) -> None:
     for lengths in ((3, 2), (2, 3, 4), (4, 1), (5,)):
-        xs = [uniform_tensor((n,), -3.0, 3.0, dtype.float32, device) for n in lengths]
+        xs = [uniform_tensor((n,), -3.0, 3.0, DType.f32, device) for n in lengths]
         txs = [totorch(x) for x in xs]
         got = Tensor.meshgrid(*xs, indexing='xy')
         expected = torch.meshgrid(*txs, indexing='xy')
@@ -617,11 +617,11 @@ def test_meshgrid_xy_matches_torch(device: str) -> None:
 @pytest.mark.parametrize('op', ['sum', 'prod'])
 def test_bool_sum_prod_matches_torch(device: str, op: str) -> None:
     for shape in ((7,), (3, 4), (2, 3, 4)):
-        x = Tensor((torch.rand(shape) < 0.6).tolist(), dtype=dtype.boolean, device=device)
+        x = Tensor((torch.rand(shape) < 0.6).tolist(), dtype=DType.bool, device=device)
         tx = totorch(x)
         r = getattr(x, op)()
         t = getattr(tx, op)()
-        assert r.dtype == dtype.int64
+        assert r.dtype == DType.i64
         assert r.tolist() == t.tolist()
         for dim in range(-len(shape), len(shape)):
             for keepdim in (False, True):
@@ -633,26 +633,26 @@ def test_bool_sum_prod_matches_torch(device: str, op: str) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_gather_negative_dim_matches_torch(device: str) -> None:
-    x = uniform_tensor((2, 3, 4), -3.0, 3.0, dtype.float32, device)
+    x = uniform_tensor((2, 3, 4), -3.0, 3.0, DType.f32, device)
     tx = totorch(x)
     for dim in (-1, -2, -3):
         tidx = torch.randint(0, tx.shape[dim], (2, 3, 4))
-        _same(x.gather(dim, Tensor(tidx.tolist(), device=device)), tx.gather(dim, tidx), dtype.float32)
+        _same(x.gather(dim, Tensor(tidx.tolist(), device=device)), tx.gather(dim, tidx), DType.f32)
 
 
 def test_numpy_scalar_constructor_matches_torch() -> None:
-    for value, expected in ((np.float32(1.5), dtype.float32), (np.float16(-2.0), dtype.float16), (np.float64(0.25), dtype.float32), (np.bool_(True), dtype.boolean), (np.int64(7), dtype.int64), (np.int32(-3), dtype.int32), (np.uint8(200), dtype.uint8)):
+    for value, expected in ((np.float32(1.5), DType.f32), (np.float16(-2.0), DType.f16), (np.float64(0.25), DType.f32), (np.bool_(True), DType.bool), (np.int64(7), DType.i64), (np.int32(-3), DType.i32), (np.uint8(200), DType.u8)):
         t = Tensor(value)
         assert t.shape == ()
         assert t.dtype == expected
         assert t.item() == value.item()
-    t = Tensor(np.float32(1.5), dtype=dtype.int32)
-    assert t.dtype == dtype.int32 and t.item() == 1
+    t = Tensor(np.float32(1.5), dtype=DType.i32)
+    assert t.dtype == DType.i32 and t.item() == 1
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', (dtype.float32, dtype.float16), ids=['float32', 'float16'])
-def test_inplace_float_floordiv_matches_torch(device: str, dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', (DType.f32, DType.f16), ids=['float32', 'float16'])
+def test_inplace_float_floordiv_matches_torch(device: str, dt: DType) -> None:
     for shapes in (((3, 4), (3, 4)), ((3, 4), (4,)), ((2, 3, 4), (3, 1))):
         x = uniform_tensor(shapes[0], -5.0, 5.0, dt, device)
         y = uniform_tensor(shapes[1], 0.5, 2.0, dt, device)

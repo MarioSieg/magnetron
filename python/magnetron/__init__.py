@@ -13,7 +13,7 @@ from ._magnetron_bindings import (
     SnapshotStreamWriter as SnapshotStreamWriter,
     Tensor as Tensor,
     context as context,
-    dtype as dtype,
+    DType as DType,
     sync as sync,
 )
 
@@ -24,7 +24,7 @@ __all__ = [
     'context',
     'device',
     'distributed',
-    'dtype',
+    'DType',
     'nn',
     'no_grad',
     'optim',
