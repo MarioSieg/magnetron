@@ -1499,7 +1499,9 @@ static MAG_AINLINE __m512 mag_e4m3fn_decode_avx512(__m128i b) {
 
 static MAG_AINLINE mag_vf32_t mag_vf32_loadu_float8_e4m3fn(const mag_float8_e4m3fn_t *p) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
-    uint32x4_t x = vmovl_u16(vget_low_u16(vmovl_u8(vld1_u8((const uint8_t *)p))));
+    uint32_t w;
+    memcpy(&w, p, sizeof(w));
+    uint32x4_t x = vmovl_u16(vget_low_u16(vmovl_u8(vcreate_u8((uint64_t)w))));
     uint32x4_t sign = vshlq_n_u32(vandq_u32(x, vdupq_n_u32(0x80)), 24);
     uint32x4_t abs = vandq_u32(x, vdupq_n_u32(0x7f));
     uint32x4_t exp = vshrq_n_u32(abs, 3);
@@ -1523,7 +1525,9 @@ static MAG_AINLINE mag_vf32_t mag_vf32_loadu_float8_e4m3fn(const mag_float8_e4m3
     bits = _mm256_blendv_epi8(bits, _mm256_or_si256(sign, _mm256_set1_epi32(0x7ff00000)), _mm256_cmpeq_epi32(abs, _mm256_set1_epi32(0x7f)));
     return _mm256_castsi256_ps(bits);
   #elif defined(__SSE4_1__)
-    __m128i x = _mm_cvtepu8_epi32(_mm_cvtsi32_si128(*(int32_t *)p));
+    int32_t w;
+    memcpy(&w, p, sizeof(w));
+    __m128i x = _mm_cvtepu8_epi32(_mm_cvtsi32_si128(w));
     __m128i sign = _mm_slli_epi32(_mm_and_si128(x, _mm_set1_epi32(0x80)), 24);
     __m128i abs = _mm_and_si128(x, _mm_set1_epi32(0x7f));
     __m128i exp = _mm_srli_epi32(abs, 3);
@@ -1571,7 +1575,8 @@ static MAG_AINLINE void mag_vf32_storeu_float8_e4m3fn(mag_float8_e4m3fn_t *p, ma
     uint32x4_t r = vorrq_u32(norm_r, vshrq_n_u32(sign, 24));
     uint16x4_t r16 = vmovn_u32(r);
     uint8x8_t r8 = vmovn_u16(vcombine_u16(r16, vdup_n_u16(0)));
-    vst1_lane_u32((uint32_t *)p, vreinterpret_u32_u8(r8), 0);
+    uint32_t w = vget_lane_u32(vreinterpret_u32_u8(r8), 0);
+    memcpy(p, &w, sizeof(w));
   #elif defined(__AVX512F__)
     _mm_storeu_si128((__m128i *)p, _mm512_cvtepi32_epi8(mag_e4m3fn_encode_avx512(v)));
   #elif defined(__AVX2__)
@@ -1598,7 +1603,8 @@ static MAG_AINLINE void mag_vf32_storeu_float8_e4m3fn(mag_float8_e4m3fn_t *p, ma
     __m128i norm_r = _mm_srli_epi32(_mm_add_epi32(_mm_add_epi32(abs, _mm_set1_epi32(-1006108673)), mant_lsb), 20);
     norm_r = _mm_blendv_epi8(_mm_min_epu32(norm_r, _mm_set1_epi32(0x7e)), denorm_r, _mm_cmplt_epi32(abs, _mm_set1_epi32(0x3c800000)));
     norm_r = _mm_blendv_epi8(norm_r, _mm_blendv_epi8(_mm_set1_epi32(0x7e), _mm_set1_epi32(0x7f), _mm_cmpgt_epi32(abs, _mm_set1_epi32(0x7f800000))), _mm_cmpgt_epi32(abs, _mm_set1_epi32(0x43efffff)));
-    *(uint32_t *)p = (uint32_t)_mm_cvtsi128_si32(_mm_packus_epi16(_mm_packus_epi32(_mm_or_si128(norm_r, _mm_srli_epi32(sign, 24)), _mm_setzero_si128()), _mm_setzero_si128()));
+    uint32_t w = (uint32_t)_mm_cvtsi128_si32(_mm_packus_epi16(_mm_packus_epi32(_mm_or_si128(norm_r, _mm_srli_epi32(sign, 24)), _mm_setzero_si128()), _mm_setzero_si128()));
+    memcpy(p, &w, sizeof(w));
   #else
     for (int i=0; i < MAG_VF32_LANES; ++i) {
       p[i] = mag_float32_to_float8_e4m3fn(((const float *)&v)[i]);
@@ -2459,7 +2465,8 @@ static MAG_AINLINE void mag_vmask32_store_u8(uint8_t *p, mag_vmask32_t m) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     uint16x4_t h = vmovn_u32(vandq_u32(m, vdupq_n_u32(1)));
     uint8x8_t b = vmovn_u16(vcombine_u16(h, h));
-    vst1_lane_u32((uint32_t *)p, vreinterpret_u32_u8(b), 0);
+    uint32_t w = vget_lane_u32(vreinterpret_u32_u8(b), 0);
+    memcpy(p, &w, sizeof(w));
   #elif defined(__AVX512F__)
     _mm_storeu_si128((__m128i *)p, _mm512_cvtepi32_epi8(_mm512_maskz_set1_epi32(m, 1)));
   #elif defined(__AVX2__)

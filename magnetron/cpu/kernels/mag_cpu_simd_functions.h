@@ -50,7 +50,7 @@ static MAG_AINLINE mag_vf32_t mag_vf32_tanh(mag_vf32_t x) {
   p = mag_vf32_fmadd(p, s, mag_vf32_splat(-3.33332819422e-1f));
   mag_vf32_t small = mag_vf32_fmadd(mag_vf32_mul(p, s), a, a);
   mag_vf32_t t = mag_vf32_exp(mag_vf32_mul(mag_vf32_splat(-2.f), a));
-  mag_vf32_t big = mag_vf32_fmadd(mag_vf32_splat(2.f), mag_vf32_rcp(mag_vf32_add(mag_vf32_splat(1.f), t)), mag_vf32_splat(-1.f));
+  mag_vf32_t big = mag_vf32_fnmadd(mag_vf32_add(t, t), mag_vf32_rcp(mag_vf32_add(mag_vf32_splat(1.f), t)), mag_vf32_splat(1.f));
   mag_vf32_t r = mag_vf32_blend(mag_vf32_cmplt(a, mag_vf32_splat(0.625f)), small, big);
   return mag_vf32_or(r, mag_vf32_and(x, mag_vf32_signmask()));
 }
