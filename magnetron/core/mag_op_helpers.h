@@ -38,6 +38,7 @@ extern mag_status_t mag_op_stub_reduction(
   bool keepdim
 );
 
+extern mag_status_t mag_empty_layout_like(mag_error_t *err, mag_tensor_t **out, mag_context_t *ctx, mag_dtype_t type, int64_t rank, const int64_t *shape, mag_device_id_t device, mag_tensor_t *const *ins, size_t num_in);
 extern mag_status_t mag_op_stub_unary(
   mag_error_t *err,
   mag_tensor_t **out_result,

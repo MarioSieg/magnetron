@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Sequence
 
-from . import Tensor, dtype
+from . import Tensor, DType
 from ._magnetron_bindings._distributed import Communicator, ReduceOp
 
 __all__ = ['Communicator', 'ReduceOp', 'DistributedContext', 'DeviceMesh']
@@ -46,7 +46,7 @@ class DistributedContext:
 
     def create_comm(self, ranks: Tensor | Sequence[int]) -> Communicator:
         if isinstance(ranks, Tensor):
-            ranks = ranks.transfer('cpu').cast(dtype.uint32).tolist()
+            ranks = ranks.transfer('cpu').cast(DType.u32).tolist()
         ranks = tuple(int(r) for r in ranks)
         if not ranks:
             raise ValueError('Communicator ranks cannot be empty')
@@ -81,7 +81,7 @@ class DeviceMesh:
             mesh = Tensor(mesh)
         if (mesh < 0).any():
             raise ValueError(f'Negative mesh ranks are disallowed')
-        self._mesh: Tensor = mesh.transfer('cpu').cast(dtype.uint32).contiguous()
+        self._mesh: Tensor = mesh.transfer('cpu').cast(DType.u32).contiguous()
         self._mesh_dim_names: tuple[str, ...] | None = tuple(mesh_dim_names) if mesh_dim_names is not None else None
         if self._mesh_dim_names is not None:
             if len(self._mesh_dim_names) != self.mesh.rank:

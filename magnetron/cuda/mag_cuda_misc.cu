@@ -234,59 +234,129 @@ namespace mag {
     return MAG_OK;
   }
 
-  template <typename T>
-  __global__ static void repeat_back_kernel(
-    int rn,
-    int xn,
-    T *__restrict__ br,
-    const T *__restrict__ bx,
-    mag_coords_iter_t cr,
-    mag_coords_iter_t cx
-  ) {
-    for (int64_t i=0; i < rn; ++i) {
-      int ri = mag_coords_iter_to_offset(&cr, i);
-      br[ri] = static_cast<T>(0.f);
+  /*
+  ** repeat_back: r[c] = sum of x over every coordinate that repeat maps onto c. Dims are trailing-aligned, x
+  ** coordinate ax lands on r coordinate ax % rd and leading x dims without an r counterpart are summed out.
+  ** Each output enumerates its own contributors (no atomics, fixed order, so results are deterministic).
+  */
+  struct repeat_back_plan final {
+    int rx;
+    int delta;
+    int64_t xd[MAG_MAX_DIMS];
+    int64_t xs[MAG_MAX_DIMS];
+    int64_t rd[MAG_MAX_DIMS];
+    int64_t rs[MAG_MAX_DIMS];
+    int rr;
+  };
+
+  struct repeat_back_slot final {
+    int64_t ro;
+    int64_t total;
+    int64_t base[MAG_MAX_DIMS];
+    int64_t step[MAG_MAX_DIMS];
+    int64_t reps[MAG_MAX_DIMS];
+  };
+
+  __device__ __forceinline__ void repeat_back_locate(const repeat_back_plan &p, int64_t j, repeat_back_slot &s) {
+    int64_t c[MAG_MAX_DIMS];
+    s.ro = 0;
+    for (int k=p.rr-1; k >= 0; --k) {
+      c[k] = j % p.rd[k];
+      j /= p.rd[k];
+      s.ro += c[k]*p.rs[k];
     }
-    for (int i=0; i < xn; ++i) {
-      int xi = mag_coords_iter_to_offset(&cx, i);
-      int ri = mag_coords_iter_repeat(&cr, &cx, i);
-      br[ri] = static_cast<T>(static_cast<float>(br[ri]) + static_cast<float>(bx[xi]));
+    s.total = 1;
+    for (int k=0; k < p.rx; ++k) {
+      int kd = k - p.delta;
+      if (kd < 0) {
+        s.base[k] = 0;
+        s.step[k] = 1;
+        s.reps[k] = p.xd[k];
+      } else {
+        s.base[k] = c[kd];
+        s.step[k] = p.rd[kd];
+        s.reps[k] = c[kd] < p.xd[k] ? (p.xd[k] - c[kd] - 1)/p.rd[kd] + 1 : 0;
+      }
+      s.total *= s.reps[k];
+    }
+  }
+
+  __device__ __forceinline__ int64_t repeat_back_x_offset(const repeat_back_plan &p, const repeat_back_slot &s, int64_t t) {
+    int64_t o = 0;
+    for (int k=p.rx-1; k >= 0; --k) {
+      int64_t m = t % s.reps[k];
+      t /= s.reps[k];
+      o += (s.base[k] + m*s.step[k])*p.xs[k];
+    }
+    return o;
+  }
+
+  template <typename T>
+  __global__ static void repeat_back_thread_kernel(int64_t rn, repeat_back_plan p, T *__restrict__ br, const T *__restrict__ bx) {
+    for (int64_t j = static_cast<int64_t>(blockIdx.x)*blockDim.x + threadIdx.x; j < rn; j += static_cast<int64_t>(blockDim.x)*gridDim.x) {
+      repeat_back_slot s;
+      repeat_back_locate(p, j, s);
+      float acc = 0.f;
+      for (int64_t t=0; t < s.total; ++t) acc += static_cast<float>(bx[repeat_back_x_offset(p, s, t)]);
+      br[s.ro] = static_cast<T>(acc);
+    }
+  }
+
+  static constexpr unsigned REPEAT_BACK_BLOCK = 256;
+
+  template <typename T>
+  __global__ static void repeat_back_block_kernel(int64_t rn, repeat_back_plan p, T *__restrict__ br, const T *__restrict__ bx) {
+    __shared__ float part[REPEAT_BACK_BLOCK];
+    for (int64_t j = blockIdx.x; j < rn; j += gridDim.x) {
+      repeat_back_slot s;
+      repeat_back_locate(p, j, s);
+      float acc = 0.f;
+      for (int64_t t=threadIdx.x; t < s.total; t += blockDim.x) acc += static_cast<float>(bx[repeat_back_x_offset(p, s, t)]);
+      part[threadIdx.x] = acc;
+      __syncthreads();
+      for (unsigned w=blockDim.x>>1; w; w >>= 1) {
+        if (threadIdx.x < w) part[threadIdx.x] += part[threadIdx.x + w];
+        __syncthreads();
+      }
+      if (threadIdx.x == 0) br[s.ro] = static_cast<T>(part[0]);
+      __syncthreads();
+    }
+  }
+
+  template <typename T>
+  static void launch_repeat_back(const mag_tensor_t *r, const mag_tensor_t *x, const repeat_back_plan &p, cudaStream_t stream) {
+    int64_t rn = mag_tensor_numel(r);
+    int64_t xn = mag_tensor_numel(x);
+    auto *br = reinterpret_cast<T *>(mag_tensor_data_ptr_mut(r));
+    const auto *bx = reinterpret_cast<const T *>(mag_tensor_data_ptr(x));
+    static constexpr int64_t k_max_grid = 65535*16;
+    if (xn/std::max<int64_t>(rn, 1) >= 64) {
+      auto grid = static_cast<unsigned>(std::min<int64_t>(rn, k_max_grid));
+      repeat_back_block_kernel<T><<<grid, REPEAT_BACK_BLOCK, 0, stream>>>(rn, p, br, bx);
+    } else {
+      auto grid = static_cast<unsigned>(std::min<int64_t>((rn + 255)/256, k_max_grid));
+      repeat_back_thread_kernel<T><<<grid, 256, 0, stream>>>(rn, p, br, bx);
     }
   }
 
   mag_status_t misc_op_repeat_back(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     mag_tensor_t *r = cmd.out[0];
     const mag_tensor_t *x = cmd.in[0];
-    mag_coords_iter_t cr, cx;
-    mag_coords_iter_init(&cr, &r->meta.coords);
-    mag_coords_iter_init(&cx, &x->meta.coords);
-    int rn = mag_tensor_numel(r); // TODO: i64 numel
-    int xn = mag_tensor_numel(x); // TODO: i64 numel
+    const auto &cr = r->meta.coords;
+    const auto &cx = x->meta.coords;
+    if (mag_unlikely(cx.rank < cr.rank))
+      return mag_set_error(err, MAG_ERR_KERNEL, "cuda: repeat_back: input rank %d is below output rank %d.", static_cast<int>(cx.rank), static_cast<int>(cr.rank));
+    repeat_back_plan p {};
+    p.rx = static_cast<int>(cx.rank);
+    p.rr = static_cast<int>(cr.rank);
+    p.delta = p.rx - p.rr;
+    for (int k=0; k < p.rx; ++k) { p.xd[k] = cx.shape[k]; p.xs[k] = cx.strides[k]; }
+    for (int k=0; k < p.rr; ++k) { p.rd[k] = cr.shape[k]; p.rs[k] = cr.strides[k]; }
     switch (r->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: repeat_back_kernel<float><<<1, 1, 0, stream>>>(
-        rn, xn,
-        reinterpret_cast<float *>(mag_tensor_data_ptr_mut(r)),
-        reinterpret_cast<const float *>(mag_tensor_data_ptr(x)),
-        cr, cx
-      ); return MAG_OK;
-      case MAG_DTYPE_FLOAT16: repeat_back_kernel<half><<<1, 1, 0, stream>>>(
-        rn, xn,
-        reinterpret_cast<half *>(mag_tensor_data_ptr_mut(r)),
-        reinterpret_cast<const half *>(mag_tensor_data_ptr(x)),
-        cr, cx
-      ); return MAG_OK;
-      case MAG_DTYPE_BFLOAT16: repeat_back_kernel<__nv_bfloat16><<<1, 1, 0, stream>>>(
-        rn, xn,
-        reinterpret_cast<__nv_bfloat16 *>(mag_tensor_data_ptr_mut(r)),
-        reinterpret_cast<const __nv_bfloat16 *>(mag_tensor_data_ptr(x)),
-        cr, cx
-      ); return MAG_OK;
-        case MAG_DTYPE_FLOAT8_E4M3FN: repeat_back_kernel<__nv_fp8_e4m3><<<1, 1, 0, stream>>>(
-        rn, xn,
-        reinterpret_cast<__nv_fp8_e4m3 *>(mag_tensor_data_ptr_mut(r)),
-        reinterpret_cast<const __nv_fp8_e4m3 *>(mag_tensor_data_ptr(x)),
-        cr, cx
-      ); return MAG_OK;
+      case MAG_DTYPE_FLOAT32: launch_repeat_back<float>(r, x, p, stream); return MAG_OK;
+      case MAG_DTYPE_FLOAT16: launch_repeat_back<half>(r, x, p, stream); return MAG_OK;
+      case MAG_DTYPE_BFLOAT16: launch_repeat_back<__nv_bfloat16>(r, x, p, stream); return MAG_OK;
+      case MAG_DTYPE_FLOAT8_E4M3FN: launch_repeat_back<__nv_fp8_e4m3>(r, x, p, stream); return MAG_OK;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: repeat_back: unsupported dtype: %s.", mag_type_trait(r->meta.dtype)->name);
     }
   }
@@ -1521,7 +1591,7 @@ namespace mag {
     void *d_ws = nullptr;
     if (cudaError_t ce = stream_alloc(&d_ws, ws, stream); mag_unlikely(ce != cudaSuccess)) return mag_set_error(err, MAG_ERR_OOM, "cuda: multinomial device allocation of %zu bytes failed: %s.", ws, cudaGetErrorString(ce));
     uint64_t seed = global_seed.load(std::memory_order_relaxed);
-    uint64_t subseq = global_subseq.fetch_add(1, std::memory_order_relaxed);
+    uint64_t subseq = global_subseq.fetch_add(static_cast<uint64_t>(B), std::memory_order_relaxed);
     int64_t *br = reinterpret_cast<int64_t *>(mag_tensor_data_ptr_mut(r));
     int64_t blocks = (B + MISC_BLOCK_SIZE - 1) / MISC_BLOCK_SIZE;
     switch (x->meta.dtype) {
@@ -2115,6 +2185,27 @@ namespace mag {
 
   mag_status_t misc_op_repeat(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return launch_repeat(err, cmd, stream); }
 
+  template <typename W>
+  __global__ static void repeat_interleave_uniform_kernel(int64_t total, int64_t inner, int64_t out_axis, int64_t in_axis, int64_t rep, W *__restrict__ r, const W *__restrict__ x) {
+    int64_t step = static_cast<int64_t>(gridDim.x)*blockDim.x;
+    for (int64_t e=static_cast<int64_t>(blockIdx.x)*blockDim.x + threadIdx.x; e < total; e += step) {
+      int64_t i = e % inner;
+      int64_t t = e / inner;
+      int64_t a = t % out_axis;
+      int64_t o = t / out_axis;
+      r[e] = x[(o*in_axis + a/rep)*inner + i];
+    }
+  }
+
+  template <typename W>
+  static void launch_repeat_interleave_uniform(int64_t outer, int64_t in_axis, int64_t inner_bytes, int64_t rep, void *r, const void *x, cudaStream_t stream) {
+    int64_t inner = inner_bytes/static_cast<int64_t>(sizeof(W));
+    int64_t total = outer*in_axis*rep*inner;
+    if (!total) return;
+    unsigned blocks = static_cast<unsigned>(std::min<int64_t>((total + MISC_BLOCK_SIZE - 1)/MISC_BLOCK_SIZE, int64_t{65535}*16));
+    repeat_interleave_uniform_kernel<W><<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(total, inner, in_axis*rep, in_axis, rep, static_cast<W *>(r), static_cast<const W *>(x));
+  }
+
   mag_status_t misc_op_repeat_interleave(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     (void)err;
     mag_tensor_t *r = cmd.out[0];
@@ -2122,6 +2213,31 @@ namespace mag {
     const auto *plan = cmd.params;
     mag_assert2(mag_tensor_is_contiguous(r) && mag_tensor_is_contiguous(x));
     size_t elsz = static_cast<size_t>(mag_tensor_numbytes(r) / mag_tensor_numel(r));
+    if (plan->repeat_interleave.count_len == 1) {
+      int64_t rep = plan->repeat_interleave.counts[0];
+      int64_t outer = 1, axis, inner = 1;
+      if (plan->repeat_interleave.flatten) {
+        axis = x->meta.numel;
+      } else {
+        int64_t dim = plan->repeat_interleave.dim;
+        for (int64_t d=0; d < dim; ++d) outer *= x->meta.coords.shape[d];
+        axis = x->meta.coords.shape[dim];
+        for (int64_t d=dim+1; d < x->meta.coords.rank; ++d) inner *= x->meta.coords.shape[d];
+      }
+      int64_t inner_bytes = inner*static_cast<int64_t>(elsz);
+      uintptr_t bpr = mag_tensor_data_ptr_mut(r);
+      uintptr_t bpx = mag_tensor_data_ptr(x);
+      uintptr_t align = bpr|bpx|static_cast<uintptr_t>(inner_bytes);
+      auto *pr = reinterpret_cast<void *>(bpr);
+      const auto *px = reinterpret_cast<const void *>(bpx);
+      if (!(align & 15)) launch_repeat_interleave_uniform<uint4>(outer, axis, inner_bytes, rep, pr, px, stream);
+      else if (!(align & 7)) launch_repeat_interleave_uniform<uint64_t>(outer, axis, inner_bytes, rep, pr, px, stream);
+      else if (!(align & 3)) launch_repeat_interleave_uniform<uint32_t>(outer, axis, inner_bytes, rep, pr, px, stream);
+      else if (!(align & 1)) launch_repeat_interleave_uniform<uint16_t>(outer, axis, inner_bytes, rep, pr, px, stream);
+      else launch_repeat_interleave_uniform<uint8_t>(outer, axis, inner_bytes, rep, pr, px, stream);
+      mag_cu_rt_check(err, cudaGetLastError(), "repeat_interleave");
+      return MAG_OK;
+    }
     if (plan->repeat_interleave.flatten) {
       int64_t n = x->meta.numel;
       int64_t out_i = 0;

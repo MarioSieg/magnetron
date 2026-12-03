@@ -10,11 +10,12 @@
 */
 
 #include "mag_einsum.h"
-
-#include <ctype.h>
-
 #include "mag_alloc.h"
 #include "mag_tensor.h"
+#include "mag_math.h"
+#include "mag_immapi.h"
+
+#include <ctype.h>
 
 /*
 ** The magnetron einsum impl is based on:
@@ -96,6 +97,12 @@ typedef struct mag_ein_path_node_t {
   mag_ein_subscript_t output;
   uint32_t positions[MAG_EIN_NODE_MAX_INPUTS];
 } mag_ein_path_node_t;
+
+typedef struct mag_ein_plan_scratch_t {
+  mag_parsed_ein_t parsed;
+  mag_ein_subscript_t inputs[MAG_EIN_MAX_INPUTS];
+  mag_ein_subscript_t list[MAG_EIN_MAX_INPUTS];
+} mag_ein_plan_scratch_t;
 
 typedef struct mag_ein_dim_map_t {
   int64_t dims[MAG_EIN_NUM_LETTERS];
@@ -327,9 +334,8 @@ static int64_t mag_ein_shape_prod(
   return r;
 }
 
-static mag_status_t mag_ein_transpose_reshape_for_dot(
-  mag_error_t *err,
-  mag_tensor_t **out,
+static mag_tensor_t *mag_ein_transpose_reshape_for_dot(
+  mag_imm_t *s,
   mag_tensor_t *x,
   const mag_ein_axes_t *i_axes,
   const mag_ein_axes_t *j_axes,
@@ -343,29 +349,19 @@ static mag_status_t mag_ein_transpose_reshape_for_dot(
     reorder[reorder_n++] = j_axes->v[i];
   for (int64_t i=0; i < k_axes->n; ++i)
     reorder[reorder_n++] = k_axes->v[i];
-
-  mag_tensor_t *xt = NULL;
-  mag_status_t stat = mag_permute(err, &xt, x, reorder, reorder_n);
-  if (mag_iserr(stat)) return stat;
-  int64_t size1 = mag_ein_shape_prod(x, j_axes);
-  int64_t size2 = mag_ein_shape_prod(x, k_axes);
+  if (!mag_imm_ok(s)) return NULL;
   int64_t shape[MAG_EIN_MAX_SPEC];
   int64_t rank = 0;
   const int64_t *x_shape = x->meta.coords.shape;
   for (int64_t i=0; i < i_axes->n; ++i)
     shape[rank++] = x_shape[i_axes->v[i]];
-  shape[rank++] = size1;
-  shape[rank++] = size2;
-  mag_tensor_t *xr = NULL;
-  stat = mag_reshape(err, &xr, xt, shape, rank);
-  mag_tensor_decref(xt);
-  if (mag_iserr(stat)) return stat;
-  *out = xr;
-  return MAG_OK;
+  shape[rank++] = mag_ein_shape_prod(x, j_axes);
+  shape[rank++] = mag_ein_shape_prod(x, k_axes);
+  return mag__reshape(s, mag__permute(s, x, reorder, reorder_n), shape, rank);
 }
 
-static mag_status_t mag_ein_broadcast_contract_dims(
-  mag_error_t *err,
+static void mag_ein_broadcast_contract_dims(
+  mag_imm_t *s,
   mag_tensor_t **out_a,
   mag_tensor_t **out_b,
   mag_tensor_t *a,
@@ -373,39 +369,32 @@ static mag_status_t mag_ein_broadcast_contract_dims(
   const mag_ein_axes_t *a_contract,
   const mag_ein_axes_t *b_contract
 ) {
+  *out_a = *out_b = NULL;
   int64_t a_rank = mag_tensor_rank(a);
   int64_t b_rank = mag_tensor_rank(b);
-  const int64_t *a_shape_old = a->meta.coords.shape;
-  const int64_t *b_shape_old = b->meta.coords.shape;
   int64_t a_shape[MAG_EIN_MAX_SPEC];
   int64_t b_shape[MAG_EIN_MAX_SPEC];
-  memcpy(a_shape, a_shape_old, (size_t)a_rank * sizeof(a_shape[0]));
-  memcpy(b_shape, b_shape_old, (size_t)b_rank * sizeof(b_shape[0]));
-  if (mag_unlikely(!(a_contract->n == b_contract->n)))
-    return mag_set_error(err, MAG_ERR_EINSUM, "einsum: internal error, contract axis count mismatch.");
+  memcpy(a_shape, a->meta.coords.shape, (size_t)a_rank * sizeof(a_shape[0]));
+  memcpy(b_shape, b->meta.coords.shape, (size_t)b_rank * sizeof(b_shape[0]));
+  if (mag_unlikely(!(a_contract->n == b_contract->n))) {
+    mag_imm_check(s, mag_set_error(s->err_sink, MAG_ERR_EINSUM, "einsum: internal error, contract axis count mismatch."));
+    return;
+  }
   for (int64_t i=0; i < a_contract->n; ++i) {
     int64_t aa = a_contract->v[i];
     int64_t ba = b_contract->v[i];
     int64_t da = a_shape[aa];
     int64_t db = b_shape[ba];
-    if (mag_unlikely(!(da == db || da == 1 || db == 1)))
-      return mag_set_error(err, MAG_ERR_EINSUM, "einsum: cannot broadcast contracting dimensions of size %" PRIi64 " and %" PRIi64 ".", da, db);
+    if (mag_unlikely(!(da == db || da == 1 || db == 1))) {
+      mag_imm_check(s, mag_set_error(s->err_sink, MAG_ERR_EINSUM, "einsum: cannot broadcast contracting dimensions of size %" PRIi64 " and %" PRIi64 ".", da, db));
+      return;
+    }
     int64_t d = da > db ? da : db;
     a_shape[aa] = d;
     b_shape[ba] = d;
   }
-  mag_tensor_t *ab = NULL;
-  mag_tensor_t *bb = NULL;
-  mag_status_t stat = mag_broadcast(err, &ab, a, a_rank, a_shape);
-  if (mag_iserr(stat)) return stat;
-  stat = mag_broadcast(err, &bb, b, b_rank, b_shape);
-  if (mag_iserr(stat)) {
-    mag_tensor_decref(ab);
-    return stat;
-  }
-  *out_a = ab;
-  *out_b = bb;
-  return MAG_OK;
+  *out_a = mag__broadcast(s, a, a_rank, a_shape);
+  *out_b = mag__broadcast(s, b, b_rank, b_shape);
 }
 
 static mag_status_t mag_ein_batch_tensordot(
@@ -420,34 +409,16 @@ static mag_status_t mag_ein_batch_tensordot(
   const mag_ein_axes_t *b_batch,
   const mag_ein_axes_t *b_concat
 ) {
-  mag_tensor_t *a_bcast = NULL;
-  mag_tensor_t *b_bcast = NULL;
-  mag_status_t stat = mag_ein_broadcast_contract_dims(err, &a_bcast, &b_bcast, a, b, a_contract, b_contract);
-  if (mag_iserr(stat)) return stat;
-  mag_tensor_t *ar = NULL;
-  mag_tensor_t *br = NULL;
-  stat = mag_ein_transpose_reshape_for_dot( err, &ar, a_bcast, a_batch, a_concat, a_contract);
-  if (mag_iserr(stat)) {
-    mag_tensor_decref(a_bcast);
-    mag_tensor_decref(b_bcast);
-    return stat;
-  }
-  stat = mag_ein_transpose_reshape_for_dot( err, &br, b_bcast, b_batch, b_contract, b_concat);
-  if (mag_iserr(stat)) {
-    mag_tensor_decref(ar);
-    mag_tensor_decref(a_bcast);
-    mag_tensor_decref(b_bcast);
-    return stat;
-  }
-  mag_tensor_t *mm = NULL;
-  stat = mag_matmul(err, &mm, ar, br);
-  mag_tensor_decref(ar);
-  mag_tensor_decref(br);
-  if (mag_iserr(stat)) {
-    mag_tensor_decref(a_bcast);
-    mag_tensor_decref(b_bcast);
-    return stat;
-  }
+  *out = NULL;
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  size_t mark = mag_imm_mark(&s);
+  mag_tensor_t *a_bcast, *b_bcast;
+  mag_ein_broadcast_contract_dims(&s, &a_bcast, &b_bcast, a, b, a_contract, b_contract);
+  mag_tensor_t *ar = mag_ein_transpose_reshape_for_dot(&s, a_bcast, a_batch, a_concat, a_contract);
+  mag_tensor_t *br = mag_ein_transpose_reshape_for_dot(&s, b_bcast, b_batch, b_contract, b_concat);
+  mag_tensor_t *mm = mag__matmul(&s, ar, br);
+  if (!mm) return mag_imm_end(&s);
   int64_t out_shape[MAG_EIN_MAX_SPEC];
   int64_t out_rank = 0;
   const int64_t *sa = a_bcast->meta.coords.shape;
@@ -458,15 +429,8 @@ static mag_status_t mag_ein_batch_tensordot(
     out_shape[out_rank++] = sa[a_concat->v[i]];
   for (int64_t i=0; i < b_concat->n; ++i)
     out_shape[out_rank++] = sb[b_concat->v[i]];
-  mag_tensor_t *reshaped = NULL;
-  stat = mag_reshape(err, &reshaped, mm, out_shape, out_rank);
-  mag_tensor_decref(mm);
-  mag_tensor_decref(a_bcast);
-  mag_tensor_decref(b_bcast);
-  if (mag_iserr(stat))
-    return stat;
-  *out = reshaped;
-  return MAG_OK;
+  mag_imm_collect(&s, mark, mm, NULL);
+  return mag_imm_finalize(&s, out, mag__reshape(&s, mm, out_shape, out_rank));
 }
 
 static mag_status_t mag_ein_dot_node(mag_error_t *err, mag_tensor_t **out, mag_ein_path_node_t *node, mag_tensor_t **operands) {
@@ -793,9 +757,9 @@ static mag_status_t mag_ein_build_nodes(
   mag_ein_path_node_t *out_nodes,
   size_t *out_num_nodes,
   size_t *out_cost,
-  size_t *out_scaling
+  size_t *out_scaling,
+  mag_ein_subscript_t *list
 ) {
-  mag_ein_subscript_t list[MAG_EIN_MAX_INPUTS];
   memcpy(list, inputs_src, (size_t)num_inputs_src*sizeof(*list));
   uint32_t n = num_inputs_src;
   size_t cost = 0;
@@ -836,29 +800,31 @@ static mag_status_t mag_ein_build_nodes(
   return MAG_OK;
 }
 
-static mag_status_t mag_ein_compute_path(
+static mag_status_t mag_ein_compute_path_impl(
   mag_error_t *err,
   char *equation,
   const mag_tensor_t **args,
   size_t num_args,
   mag_ein_path_heuristics_t *out_heuristics,
   mag_ein_path_node_t *out_nodes,
-  size_t *out_num_nodes
+  size_t *out_num_nodes,
+  mag_ein_plan_scratch_t *scratch
 ) {
-  mag_parsed_ein_t parsed = {0};
-  mag_status_t stat = mag_ein_parse(err, equation, &parsed);
+  mag_parsed_ein_t *parsed = &scratch->parsed;
+  mag_ein_subscript_t *inputs = scratch->inputs;
+  mag_status_t stat = mag_ein_parse(err, equation, parsed);
   if (mag_iserr(stat)) return stat;
-  if (mag_unlikely(!(parsed.num_inputs == num_args)))
-    return mag_set_error(err, MAG_ERR_EINSUM, "einsum: equation has %u input subscripts but got %zu operands.", parsed.num_inputs, num_args);
+  if (mag_unlikely(!(parsed->num_inputs == num_args)))
+    return mag_set_error(err, MAG_ERR_EINSUM, "einsum: equation has %u input subscripts but got %zu operands.", parsed->num_inputs, num_args);
   mag_ein_charset_t used_chars = 0;
-  for (size_t i=0; i < parsed.num_inputs; ++i) {
-    for (const char *p = parsed.inputs[i].buf; *p; ++p) {
+  for (size_t i=0; i < parsed->num_inputs; ++i) {
+    for (const char *p = parsed->inputs[i].buf; *p; ++p) {
       if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z')) {
         mag_ein_charset_add(used_chars, *p);
       }
     }
   }
-  for (const char *p=parsed.output.buf; *p; ++p) {
+  for (const char *p=parsed->output.buf; *p; ++p) {
     if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z')) {
       mag_ein_charset_add(used_chars, *p);
     }
@@ -875,14 +841,14 @@ static mag_status_t mag_ein_compute_path(
   }
   rem_chars[rem_len] = '\0';
   int64_t max_ellipsis_len = 0;
-  for (size_t i=0; i < parsed.num_inputs; ++i) {
-    stat = mag_ein_check_alnum_and_expand_ellipsis(err, &parsed.inputs[i], args[i], i, rem_chars, rem_len, &max_ellipsis_len);
+  for (size_t i=0; i < parsed->num_inputs; ++i) {
+    stat = mag_ein_check_alnum_and_expand_ellipsis(err, &parsed->inputs[i], args[i], i, rem_chars, rem_len, &max_ellipsis_len);
     if (mag_iserr(stat)) return stat;
   }
-  stat = mag_ein_check_alnum_and_expand_ellipsis(err, &parsed.output, NULL, 0, rem_chars, rem_len, &max_ellipsis_len);
+  stat = mag_ein_check_alnum_and_expand_ellipsis(err, &parsed->output, NULL, 0, rem_chars, rem_len, &max_ellipsis_len);
   if (mag_iserr(stat)) return stat;
   mag_ein_charset_t out_set = 0;
-  const char *out_str = parsed.output.buf;
+  const char *out_str = parsed->output.buf;
   size_t out_len = strlen(out_str);
   for (size_t i=0; i < out_len; ++i) {
     char c = out_str[i];
@@ -893,15 +859,14 @@ static mag_status_t mag_ein_compute_path(
   if (mag_unlikely(!((size_t)mag_ein_chatset_len(out_set) == out_len)))
     return mag_set_error(err, MAG_ERR_EINSUM, "einsum: repeated indices are not allowed in the output subscript.");
   mag_ein_dim_map_t dim_map = {0};
-  mag_ein_subscript_t inputs[MAG_EIN_MAX_INPUTS];
-  for (size_t i=0; i < parsed.num_inputs; ++i) {
-    const char *in = parsed.inputs[i].buf;
+  for (size_t i=0; i < parsed->num_inputs; ++i) {
+    const char *in = parsed->inputs[i].buf;
     size_t in_len = strlen(in);
     int64_t ndim = args[i]->meta.coords.rank;
     mag_ein_charset_t in_set = 0;
     for (size_t j=0; j < in_len; ++j)
       mag_ein_charset_add(in_set, in[j]);
-    inputs[i].str = parsed.inputs[i];
+    inputs[i].str = parsed->inputs[i];
     inputs[i].charset = in_set;
     if (mag_unlikely(!(in_len == (size_t)ndim)))
       return mag_set_error(err, MAG_ERR_EINSUM, "einsum: input %zu has %" PRIi64 " dimensions but its subscript has %zu labels.", i, ndim, in_len);
@@ -940,30 +905,30 @@ static mag_status_t mag_ein_compute_path(
     if (mag_unlikely(!mag_ein_charset_has(dim_map.present, out_str[i])))
       return mag_set_error(err, MAG_ERR_EINSUM, "einsum: output subscript '%c' does not appear in any input.", out_str[i]);
   }
-  size_t max_size = mag_ein_term_size(parsed.output.buf, &dim_map);
-  for (size_t i=0; i < parsed.num_inputs; ++i) {
-    size_t s = mag_ein_term_size(parsed.inputs[i].buf, &dim_map);
+  size_t max_size = mag_ein_term_size(parsed->output.buf, &dim_map);
+  for (size_t i=0; i < parsed->num_inputs; ++i) {
+    size_t s = mag_ein_term_size(parsed->inputs[i].buf, &dim_map);
     if (s > max_size)
       max_size = s;
   }
   mag_ein_subscript_t output = {
-    .str = parsed.output,
+    .str = parsed->output,
     .charset = out_set,
   };
   memset(out_heuristics, 0, sizeof(*out_heuristics));
   out_heuristics->max_term = max_size;
   mag_ein_compute_cost_and_scaling(
     inputs,
-    parsed.num_inputs,
+    parsed->num_inputs,
     &output,
     &dim_map,
     &out_heuristics->naive_cost,
     &out_heuristics->naive_scaling
   );
-  memset(out_nodes, 0, sizeof(out_nodes[0]) * MAG_EIN_MAX_INPUTS);
-  if (parsed.num_inputs <= 2) {
-    out_nodes[0].num_inputs = parsed.num_inputs;
-    for (size_t i=0; i < parsed.num_inputs; ++i) {
+  memset(out_nodes, 0, sizeof(out_nodes[0]) * num_args);
+  if (parsed->num_inputs <= 2) {
+    out_nodes[0].num_inputs = parsed->num_inputs;
+    for (size_t i=0; i < parsed->num_inputs; ++i) {
       out_nodes[0].inputs[i] = inputs[i];
       out_nodes[0].positions[i] = (uint32_t)i;
     }
@@ -973,7 +938,7 @@ static mag_status_t mag_ein_compute_path(
     out_heuristics->opt_scaling = out_heuristics->naive_scaling;
     return MAG_OK;
   }
-  uint32_t n = parsed.num_inputs;
+  uint32_t n = parsed->num_inputs;
   mag_ein_charset_t terms[MAG_EIN_MAX_INPUTS];
   for (uint32_t i=0; i < n; ++i)
     terms[i] = inputs[i].charset;
@@ -982,7 +947,25 @@ static mag_status_t mag_ein_compute_path(
     mag_ein_branch_path(terms, n, out_set, &dim_map, n <= MAG_EIN_BB_FULL_INPUTS ? UINT32_MAX : MAG_EIN_BB_NBRANCH, pairs);
   else
     mag_ein_greedy_path(terms, n, out_set, &dim_map, pairs);
-  return mag_ein_build_nodes(err, inputs, n, &output, pairs, n-1, out_nodes, out_num_nodes, &out_heuristics->opt_cost, &out_heuristics->opt_scaling);
+  return mag_ein_build_nodes(err, inputs, n, &output, pairs, n-1, out_nodes, out_num_nodes, &out_heuristics->opt_cost, &out_heuristics->opt_scaling, scratch->list);
+}
+
+static mag_status_t mag_ein_compute_path(
+  mag_error_t *err,
+  char *equation,
+  const mag_tensor_t **args,
+  size_t num_args,
+  mag_ein_path_heuristics_t *out_heuristics,
+  mag_ein_path_node_t *out_nodes,
+  size_t *out_num_nodes
+) {
+  mag_ein_plan_scratch_t *scratch = (*mag_try_alloc)(NULL, sizeof(*scratch), 0);
+  if (mag_unlikely(!scratch))
+    return mag_set_error(err, MAG_ERR_OOM, "einsum: failed to allocate %zu bytes for planning scratch.", sizeof(*scratch));
+  memset(scratch, 0, sizeof(*scratch));
+  mag_status_t stat = mag_ein_compute_path_impl(err, equation, args, num_args, out_heuristics, out_nodes, out_num_nodes, scratch);
+  (*mag_try_alloc)(scratch, 0, 0);
+  return stat;
 }
 
 static bool mag_ein_axes_sorted_by_original_axis(const mag_ein_char_axis_t *xs, int64_t n) {
@@ -1309,10 +1292,11 @@ static mag_status_t mag_ein_plan(
   const mag_tensor_t **args,
   size_t num_args,
   mag_ein_path_heuristics_t *out_heuristics,
-  mag_ein_path_node_t *out_nodes,
+  mag_ein_path_node_t **out_nodes,
   size_t *out_num_nodes
 ) {
   *out_equation = NULL;
+  *out_nodes = NULL;
   size_t len = strlen(equation);
   if (mag_unlikely(!mag_utf8_validate((const uint8_t *)equation, len)))
     return mag_set_error(err, MAG_ERR_EINSUM, "einsum: equation string contains invalid UTF-8.");
@@ -1329,36 +1313,44 @@ static mag_status_t mag_ein_plan(
     (*mag_alloc)(cloned, 0, 0);
     return mag_set_error(err, MAG_ERR_EINSUM, "einsum: equation string is empty.");
   }
-  mag_status_t stat = mag_ein_compute_path(err, cloned, args, num_args, out_heuristics, out_nodes, out_num_nodes);
+  mag_ein_path_node_t *nodes = (*mag_try_alloc)(NULL, num_args*sizeof(*nodes), 0);
+  if (mag_unlikely(!nodes)) {
+    (*mag_alloc)(cloned, 0, 0);
+    return mag_set_error(err, MAG_ERR_OOM, "einsum: failed to allocate %zu path nodes.", num_args);
+  }
+  mag_status_t stat = mag_ein_compute_path(err, cloned, args, num_args, out_heuristics, nodes, out_num_nodes);
   if (mag_iserr(stat)) {
+    (*mag_try_alloc)(nodes, 0, 0);
     (*mag_alloc)(cloned, 0, 0);
     return stat;
   }
   *out_equation = cloned;
+  *out_nodes = nodes;
   return MAG_OK;
 }
 
 mag_status_t mag_einsum_eval(mag_error_t *err, mag_tensor_t **out_result, const char *equation, const mag_tensor_t **args, size_t num_args) {
   mag_ein_path_heuristics_t heuristics = {0};
-  mag_ein_path_node_t nodes[MAG_EIN_MAX_INPUTS];
+  mag_ein_path_node_t *nodes = NULL;
   size_t num_nodes = 0;
   char *cloned = NULL;
-  mag_status_t stat = mag_ein_plan(err, &cloned, equation, args, num_args, &heuristics, nodes, &num_nodes);
+  mag_status_t stat = mag_ein_plan(err, &cloned, equation, args, num_args, &heuristics, &nodes, &num_nodes);
   if (mag_iserr(stat)) return stat;
   #ifdef MAG_DEBUG
     mag_ein_debug_print_path(cloned, &heuristics, nodes, num_nodes);
   #endif
   stat = mag_ein_execute_path(err, out_result, nodes, num_nodes, args, num_args);
+  (*mag_try_alloc)(nodes, 0, 0);
   (*mag_alloc)(cloned, 0, 0);
   return stat;
 }
 
 mag_status_t mag_einsum_path(mag_error_t *err, mag_einsum_path_t *out_path, const char *equation, const mag_tensor_t **args, size_t num_args) {
   mag_ein_path_heuristics_t heuristics = {0};
-  mag_ein_path_node_t nodes[MAG_EIN_MAX_INPUTS];
+  mag_ein_path_node_t *nodes = NULL;
   size_t num_nodes = 0;
   char *cloned = NULL;
-  mag_status_t stat = mag_ein_plan(err, &cloned, equation, args, num_args, &heuristics, nodes, &num_nodes);
+  mag_status_t stat = mag_ein_plan(err, &cloned, equation, args, num_args, &heuristics, &nodes, &num_nodes);
   if (mag_iserr(stat)) return stat;
   (*mag_alloc)(cloned, 0, 0);
   memset(out_path, 0, sizeof(*out_path));
@@ -1372,5 +1364,6 @@ mag_status_t mag_einsum_path(mag_error_t *err, mag_einsum_path_t *out_path, cons
     out_path->steps[i][0] = nodes[i].positions[0];
     out_path->steps[i][1] = nodes[i].num_inputs > 1 ? nodes[i].positions[1] : UINT32_MAX;
   }
+  (*mag_try_alloc)(nodes, 0, 0);
   return MAG_OK;
 }

@@ -5,7 +5,7 @@ import threading
 import pytest
 import torch
 
-from magnetron import dtype, Tensor
+from magnetron import DType, Tensor
 from .common import assert_close_mag_torch, totorch
 
 
@@ -34,13 +34,13 @@ def _run_on_fresh_thread(fn) -> None:
 @pytest.mark.parametrize('n', [1024, 1025, 2048, 4096, 8192, 100000])
 def test_sort_grows_scratch_between_allocations(n: int) -> None:
     def body() -> None:
-        x = Tensor(_distinct(n), dtype=dtype.float32)
+        x = Tensor(_distinct(n), dtype=DType.f32)
         t = totorch(x)
         values, indices = x.sort(dim=0)
         ev, ei = torch.sort(t, dim=0, stable=True)
-        assert_close_mag_torch(values, ev, dtype.float32)
+        assert_close_mag_torch(values, ev, DType.f32)
         assert indices.tolist() == ei.tolist()
-        y = Tensor.empty(64, dtype=dtype.float32)
+        y = Tensor.empty(64, dtype=DType.f32)
         y.fill_(1.0)
         assert y.tolist() == [1.0] * 64
 
@@ -50,11 +50,11 @@ def test_sort_grows_scratch_between_allocations(n: int) -> None:
 @pytest.mark.parametrize('n,k', [(1024, 1024), (4096, 4096), (100000, 1000)])
 def test_topk_grows_scratch_between_allocations(n: int, k: int) -> None:
     def body() -> None:
-        x = Tensor(_distinct(n), dtype=dtype.float32)
+        x = Tensor(_distinct(n), dtype=DType.f32)
         t = totorch(x)
         values, indices = x.topk(k, dim=0)
         ev, ei = torch.topk(t, k, dim=0)
-        assert_close_mag_torch(values, ev, dtype.float32)
+        assert_close_mag_torch(values, ev, DType.f32)
         assert indices.tolist() == ei.tolist()
 
     _run_on_fresh_thread(body)

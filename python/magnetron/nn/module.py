@@ -12,7 +12,7 @@ from collections.abc import Iterator, Callable, MutableMapping
 from collections import OrderedDict
 from collections.abc import Mapping
 from typing import Any
-from .. import Tensor, dtype, no_grad
+from .. import Tensor, DType, no_grad
 
 
 class Parameter(Tensor):
@@ -154,7 +154,7 @@ class Module:
             p.requires_grad = requires_grad
         return self
 
-    def cast(self, dt: dtype.DType) -> Module:
+    def cast(self, dt: DType) -> Module:
         with no_grad():  # the casted tensor must be a fresh leaf, not a node whose backward edge points at the old storage
             for p in self.parameters():
                 p._replace(p.cast(dt))
@@ -190,16 +190,49 @@ class Module:
             fn(mod)
         return self
 
-    def forward(self, *args: Any, **kwargs: Any) -> Tensor:
+    def forward(self, *args: Any, **kwargs: Any) -> Any:
         raise NotImplementedError
 
-    def __call__(self, *args: Any, **kwargs: Any) -> Tensor:
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
         for hook in self._fwd_pre_hooks:
             hook(self, args)
         out = self.forward(*args, **kwargs)
         for hook in self._fwd_hooks:
             hook(self, args, out)
         return out
+
+    def extra_repr(self) -> str:
+        return ''
+
+    def __repr__(self) -> str:
+        name = type(self).__name__
+        extra = self.extra_repr()
+        children = self._child_repr_lines()
+        if not children and '\n' not in extra:
+            return f'{name}({extra})'
+        lines = (extra.split('\n') if extra else []) + children
+        body = '\n'.join('  ' + _indent(line) for line in lines)
+        return f'{name}(\n{body}\n)'
+
+    def _child_repr_lines(self) -> list[str]:
+        children = [(name, repr(child)) for name, child in self.named_children()]
+        lines: list[str] = []
+        i = 0
+        while i < len(children):
+            j = i + 1
+            while j < len(children) and children[j][1] == children[i][1]:
+                j += 1
+            name, rep = children[i]
+            if j - i > 1:
+                lines.append(f'({name}-{children[j - 1][0]}): {j - i} x {rep}')
+            else:
+                lines.append(f'({name}): {rep}')
+            i = j
+        return lines
+
+
+def _indent(s: str, n: int = 2) -> str:
+    return s.replace('\n', '\n' + ' ' * n)
 
 
 class ModuleList(Module, list[Module]):

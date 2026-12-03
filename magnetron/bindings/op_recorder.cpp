@@ -88,7 +88,7 @@ namespace mag::bindings {
       fmt_shape_tuple(shape_ss, tensor->meta.coords.shape);
       fmt_shape_tuple(strides_ss, tensor->meta.coords.strides);
     }
-    std::string dtype = count ? std::string{mag_type_trait(data[0]->meta.dtype)->short_name} : "?";
+    std::string dtype = count ? std::string{mag_type_trait(data[0]->meta.dtype)->name} : "?";
     std::string kind {};
     if (opcode == MAG_OP_MATMUL && count == 2) {
       auto mmt = mag_matmul_type_detect(data[0], data[1]);

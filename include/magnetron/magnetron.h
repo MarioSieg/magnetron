@@ -38,7 +38,7 @@ extern "C" {
 #define mag_ver_major(v) ((v)/10000u)
 #define mag_ver_minor(v) (((v)/100u)%100u)
 #define mag_ver_patch(v) ((v)%100u)
-#define MAG_VERSION mag_ver_encode(0, 2, 3)
+#define MAG_VERSION mag_ver_encode(0, 2, 4)
 #define MAG_SNAPSHOT_VERSION mag_ver_encode(0, 3, 0)
 
 typedef enum mag_log_level_t {
@@ -371,8 +371,7 @@ extern MAG_EXPORT bool mag_promote_type(mag_dtype_t *out, mag_dtype_t lhs, mag_d
  * Static properties of a data type.
  */
 typedef struct mag_type_traits_t {
-  const char *name;           /* Name of the data type. eg. bfloat16 */
-  const char *short_name;     /* Short name of the data type. eg. bf16 */
+  const char *name;           /* Name of the data type. eg. bf16 */
   size_t size;                /* Size of the data type in bytes. Must be a power of two. */
   size_t alignment;           /* CPU Alignment of the data type in bytes. Must be a power of two. */
   mag_scalar_t min_val;       /* Minimum finite value representable by this data type, as a scalar. For integer types, this is the smallest integer. For floating point types, this is the smallest normalized positive value. */
@@ -705,6 +704,29 @@ extern MAG_EXPORT mag_status_t mag_empty_scalar(
  * @return MAG_OK on success, an error status otherwise.
  */
 extern MAG_EXPORT mag_status_t mag_scalar(
+  mag_error_t *err,
+  mag_tensor_t **out_result,
+  mag_context_t *ctx,
+  mag_dtype_t type,
+  mag_scalar_t value,
+  mag_device_id_t device
+);
+
+/**
+ * Get a shared, immutable rank-0 tensor holding @p value, for use as an operand (x * 0.5, x + eps, clamp bounds, ...).
+ * Identical constants (same device, dtype and value bits) are cached by the context, so after the first call there is
+ * no allocation and no fill kernel. Its storage is read-only: any op that would write it fails at dispatch.
+ * Use mag_scalar for a tensor of your own.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_result Receives the shared tensor; the caller owns one reference.
+ * @param ctx Owning context.
+ * @param type Element data type.
+ * @param value Value, converted to @p type.
+ * @param device Device the tensor lives on.
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_scalar_const(
   mag_error_t *err,
   mag_tensor_t **out_result,
   mag_context_t *ctx,
@@ -2719,6 +2741,26 @@ extern MAG_EXPORT mag_status_t mag_silu(mag_error_t *err, mag_tensor_t **out_res
 extern MAG_EXPORT mag_status_t mag_silu_(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x);
 
 /**
+ * Compute softplus, log(1 + exp(x)) element-wise, evaluated stably as max(x, 0) + log1p(exp(-|x|)).
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_result Receives the result; the caller owns one reference.
+ * @param x Floating point input.
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_softplus(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x);
+
+/**
+ * Compute softplus, log(1 + exp(x)) element-wise, in place.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_result Receives @p x with one more reference.
+ * @param x Floating point input, overwritten.
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_softplus_(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x);
+
+/**
  * Compute the ReLU activation, max(x, 0) element-wise.
  *
  * @param err Error output; set when the call fails.
@@ -2966,6 +3008,63 @@ extern MAG_EXPORT mag_status_t mag_pow_scalar_(mag_error_t *err, mag_tensor_t **
  * @return MAG_OK on success, an error status otherwise.
  */
 extern MAG_EXPORT mag_status_t mag_matmul(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *y);
+
+/**
+ * Fused RMS normalization over the last dim: out = x / sqrt(mean(x^2) + eps) * (weight_offset + weight).
+ * Accumulates in float32 and returns the dtype of @p x. One kernel replaces the cast, square, mean, add, rsqrt and
+ * multiply chain. weight_offset = 1 gives the (1 + w) form used by Gemma and Qwen3.5. Differentiable in x and weight.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_result Receives the result, shape and dtype of @p x; the caller owns one reference.
+ * @param x Floating point input of rank >= 1.
+ * @param weight Optional 1D gain of size x.shape[-1], cast to the dtype of @p x if it differs. NULL only normalizes.
+ * @param eps Added to the mean square before the square root, must be >= 0.
+ * @param weight_offset Added to @p weight, ignored when @p weight is NULL (no scaling at all).
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_rms_norm(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *weight, double eps, double weight_offset);
+
+/**
+ * Fused gated RMS normalization over the last dim: out = rms_norm(x, weight, eps, weight_offset) * silu(gate).
+ * One kernel, float32 throughout with a single rounding to the dtype of @p x (the unfused chain rounds after the norm).
+ * This is the output norm of Gated DeltaNet / Qwen3.5 linear attention. Differentiable in x, weight and gate.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_result Receives the result, shape and dtype of @p x; the caller owns one reference.
+ * @param x Floating point input of rank >= 1.
+ * @param weight Optional 1D gain of size x.shape[-1], cast to the dtype of @p x if it differs.
+ * @param gate Floating point tensor of the same shape as @p x, cast to the dtype of @p x if it differs. NULL is plain rms_norm.
+ * @param eps Added to the mean square before the square root, must be >= 0.
+ * @param weight_offset Added to @p weight, ignored when @p weight is NULL.
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_rms_norm_gated(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *weight, mag_tensor_t *gate, double eps, double weight_offset);
+
+/**
+ * Fused SwiGLU gating, silu(x) * y element-wise with broadcasting, computed in float32 and rounded once.
+ * Replaces the silu + mul pair of gated MLPs (Llama, Qwen) and skips the silu temporary. Differentiable in x and y.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_result Receives the result in the promoted floating point dtype of @p x and @p y; the caller owns one reference.
+ * @param x Gate input, passed through silu.
+ * @param y Linear (up projection) input.
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_swiglu(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *y);
+
+/**
+ * L2 normalization along @p dim: out = x * rsqrt(sum(x^2) + eps), accumulated in float32, dtype of @p x.
+ * This is the eps-inside-the-root form used by linear attention (FLA, Gated DeltaNet), not torch's x / max(||x||, eps).
+ * Runs the fused RMS norm kernel with the sum of squares unscaled. Differentiable.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_result Receives the result, shape and dtype of @p x; the caller owns one reference.
+ * @param x Floating point input of rank >= 1.
+ * @param dim Dimension to normalize, negative counts from the end.
+ * @param eps Added to the sum of squares before the square root, must be >= 0.
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_l2_norm(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, int64_t dim, double eps);
 
 /**
  * Reduce @p x to the shape of @p y by summing over broadcast dims. This is the adjoint of broadcasting and repeating.
@@ -3765,6 +3864,140 @@ extern MAG_EXPORT mag_status_t mag_einsum(
 );
 
 /**
+ * Compute the zeroth-order modified Bessel function of the first kind element-wise.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_result Receives the result tensor; the caller owns one reference.
+ * @param x Floating-point input tensor.
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_i0(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x);
+
+/**
+ * Create a 1-D Hann window.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_result Receives the result tensor; the caller owns one reference.
+ * @param ctx Owning context.
+ * @param type Floating-point data type.
+ * @param n Window length, >= 0.
+ * @param periodic True for a periodic window (spectral analysis), false for a symmetric one (filter design).
+ * @param device Device the tensor is allocated on.
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_hann_window(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, int64_t n, bool periodic, mag_device_id_t device);
+
+/**
+ * Create a 1-D generalized Hamming window: alpha - beta*cos(2*pi*t/N). Parameters as for mag_hann_window, plus:
+ *
+ * @param alpha Constant coefficient (0.54 for the classic Hamming window).
+ * @param beta Cosine coefficient (0.46 for the classic Hamming window).
+ */
+extern MAG_EXPORT mag_status_t mag_hamming_window(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, int64_t n, bool periodic, double alpha, double beta, mag_device_id_t device);
+
+/**
+ * Create a 1-D Blackman window. Parameters as for mag_hann_window.
+ */
+extern MAG_EXPORT mag_status_t mag_blackman_window(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, int64_t n, bool periodic, mag_device_id_t device);
+
+/**
+ * Create a 1-D Bartlett (triangular) window. Parameters as for mag_hann_window.
+ */
+extern MAG_EXPORT mag_status_t mag_bartlett_window(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, int64_t n, bool periodic, mag_device_id_t device);
+
+/**
+ * Create a 1-D Kaiser window.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_result Receives the result tensor; the caller owns one reference.
+ * @param ctx Owning context.
+ * @param type Floating-point data type.
+ * @param n Window length, >= 0.
+ * @param beta Shape parameter.
+ * @param periodic True for a periodic window, false for a symmetric one.
+ * @param device Device the tensor is allocated on.
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_kaiser_window(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, int64_t n, double beta, bool periodic, mag_device_id_t device);
+
+/**
+ * Complex discrete Fourier transform along one dim, with split real and imaginary parts.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_re Receives the real part; the caller owns one reference.
+ * @param out_im Receives the imaginary part; the caller owns one reference.
+ * @param xr Real part of the floating-point input.
+ * @param xi Imaginary part, same shape and dtype as @p xr; NULL for a purely real input.
+ * @param dim Transform axis; negative values count from the end.
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_fft(mag_error_t *err, mag_tensor_t **out_re, mag_tensor_t **out_im, mag_tensor_t *xr, mag_tensor_t *xi, int64_t dim);
+
+/**
+ * Inverse complex discrete Fourier transform along one dim. Parameters as for mag_fft, except that @p xi is required.
+ */
+extern MAG_EXPORT mag_status_t mag_ifft(mag_error_t *err, mag_tensor_t **out_re, mag_tensor_t **out_im, mag_tensor_t *xr, mag_tensor_t *xi, int64_t dim);
+
+/**
+ * Real-input discrete Fourier transform along one dim. The output holds the n/2+1 non-negative frequency bins.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_re Receives the real part; the caller owns one reference.
+ * @param out_im Receives the imaginary part; the caller owns one reference.
+ * @param x Real floating-point input.
+ * @param dim Transform axis; negative values count from the end.
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_rfft(mag_error_t *err, mag_tensor_t **out_re, mag_tensor_t **out_im, mag_tensor_t *x, int64_t dim);
+
+/**
+ * Inverse of mag_rfft.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_result Receives the real signal of length @p n along @p dim; the caller owns one reference.
+ * @param xr Real part with n/2+1 bins along @p dim.
+ * @param xi Imaginary part, same shape and dtype as @p xr.
+ * @param n Output signal length, > 0.
+ * @param dim Transform axis; negative values count from the end.
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_irfft(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *xr, mag_tensor_t *xi, int64_t n, int64_t dim);
+
+/** Window applied to the sinc interpolation kernel of mag_resample. */
+typedef enum mag_resample_window_t {
+  /** Squared-cosine (Hann) window. */
+  MAG_RESAMPLE_WINDOW_HANN = 0,
+  /** Kaiser window, shaped by beta. */
+  MAG_RESAMPLE_WINDOW_KAISER = 1,
+} mag_resample_window_t;
+
+/**
+ * Resample a signal along its last dim with a windowed-sinc polyphase filter.
+ *
+ * @param err Error output; set when the call fails.
+ * @param out_result Receives the resampled tensor; the caller owns one reference.
+ * @param x Floating-point input with rank >= 1; time runs along the last dim.
+ * @param orig_freq Original sample rate, > 0.
+ * @param new_freq Target sample rate, > 0.
+ * @param lowpass_filter_width Filter half-width in zero crossings, > 0.
+ * @param rolloff Lowpass cutoff as a fraction of the Nyquist frequency, in (0, 1].
+ * @param window Window applied to the sinc kernel.
+ * @param beta Kaiser shape parameter; ignored for MAG_RESAMPLE_WINDOW_HANN.
+ * @return MAG_OK on success, an error status otherwise.
+ */
+extern MAG_EXPORT mag_status_t mag_resample(
+  mag_error_t *err,
+  mag_tensor_t **out_result,
+  mag_tensor_t *x,
+  int64_t orig_freq,
+  int64_t new_freq,
+  int64_t lowpass_filter_width,
+  double rolloff,
+  mag_resample_window_t window,
+  double beta
+);
+
+/**
  * Create a view of @p tensor that is cut off from the autograd graph and does not require grad.
  *
  * @param err Error output; set when the call fails.
@@ -4026,6 +4259,15 @@ extern MAG_EXPORT bool mag_tensor_is_permuted(const mag_tensor_t *tensor);
 extern MAG_EXPORT bool mag_tensor_is_contiguous(const mag_tensor_t *tensor);
 
 /**
+ * Check whether the tensor's memory may be written (false for shared scalar constants and read-only borrowed buffers).
+ * Ops that would write a read-only tensor fail at dispatch.
+ *
+ * @param tensor Tensor to query.
+ * @return true if the property holds, false otherwise.
+ */
+extern MAG_EXPORT bool mag_tensor_is_writable(const mag_tensor_t *tensor);
+
+/**
  * Check whether the tensor can be viewed with the given shape without copying.
  *
  * @param tensor Tensor to query.
@@ -4129,7 +4371,7 @@ extern MAG_EXPORT mag_status_t mag_tensor_item(
 );
 
 /**
- * Format the tensor contents and metadata as a string.
+ * Format the tensor contents as a string.
  *
  * @param tensor Tensor to format; may reside on any device.
  * @param head Elements shown at the start of each truncated dim; negative selects the default.
@@ -4537,10 +4779,10 @@ extern MAG_EXPORT mag_status_t mag_comm_all_to_all_v(
   mag_communicator_t *comm,
   mag_tensor_t *out,
   mag_tensor_t *in,
-  const size_t *send_counts,
-  const size_t *send_offsets,
-  const size_t *recv_counts,
-  const size_t *recv_offsets
+  mag_tensor_t *send_counts,
+  mag_tensor_t *send_offsets,
+  mag_tensor_t *recv_counts,
+  mag_tensor_t *recv_offsets
 );
 
 /**

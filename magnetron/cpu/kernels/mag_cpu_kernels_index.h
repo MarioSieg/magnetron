@@ -36,11 +36,18 @@
       int64_t cur_k, cur_j, cur_o; \
       { int64_t tmp = ra; cur_k = tmp % inner; tmp /= inner; cur_j = tmp % out_ax; cur_o = tmp / out_ax; } \
       if (inner == 1) { \
-        for (int64_t flat = ra; flat < rb; ++flat) { \
-          int64_t g = bi[flat]; \
-          mag_index_wrap_or_fail("gather", g, ax); \
-          br[flat] = bx[cur_o*ax + g]; \
-          if (++cur_j == out_ax) { cur_j = 0; ++cur_o; } \
+        for (int64_t flat = ra; flat < rb; ) { \
+          int64_t seg = mag_vmin(rb - flat, out_ax - cur_j); \
+          const T *row = bx + cur_o*ax; \
+          const int64_t *pi = bi + flat; \
+          T *po = br + flat; \
+          uint64_t bad = 0; \
+          for (int64_t t=0; t < seg; ++t) { int64_t g = pi[t]; g += g < 0 ? ax : 0; bad |= (uint64_t)g >= (uint64_t)ax; po[t] = row[bad ? 0 : g]; } \
+          if (mag_unlikely(bad)) { \
+            for (int64_t t=0; t < seg; ++t) { int64_t g = pi[t]; mag_index_wrap_or_fail("gather", g, ax); } \
+          } \
+          flat += seg; \
+          cur_j = 0; ++cur_o; \
         } \
       } else { \
         for (int64_t flat = ra; flat < rb; ++flat) { \
@@ -166,7 +173,7 @@ mag_gen_stub_embedding(int64_t, int64)
 
 #undef mag_gen_stub_embedding
 
-#define mag_gen_stub_index_add(T, TF, CVT, ACC_T, MUL, FROM_ACC) \
+#define mag_gen_stub_index_add(T, TF, CVT, ACC_T, MUL, FROM_ACC, IS_F32) \
   static MAG_HOTPROC mag_status_t mag_index_add_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     (void)payload; \
     mag_tensor_t *r = payload->cmd->out[0]; \
@@ -182,11 +189,64 @@ mag_gen_stub_embedding(int64_t, int64)
     int64_t ra = r->meta.coords.rank; \
     int64_t rra = r->meta.coords.shape[ax]; \
     int64_t total = src->meta.numel; \
-    if (payload->thread_idx != 0) return MAG_OK; \
-    for (int64_t j=0; j < idx->meta.numel; ++j) {\
-      int64_t g = bi[j*idx->meta.coords.strides[0]]; \
+    int64_t nidx = idx->meta.numel; \
+    int64_t ist = idx->meta.coords.strides[0]; \
+    for (int64_t j=0; j < nidx; ++j) {\
+      int64_t g = bi[j*ist]; \
       mag_index_wrap_or_fail("index_add_", g, rra); \
     } \
+    if (mag_likely(mag_tensor_is_contiguous(r) && mag_tensor_is_contiguous(src) && nidx > 0)) { \
+      int64_t inner = 1, outer = 1; \
+      for (int64_t d=ax+1; d < ra; ++d) inner *= r->meta.coords.shape[d]; \
+      for (int64_t d=0; d < ax; ++d) outer *= r->meta.coords.shape[d]; \
+      int64_t tc = payload->thread_num, ti = payload->thread_idx; \
+      if (inner >= 64) { \
+        int64_t rows = outer*rra; \
+        int64_t ch = (rows + tc - 1)/tc; \
+        int64_t wa = mag_vmin(ti*ch, rows), wb = mag_vmin(wa + ch, rows); \
+        for (int64_t o = wa/rra; o*rra < wb; ++o) { \
+          int64_t ga = mag_vmax((int64_t)0, wa - o*rra), gb = mag_vmin(rra, wb - o*rra); \
+          T *rbase = bs + o*rra*inner; \
+          const T *sbase = bx + o*nidx*inner; \
+          for (int64_t j=0; j < nidx; ++j) { \
+            int64_t g = bi[j*ist]; \
+            if (g < 0) g += rra; \
+            if (g < ga || g >= gb) continue; \
+            T *pd = rbase + g*inner; \
+            const T *ps = sbase + j*inner; \
+            if (alpha == 1.0 && (IS_F32)) { \
+              for (int64_t k=0; k < inner; ++k) pd[k] = FROM_ACC((float)CVT(pd[k]) + (float)CVT(ps[k])); \
+            } else { \
+              for (int64_t k=0; k < inner; ++k) pd[k] = FROM_ACC((ACC_T)(CVT(pd[k])) + (ACC_T)(MUL(CVT(ps[k]), alpha))); \
+            } \
+          } \
+        } \
+        return MAG_OK; \
+      } \
+      int64_t work = outer*inner; \
+      int64_t ch = (work + tc - 1)/tc; \
+      int64_t wa = mag_vmin(ti*ch, work), wb = mag_vmin(wa + ch, work); \
+      for (int64_t w=wa; w < wb; ) { \
+        int64_t o = w/inner, k0 = w - o*inner; \
+        int64_t k1 = mag_vmin(inner, k0 + (wb - w)); \
+        T *rbase = bs + o*rra*inner; \
+        const T *sbase = bx + o*nidx*inner; \
+        for (int64_t j=0; j < nidx; ++j) { \
+          int64_t g = bi[j*ist]; \
+          if (g < 0) g += rra; \
+          T *pd = rbase + g*inner; \
+          const T *ps = sbase + j*inner; \
+          if (alpha == 1.0 && (IS_F32)) { \
+            for (int64_t k=k0; k < k1; ++k) pd[k] = FROM_ACC((float)CVT(pd[k]) + (float)CVT(ps[k])); \
+          } else { \
+            for (int64_t k=k0; k < k1; ++k) pd[k] = FROM_ACC((ACC_T)(CVT(pd[k])) + (ACC_T)(MUL(CVT(ps[k]), alpha))); \
+          } \
+        } \
+        w += k1 - k0; \
+      } \
+      return MAG_OK; \
+    } \
+    if (payload->thread_idx != 0) return MAG_OK; \
     for (int64_t flat=0; flat < total; ++flat) { \
       int64_t tmp = flat; \
       int64_t sc[MAG_MAX_DIMS]; \
@@ -213,18 +273,18 @@ mag_gen_stub_embedding(int64_t, int64)
 #define mag_index_add_mul_float(x, a) ((double)(x)*(a))
 #define mag_index_add_mul_int(x, a) ((int64_t)(x)*(int64_t)(a))
 
-mag_gen_stub_index_add(float, float32, mag_cvt_nop, double, mag_index_add_mul_float, mag_cvt_nop)
-mag_gen_stub_index_add(mag_float16_t, float16, mag_float16_to_float32, float, mag_index_add_mul_float, mag_float32_to_float16)
-mag_gen_stub_index_add(mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, float, mag_index_add_mul_float, mag_float32_to_bfloat16)
-mag_gen_stub_index_add(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, float, mag_index_add_mul_float, mag_float32_to_float8_e4m3fn)
-mag_gen_stub_index_add(uint8_t, uint8, mag_cvt_nop, int64_t, mag_index_add_mul_int, mag_cvt_nop)
-mag_gen_stub_index_add(int8_t, int8, mag_cvt_nop, int64_t, mag_index_add_mul_int, mag_cvt_nop)
-mag_gen_stub_index_add(uint16_t, uint16, mag_cvt_nop, int64_t, mag_index_add_mul_int, mag_cvt_nop)
-mag_gen_stub_index_add(int16_t, int16, mag_cvt_nop, int64_t, mag_index_add_mul_int, mag_cvt_nop)
-mag_gen_stub_index_add(uint32_t, uint32, mag_cvt_nop, int64_t, mag_index_add_mul_int, mag_cvt_nop)
-mag_gen_stub_index_add(int32_t, int32, mag_cvt_nop, int64_t, mag_index_add_mul_int, mag_cvt_nop)
-mag_gen_stub_index_add(uint64_t, uint64, mag_cvt_nop, int64_t, mag_index_add_mul_int, mag_cvt_nop)
-mag_gen_stub_index_add(int64_t, int64, mag_cvt_nop, int64_t, mag_index_add_mul_int, mag_cvt_nop)
+mag_gen_stub_index_add(float, float32, mag_cvt_nop, double, mag_index_add_mul_float, mag_cvt_nop, 1)
+mag_gen_stub_index_add(mag_float16_t, float16, mag_float16_to_float32, float, mag_index_add_mul_float, mag_float32_to_float16, 0)
+mag_gen_stub_index_add(mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, float, mag_index_add_mul_float, mag_float32_to_bfloat16, 0)
+mag_gen_stub_index_add(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, float, mag_index_add_mul_float, mag_float32_to_float8_e4m3fn, 0)
+mag_gen_stub_index_add(uint8_t, uint8, mag_cvt_nop, int64_t, mag_index_add_mul_int, mag_cvt_nop, 0)
+mag_gen_stub_index_add(int8_t, int8, mag_cvt_nop, int64_t, mag_index_add_mul_int, mag_cvt_nop, 0)
+mag_gen_stub_index_add(uint16_t, uint16, mag_cvt_nop, int64_t, mag_index_add_mul_int, mag_cvt_nop, 0)
+mag_gen_stub_index_add(int16_t, int16, mag_cvt_nop, int64_t, mag_index_add_mul_int, mag_cvt_nop, 0)
+mag_gen_stub_index_add(uint32_t, uint32, mag_cvt_nop, int64_t, mag_index_add_mul_int, mag_cvt_nop, 0)
+mag_gen_stub_index_add(int32_t, int32, mag_cvt_nop, int64_t, mag_index_add_mul_int, mag_cvt_nop, 0)
+mag_gen_stub_index_add(uint64_t, uint64, mag_cvt_nop, int64_t, mag_index_add_mul_int, mag_cvt_nop, 0)
+mag_gen_stub_index_add(int64_t, int64, mag_cvt_nop, int64_t, mag_index_add_mul_int, mag_cvt_nop, 0)
 
 #undef mag_index_add_mul_int
 #undef mag_index_add_mul_float
@@ -255,16 +315,28 @@ mag_gen_stub_index_add(int64_t, int64, mag_cvt_nop, int64_t, mag_index_add_mul_i
     int64_t xst = src->meta.coords.strides[axis]; \
     int64_t rst = r->meta.coords.strides[axis]; \
     int64_t c[MAG_MAX_DIMS]; \
-    for (int64_t pass=0; pass < 2; ++pass)\
     for (int64_t row=ra; row < rb; ++row) { \
       int64_t rem = row; \
       for (int64_t d = rank-1; d >= 0; --d) { if (d == axis) continue; c[d] = rem % idx->meta.coords.shape[d]; rem /= idx->meta.coords.shape[d]; } \
       int64_t idx_row = 0, src_row = 0, dst_row = 0; \
       for (int64_t d=0; d < rank; ++d) { if (d == axis) continue; idx_row += c[d]*idx->meta.coords.strides[d]; src_row += c[d]*src->meta.coords.strides[d]; dst_row += c[d]*r->meta.coords.strides[d]; } \
+      uint64_t bad = 0; \
+      for (int64_t j=0; j < s_axis; ++j) { int64_t g = bi[idx_row + j*ist]; g += g < 0 ? self_ax : 0; bad |= (uint64_t)g >= (uint64_t)self_ax; } \
+      if (mag_unlikely(bad)) for (int64_t j=0; j < s_axis; ++j) { int64_t g = bi[idx_row + j*ist]; mag_index_wrap_or_fail("scatter", g, self_ax); } \
+      if (ist == 1 && xst == 1 && rst == 1) { \
+        const int64_t *pi = bi + idx_row; \
+        for (int64_t j=0; j < s_axis; ++j) { \
+          int64_t g = pi[j]; \
+          g += g < 0 ? self_ax : 0; \
+          int64_t dst_off = dst_row + g; \
+          int64_t src_off = src_row + j; \
+          OP; \
+        } \
+        continue; \
+      } \
       for (int64_t j=0; j < s_axis; ++j) { \
         int64_t g = bi[idx_row + j*ist]; \
-        mag_index_wrap_or_fail("scatter", g, self_ax); \
-        if (!pass) continue; \
+        g += g < 0 ? self_ax : 0; \
         int64_t dst_off = dst_row + g*rst; \
         int64_t src_off = src_row + j*xst; \
         mag_bnd_chk(bs+dst_off, r->storage->base, r->storage->size); \
@@ -299,7 +371,7 @@ mag_gen_stub_scatter(int64_t, int64)
     mag_gen_stub_scatter_body(T, bs[dst_off] = FROM_ACC((ACC_T)(CVT(bs[dst_off])) + (ACC_T)(CVT(bx[src_off])))) \
   }
 
-mag_gen_stub_scatter_add(float, float32, mag_cvt_nop, double, mag_cvt_nop)
+mag_gen_stub_scatter_add(float, float32, mag_cvt_nop, float, mag_cvt_nop)
 mag_gen_stub_scatter_add(mag_float16_t, float16, mag_float16_to_float32, float, mag_float32_to_float16)
 mag_gen_stub_scatter_add(mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, float, mag_float32_to_bfloat16)
 mag_gen_stub_scatter_add(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, float, mag_float32_to_float8_e4m3fn)

@@ -9,11 +9,11 @@ from ..common import *
 
 _NAN = float('nan')
 _INF = float('inf')
-_HALF_FLOATS = (dtype.float32, dtype.float16, dtype.bfloat16)
+_HALF_FLOATS = (DType.f32, DType.f16, DType.bf16)
 
 
 def _i64(data: Any, device: str) -> Tensor:
-    return Tensor(data, dtype=dtype.int64, device=device)
+    return Tensor(data, dtype=DType.i64, device=device)
 
 
 def _same(r: Tensor | tuple, ref: torch.Tensor | tuple) -> None:
@@ -42,10 +42,10 @@ def test_empty_reduction_yields_identity_like_torch(device: str, op: str, shape:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_empty_reduction_integer_and_logical(device: str) -> None:
-    assert Tensor.zeros(0, dtype=dtype.int32, device=device).sum().item() == 0
-    assert Tensor.zeros(0, dtype=dtype.int32, device=device).prod().item() == 1
-    assert Tensor.zeros(0, dtype=dtype.boolean, device=device).any().item() is False
-    assert Tensor.zeros(0, dtype=dtype.boolean, device=device).all().item() is True
+    assert Tensor.zeros(0, dtype=DType.i32, device=device).sum().item() == 0
+    assert Tensor.zeros(0, dtype=DType.i32, device=device).prod().item() == 1
+    assert Tensor.zeros(0, dtype=DType.bool, device=device).any().item() is False
+    assert Tensor.zeros(0, dtype=DType.bool, device=device).all().item() is True
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -68,7 +68,7 @@ def test_empty_reduction_backward(device: str) -> None:
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _HALF_FLOATS, ids=[d.name for d in _HALF_FLOATS])
 @pytest.mark.parametrize('op', ['max', 'min', 'amax', 'amin', 'argmax', 'argmin'])
-def test_extremum_reduction_propagates_nan_like_torch(device: str, dt: dtype.DType, op: str) -> None:
+def test_extremum_reduction_propagates_nan_like_torch(device: str, dt: DType, op: str) -> None:
     vals = [float(i % 7) - 3.0 for i in range(41)]  # Long enough for the SIMD paths
     vals[17] = _NAN
     vals[29] = _NAN
@@ -95,28 +95,28 @@ def test_max_dim_with_nan_returns_first_nan_like_torch(device: str) -> None:
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', _HALF_FLOATS, ids=[d.name for d in _HALF_FLOATS])
 @pytest.mark.parametrize('data', [[[-_INF, -_INF], [0.0, 1.0]], [[_NAN, 1.0, 2.0]], [[_INF, 1.0]], [[-_INF, 0.0, 0.0]], [[-_INF] * 37]])
-def test_softmax_non_finite_rows_like_torch(device: str, dt: dtype.DType, data: list) -> None:
+def test_softmax_non_finite_rows_like_torch(device: str, dt: DType, data: list) -> None:
     x = Tensor(data, dtype=dt, device=device)
     _same(x.softmax(), totorch(x).softmax(-1))
 
 
 _SCALAR_PROMOTION_CASES = (
-    (dtype.int32, lambda a: a * 1.5),
-    (dtype.int32, lambda a: 1.5 * a),
-    (dtype.int32, lambda a: a + 1),
-    (dtype.uint8, lambda a: a - 1.0),
-    (dtype.int64, lambda a: a / 2),
-    (dtype.int32, lambda a: a // 2.0),
-    (dtype.int32, lambda a: a**0.5),
-    (dtype.int32, lambda a: a > 1.5),
-    (dtype.int32, lambda a: a == 2.0),
-    (dtype.float16, lambda a: a * 2.5),
-    (dtype.bfloat16, lambda a: a + 1),
-    (dtype.boolean, lambda a: a + 1),
-    (dtype.boolean, lambda a: a * 2.0),
-    (dtype.int32, lambda a: a.clamp(1.5, 3.5)),
-    (dtype.int32, lambda a: a.clamp_min(1.5)),
-    (dtype.int32, lambda a: a.clamp_max(2.5)),
+    (DType.i32, lambda a: a * 1.5),
+    (DType.i32, lambda a: 1.5 * a),
+    (DType.i32, lambda a: a + 1),
+    (DType.u8, lambda a: a - 1.0),
+    (DType.i64, lambda a: a / 2),
+    (DType.i32, lambda a: a // 2.0),
+    (DType.i32, lambda a: a**0.5),
+    (DType.i32, lambda a: a > 1.5),
+    (DType.i32, lambda a: a == 2.0),
+    (DType.f16, lambda a: a * 2.5),
+    (DType.bf16, lambda a: a + 1),
+    (DType.bool, lambda a: a + 1),
+    (DType.bool, lambda a: a * 2.0),
+    (DType.i32, lambda a: a.clamp(1.5, 3.5)),
+    (DType.i32, lambda a: a.clamp_min(1.5)),
+    (DType.i32, lambda a: a.clamp_max(2.5)),
 )
 
 
@@ -124,7 +124,7 @@ _SCALAR_PROMOTION_CASES = (
 @pytest.mark.parametrize('case', range(len(_SCALAR_PROMOTION_CASES)))
 def test_python_scalar_promotion_like_torch(device: str, case: int) -> None:
     dt, fn = _SCALAR_PROMOTION_CASES[case]
-    data = [True, False, True] if dt == dtype.boolean else [1, 2, 4]
+    data = [True, False, True] if dt == DType.bool else [1, 2, 4]
     x = Tensor(data, dtype=dt, device=device)
     _same(fn(x), fn(totorch(x)))
 
@@ -132,22 +132,22 @@ def test_python_scalar_promotion_like_torch(device: str, case: int) -> None:
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_where_promotes_scalar_like_torch(device: str) -> None:
     cond = Tensor([True, False], device=device)
-    x = Tensor([1, 2], dtype=dtype.int32, device=device)
+    x = Tensor([1, 2], dtype=DType.i32, device=device)
     _same(Tensor.where(cond, x, 1.5), torch.where(totorch(cond), totorch(x), 1.5))
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_inplace_float_scalar_into_int_raises_like_torch(device: str) -> None:
-    x = Tensor([1, 2], dtype=dtype.int32, device=device)
+    x = Tensor([1, 2], dtype=DType.i32, device=device)
     with pytest.raises(RuntimeError):
         x *= 1.5
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('op', ['cusum', 'cuprod'])
-@pytest.mark.parametrize('dt', (dtype.int8, dtype.uint8, dtype.int32, dtype.boolean), ids=['int8', 'uint8', 'int32', 'boolean'])
-def test_integer_scans_widen_to_int64_like_torch(device: str, op: str, dt: dtype.DType) -> None:
-    data = [True, True, False, True] if dt == dtype.boolean else [100, 100, 0, 3]
+@pytest.mark.parametrize('dt', (DType.i8, DType.u8, DType.i32, DType.bool), ids=['int8', 'uint8', 'int32', 'boolean'])
+def test_integer_scans_widen_to_int64_like_torch(device: str, op: str, dt: DType) -> None:
+    data = [True, True, False, True] if dt == DType.bool else [100, 100, 0, 3]
     x = Tensor(data, dtype=dt, device=device)
     _same(getattr(x, op)(0), getattr(totorch(x), 'cumsum' if op == 'cusum' else 'cumprod')(0))
 
@@ -156,9 +156,9 @@ _BIN_OPS = ('__add__', '__sub__', '__mul__', '__truediv__', '__floordiv__', '__m
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', (dtype.float32, dtype.float16, dtype.int64, dtype.int32, dtype.uint8), ids=['float32', 'float16', 'int64', 'int32', 'uint8'])
+@pytest.mark.parametrize('dt', (DType.f32, DType.f16, DType.i64, DType.i32, DType.u8), ids=['float32', 'float16', 'int64', 'int32', 'uint8'])
 @pytest.mark.parametrize('op', _BIN_OPS)
-def test_binary_expanded_with_scalar_operand(device: str, dt: dtype.DType, op: str) -> None:
+def test_binary_expanded_with_scalar_operand(device: str, dt: DType, op: str) -> None:
     x = Tensor([[1], [2]], dtype=dt, device=device).expand(2, 3)
     tx = totorch(x)
     for rhs, trhs in ((Tensor(3, dtype=dt, device=device), torch.tensor(3, dtype=totorch_dtype(dt))), (3, 3)):
@@ -175,7 +175,7 @@ def test_empty_slices_like_torch(device: str) -> None:
     _same(x[:, 2:2], tx[:, 2:2])
     _same(x[5:], tx[5:])
     _same(x.narrow(1, 4, 0), tx.narrow(1, 4, 0))
-    _same(x.cast(dtype.float32)[1:1].sum(0), tx.float()[1:1].sum(0))
+    _same(x.cast(DType.f32)[1:1].sum(0), tx.float()[1:1].sum(0))
     assert Tensor.zeros(3, 0, device=device).tolist() == [[], [], []]
     assert Tensor.zeros(2, 3, 0, device=device).tolist() == torch.zeros(2, 3, 0).tolist()
 

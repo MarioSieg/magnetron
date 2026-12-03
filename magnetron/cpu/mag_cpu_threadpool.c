@@ -13,6 +13,9 @@
 #include "mag_cpu_kernel_data.h"
 #include "mag_cpu_numa.h"
 #include "mag_cpu_phase_fence.h"
+#include "mag_cpu_tls_arena.h"
+
+extern MAG_THREAD_LOCAL mag_scratch_arena_t mag_tls_arena;
 
 #include <core/mag_alloc.h>
 #include <core/mag_tensor.h>
@@ -75,6 +78,7 @@ static MAG_HOTPROC void mag_worker_thread_entry(void *arg) {
   /*mag_thread_set_prio(pool->sched_prio);*/
   if (mag_numa_is_numa(pool->numa_ctrl)) /* Pin numa affinity if numa system */
     mag_numa_pin_thread_affinity(pool->numa_ctrl, payload->thread_idx);
+  mag_scratch_arena_reserve(&mag_tls_arena, 1u<<20); /* warm the per thread scratch arena (and allocator thread state) before the first op */
   mag_atomic32_fetch_add(&pool->num_workers_online, 1, MAG_MO_SEQ_CST);
   while (mag_likely(mag_worker_await_work(worker, pool)))  /* Main work loop: wait, work, signal stat */
     mag_worker_exec_and_broadcast(err, pool, kernels, payload, stat);
@@ -166,17 +170,19 @@ void mag_threadpool_destroy(mag_thread_pool_t *pool) {
   (*mag_alloc)(pool, 0, __alignof(mag_thread_pool_t));
 }
 
-/* Submits work payload and awakens the active workers only. Idle workers are never touched, so they keep sleeping. */
 static void mag_threadpool_kickoff(mag_thread_pool_t *pool, const mag_command_t *cmd, uint32_t num_active_workers, mag_tile_sched_t *tile_sched) {
   mag_assert2(num_active_workers >= 1 && (int32_t)num_active_workers <= pool->num_allocated_workers);
   pool->num_active_workers = num_active_workers;
-  mag_phase_fence_arm(&pool->fence, (int32_t)num_active_workers); /* Main thread plus workers [1, n) each report done */
+  mag_phase_fence_arm(&pool->fence, (int32_t)num_active_workers);
   for (uint32_t i=0; i < num_active_workers; ++i) { /* Set up payload */
     mag_kernel_payload_t *payload = &pool->workers[i].payload;
     payload->cmd = cmd;
     payload->thread_num = num_active_workers;
     payload->tile_sched = tile_sched;
+    mag_atomic64_store(&pool->workers[i].steal_cursor, 0, MAG_MO_RELAXED);
   }
+  tile_sched->steal = (uint8_t *)&pool->workers[0].steal_cursor;
+  tile_sched->steal_stride = sizeof(mag_worker_t);
   for (uint32_t i=1; i < num_active_workers; ++i) /* Worker 0 is the calling thread and runs inline */
     mag_worker_gate_open(&pool->workers[i].gate);
 }
@@ -210,7 +216,9 @@ mag_status_t mag_threadpool_parallel_compute(mag_error_t *err, mag_thread_pool_t
   mag_assert2(pool != NULL);
   if (err) memset(err, 0, sizeof(*err));
   mag_threadpool_clear_worker_status(pool, num_active_workers);
+  mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) uint8_t op_scratch[MAG_CPU_OP_SCRATCH_SIZE];
   mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) mag_tile_sched_t tile_sched = {0};
+  tile_sched.scratch = op_scratch;
   mag_threadpool_kickoff(pool, cmd, num_active_workers, &tile_sched); /* Kick off workers */
   mag_worker_exec_and_broadcast(err, pool, pool->kernels, &pool->workers->payload, &pool->workers[0].stat); /* Main thread does work too */
   mag_threadpool_barrier(pool); /* Wait for all workers to finish */

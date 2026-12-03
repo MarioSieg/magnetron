@@ -76,8 +76,10 @@ const uint32_t mag_crc32c_lut[256] = {
 static MAG_HOTPROC mag_status_t mag_cpu_exec_command(mag_error_t *err, mag_cpu_device_t *cpu_dvc, const mag_command_t *cmd) {
   uint32_t intraop_workers = mag_cpu_tune_eager_intra_op_worker_count(cmd, cpu_dvc->device);
   mag_status_t stat;
-  if (intraop_workers <= 1) { /* Sinle threaded mode */
+  if (intraop_workers <= 1) {
+    mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) uint8_t op_scratch[MAG_CPU_OP_SCRATCH_SIZE];
     mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) mag_tile_sched_t tile_sched = {0};
+    tile_sched.scratch = op_scratch;
     mag_kernel_payload_t payload = {
       .cmd = cmd,
       .thread_idx = 0,
@@ -165,7 +167,7 @@ static mag_status_t mag_cpu_storage_dtor(void *self) {
   mag_context_t *ctx = buf->ctx;
   mag_assert(mag_atomic64_fetch_sub(&ctx->telemetry.num_alive_storages, 1, MAG_MO_ACQ_REL) > 0, "cpu: double free detected on CPU storage buffer.");
   if (!(buf->flags&MAG_STORAGE_FLAG_BORROWED))
-    (*mag_try_alloc)((void *)buf->base, 0, MAG_CPU_BUF_ALIGN);
+    (*mag_try_alloc)((void *)buf->base, 0, MAG_CPU_HEAP_BUF_ALIGN);
   mag_slab_free(&ctx->storage_slab, buf);
   return MAG_OK;
 }
@@ -180,7 +182,7 @@ static mag_status_t mag_cpu_alloc_storage(mag_error_t *err, mag_device_t *device
     .ctx = ctx,
     .aux = {},
     .flags = MAG_STORAGE_FLAG_ACCESS_W|MAG_STORAGE_FLAG_HOST_VISIBLE,
-    .alignment = MAG_CPU_BUF_ALIGN,
+    .alignment = MAG_CPU_BUF_MIN_REQ_ALIGN,
     .base = 0,
     .size = size,
     .device = device,
@@ -189,14 +191,14 @@ static mag_status_t mag_cpu_alloc_storage(mag_error_t *err, mag_device_t *device
     buf->base = (uintptr_t)buf->aux.intrusive_storage;
     buf->flags|=MAG_STORAGE_FLAG_BORROWED;
   } else {
-    void *base = (*mag_try_alloc)(NULL, size, MAG_CPU_BUF_ALIGN);
+    void *base = (*mag_try_alloc)(NULL, size, MAG_CPU_HEAP_BUF_ALIGN); /* cache line aligned so full width vector loads never straddle lines */
     if (mag_unlikely(!(base != NULL))) {
       stat = mag_set_error(err, MAG_ERR_OOM, "cpu: failed to allocate CPU storage buffer of %zu bytes.", size);
       goto cleanup;
     }
     buf->base = (uintptr_t)base;
   }
-  mag_assert2(!(buf->base&(MAG_CPU_BUF_ALIGN-1))); /* Ensure alignment */
+  mag_assert2(!(buf->base&(MAG_CPU_BUF_MIN_REQ_ALIGN-1))); /* Ensure alignment */
   mag_rc_init_object(buf, &mag_cpu_storage_dtor);
   mag_atomic64_fetch_add(&device->ctx->telemetry.num_alive_storages, 1, MAG_MO_RELAXED);
   *out = buf;
@@ -232,6 +234,7 @@ static mag_status_t mag_cpu_init_device(mag_error_t *err, mag_cpu_device_t **out
   if (num_threads > 1) {
     mag_status_t stat = mag_threadpool_create(err, &device->pool, ctx, num_threads, &device->kernels, &device->numa_ctrl, sched_prio);
     if (mag_iserr(stat)) {
+      mag_numa_destroy(&device->numa_ctrl);
       (*mag_alloc)(device, 0, 0);
       return stat;
     }
@@ -248,6 +251,7 @@ static void mag_cpu_destroy_device(mag_cpu_device_t *device) {
   if (device->stream) mag_cpu_stream_shutdown(device->stream);
   if (*device->kernels.deinit) (*device->kernels.deinit)();
   if (device->pool) mag_threadpool_destroy(device->pool);
+  mag_numa_destroy(&device->numa_ctrl);
   (*mag_try_alloc)(device, 0, 0);
 }
 

@@ -8,7 +8,7 @@ import threading
 import traceback
 
 import magnetron as mag
-from magnetron import Tensor, context, dtype
+from magnetron import Tensor, context, DType
 
 _THREADS = 8
 _STEPS = 50
@@ -112,21 +112,21 @@ def test_default_dtype_is_per_thread() -> None:
 
     def work(i: int) -> None:
         if i % 2:
-            context.set_default_dtype(dtype.float16)
+            context.set_default_dtype(DType.f16)
         seen[i] = str(context.get_default_dtype())
 
     errors = _run(work)
     assert not errors, errors[0]
-    assert 'float16' in seen[1]
-    assert 'float32' in seen[0]
-    assert 'float32' in str(context.get_default_dtype())
+    assert 'f16' in seen[1]
+    assert 'f32' in seen[0]
+    assert 'f32' in str(context.get_default_dtype())
 
 
 def test_fresh_thread_gets_the_documented_defaults() -> None:
     got: dict[int, tuple[str, str, bool]] = {}
 
     with mag.no_grad(), mag.device('cpu'):
-        context.set_default_dtype(dtype.float16)
+        context.set_default_dtype(DType.f16)
         try:
 
             def work(i: int) -> None:
@@ -138,13 +138,13 @@ def test_fresh_thread_gets_the_documented_defaults() -> None:
 
             errors = _run(work, count=2)
         finally:
-            context.set_default_dtype(dtype.float32)
+            context.set_default_dtype(DType.f32)
 
     assert not errors, errors[0]
     assert len(got) == 2
     for dev, dt, grad in got.values():
         assert dev == 'cpu'
-        assert 'float32' in dt
+        assert 'f32' in dt
         assert grad
 
 

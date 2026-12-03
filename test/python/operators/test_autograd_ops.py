@@ -13,7 +13,7 @@ _SHAPES: tuple[tuple[int, ...], ...] = ((3,), (2, 5), (4, 3, 2), (1, 6, 1, 3), (
 
 
 def _leaf(shape: tuple[int, ...], low: float, high: float, device: str) -> tuple[Tensor, torch.Tensor]:
-    x = uniform_tensor(shape, low, high, dtype.float32, device)
+    x = uniform_tensor(shape, low, high, DType.f32, device)
     tx = totorch(x).clone().requires_grad_(True)
     x.requires_grad = True
     return x, tx
@@ -21,8 +21,8 @@ def _leaf(shape: tuple[int, ...], low: float, high: float, device: str) -> tuple
 
 def _backward(y: Tensor, ty: torch.Tensor, device: str) -> None:
     assert y.shape == tuple(ty.shape)
-    assert_close_mag_torch(y, ty.detach(), dtype.float32)
-    w = random_tensor(y.shape, dtype.float32, device)
+    assert_close_mag_torch(y, ty.detach(), DType.f32)
+    w = random_tensor(y.shape, DType.f32, device)
     (y * w).sum().backward()
     (ty * totorch(w)).sum().backward()
 
@@ -31,7 +31,7 @@ def _assert_grad(x: Tensor, tx: torch.Tensor) -> None:
     assert x.grad is not None
     assert tx.grad is not None
     assert x.grad.shape == tuple(tx.grad.shape)
-    assert_close_mag_torch(x.grad, tx.grad, dtype.float32)
+    assert_close_mag_torch(x.grad, tx.grad, DType.f32)
 
 
 _UNARY: tuple[tuple[str, float, float, Callable[[torch.Tensor], torch.Tensor]], ...] = (
@@ -95,7 +95,7 @@ def test_multi_path_backward(device: str) -> None:
     x, tx = _leaf((3, 5), -2.0, 2.0, device)
     y = (x.tanh() * x.sigmoid() + x.exp() / (1.0 + x.sqr())).sum(dim=-1).mean()
     ty = (tx.tanh() * tx.sigmoid() + tx.exp() / (1.0 + tx.square())).sum(dim=-1).mean()
-    assert_close_mag_torch(y, ty.detach(), dtype.float32)
+    assert_close_mag_torch(y, ty.detach(), DType.f32)
     y.backward()
     ty.backward()
     _assert_grad(x, tx)
@@ -458,10 +458,10 @@ def test_index_tensor_backward_any_weight_rank(device: str, w_shape, idx_shape) 
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('inner', [dtype.float16, dtype.bfloat16])
-def test_cast_roundtrip_backward(device: str, inner: dtype.DType) -> None:
+@pytest.mark.parametrize('inner', [DType.f16, DType.bf16])
+def test_cast_roundtrip_backward(device: str, inner: DType) -> None:
     x, tx = _leaf((4, 6), -2.0, 2.0, device)
-    _backward(x.cast(inner).cast(dtype.float32), tx.to(totorch_dtype(inner)).to(torch.float32), device)
+    _backward(x.cast(inner).cast(DType.f32), tx.to(totorch_dtype(inner)).to(torch.float32), device)
     _assert_grad(x, tx)
 
 
@@ -839,7 +839,7 @@ def test_inplace_on_non_leaf_like_torch(device: str, name: str, fn: Callable, re
         torch_raised = True
     if not torch_raised:
         y = fn(x)
-        assert_close_mag_torch(y, ty.detach(), dtype.float32)
+        assert_close_mag_torch(y, ty.detach(), DType.f32)
         (y * 1.5).sum().backward()
         _assert_grad(x, tx)
         return

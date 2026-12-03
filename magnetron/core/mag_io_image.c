@@ -105,7 +105,7 @@ mag_status_t mag_save_image(mag_error_t *err, mag_tensor_t *tensor, const char *
   if (mag_unlikely(file == NULL))
     return mag_set_error(err, MAG_ERR_PARAM, "save_image: file path must not be NULL.");
   if (mag_unlikely(tensor->meta.dtype != MAG_DTYPE_UINT8))
-    return mag_set_error(err, MAG_ERR_PARAM, "save_image: requires a uint8 tensor, but got %s.", mag_type_trait(tensor->meta.dtype)->name);
+    return mag_set_error(err, MAG_ERR_PARAM, "save_image: requires a u8 tensor, but got %s.", mag_type_trait(tensor->meta.dtype)->name);
   if (mag_unlikely(tensor->meta.coords.rank != 3))
     return mag_set_error(err, MAG_ERR_PARAM, "save_image: requires a 3D tensor of shape (channels, height, width), but got rank %" PRIi64 ".", tensor->meta.coords.rank);
   if (mag_unlikely(!(tensor->meta.coords.shape[0] >= 1 && tensor->meta.coords.shape[0] <= 4)))

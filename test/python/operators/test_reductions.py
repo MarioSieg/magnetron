@@ -21,7 +21,7 @@ _ALL_DTYPE_REDUCES = (
 @pytest.mark.parametrize('dtype', FLOATING_NO_FLOAT8)
 @pytest.mark.parametrize('op', _ALL_DTYPE_REDUCES)
 @pytest.mark.parametrize('keepdim', [True, False])
-def test_reduce_op(dtype: dtype.DType, op: str, keepdim: bool) -> None:
+def test_reduce_op(dtype: DType, op: str, keepdim: bool) -> None:
     def test(shape: tuple[int, ...]) -> None:
         x = random_tensor(shape, dt=dtype)
         dim = random_dim(shape)
@@ -43,7 +43,7 @@ def test_reduce_op(dtype: dtype.DType, op: str, keepdim: bool) -> None:
 
 @pytest.mark.parametrize('dtype', FLOATING_NO_FLOAT8)
 @pytest.mark.parametrize('keepdim', [True, False])
-def test_reduce_op_mean(dtype: dtype.DType, keepdim: bool) -> None:  # Mean is only for floating point
+def test_reduce_op_mean(dtype: DType, keepdim: bool) -> None:  # Mean is only for floating point
     def test(shape: tuple[int, ...]) -> None:
         x = random_tensor(shape, dt=dtype)
         dim = random_dim(shape)
@@ -61,7 +61,7 @@ def test_reduce_op_mean(dtype: dtype.DType, keepdim: bool) -> None:  # Mean is o
 
 @pytest.mark.parametrize('dtype', FLOATING_NO_FLOAT8)
 @pytest.mark.parametrize('largest', [True, False])
-def test_reduce_op_topk(dtype: dtype.DType, largest: bool) -> None:
+def test_reduce_op_topk(dtype: DType, largest: bool) -> None:
     def test(shape: tuple[int, ...]) -> None:
         if len(shape) == 0:  # topk not defined for 0-dim tensors
             return
@@ -89,9 +89,9 @@ def test_reduce_op_topk(dtype: dtype.DType, largest: bool) -> None:
     for_all_shapes(test)
 
 
-@pytest.mark.parametrize('dtype', FLOATING_NO_FLOAT8 | dtype.integer)
+@pytest.mark.parametrize('dtype', FLOATING_NO_FLOAT8 | DType.integer)
 @pytest.mark.parametrize('descending', [True, False])
-def test_sort(dtype: dtype.DType, descending: bool) -> None:
+def test_sort(dtype: DType, descending: bool) -> None:
     def test(shape: tuple[int, ...]) -> None:
         x = random_tensor(shape, dt=dtype)
         dim = random_dim(shape)
@@ -108,9 +108,9 @@ def test_sort(dtype: dtype.DType, descending: bool) -> None:
     for_all_shapes(test)
 
 
-@pytest.mark.parametrize('dtype', FLOATING_NO_FLOAT8 | dtype.integer)
+@pytest.mark.parametrize('dtype', FLOATING_NO_FLOAT8 | DType.integer)
 @pytest.mark.parametrize('descending', [True, False])
-def test_argsort(dtype: dtype.DType, descending: bool) -> None:
+def test_argsort(dtype: DType, descending: bool) -> None:
     def test(shape: tuple[int, ...]) -> None:
         x = random_tensor(shape, dt=dtype)
         dim = random_dim(shape)
@@ -127,7 +127,7 @@ def test_argsort(dtype: dtype.DType, descending: bool) -> None:
 
 
 _INT_REDUCES = ('sum', 'prod', 'min', 'max', 'argmin', 'argmax')
-_INT_DTYPES = tuple(sorted(dtype.integer, key=lambda d: d.name))
+_INT_DTYPES = tuple(sorted(DType.integer, key=lambda d: d.name))
 
 
 def _int_reference(tx64: torch.Tensor, op: str, dim: int | None, keepdim: bool) -> torch.Tensor:
@@ -135,18 +135,18 @@ def _int_reference(tx64: torch.Tensor, op: str, dim: int | None, keepdim: bool) 
     return t if isinstance(t, torch.Tensor) else t[0]
 
 
-def _int_result_dtype(dt: dtype.DType, op: str) -> dtype.DType:
+def _int_result_dtype(dt: DType, op: str) -> DType:
     if op in ('argmin', 'argmax'):
-        return dtype.int64
+        return DType.i64
     if op in ('sum', 'prod'):
-        return dtype.int64 if dt.is_signed_integer() else dtype.uint64
+        return DType.i64 if dt.is_signed_integer() else DType.u64
     return dt
 
 
 @pytest.mark.parametrize('dt', _INT_DTYPES, ids=[d.name for d in _INT_DTYPES])
 @pytest.mark.parametrize('op', _INT_REDUCES)
 @pytest.mark.parametrize('keepdim', [True, False])
-def test_reduce_op_integer(dt: dtype.DType, op: str, keepdim: bool) -> None:
+def test_reduce_op_integer(dt: DType, op: str, keepdim: bool) -> None:
     def test(shape: tuple[int, ...]) -> None:
         x = uniform_tensor(shape, low=1 if op == 'prod' else 0, high=4, dtype=dt)
         dim = random_dim(shape)
@@ -161,7 +161,7 @@ def test_reduce_op_integer(dt: dtype.DType, op: str, keepdim: bool) -> None:
 
 @pytest.mark.parametrize('dt', _INT_DTYPES, ids=[d.name for d in _INT_DTYPES])
 @pytest.mark.parametrize('op', ['argmin', 'argmax'])
-def test_arg_reduction_returns_first_occurrence(dt: dtype.DType, op: str) -> None:
+def test_arg_reduction_returns_first_occurrence(dt: DType, op: str) -> None:
     for shape in ((8,), (4, 6), (2, 3, 5), (64,), (3, 129)):
         x = uniform_tensor(shape, low=0, high=2, dtype=dt)
         tx = totorch(x).to(torch.int64)
@@ -172,17 +172,17 @@ def test_arg_reduction_returns_first_occurrence(dt: dtype.DType, op: str) -> Non
                 assert r.tolist() == getattr(tx, op)(dim=dim, keepdim=keepdim).tolist()
 
 
-@pytest.mark.parametrize('dt', tuple(sorted(FLOATING_NO_FLOAT8 | dtype.integer | {dtype.boolean}, key=lambda d: d.name)), ids=lambda d: d.name)
+@pytest.mark.parametrize('dt', tuple(sorted(FLOATING_NO_FLOAT8 | DType.integer | {DType.bool}, key=lambda d: d.name)), ids=lambda d: d.name)
 @pytest.mark.parametrize('op', ['all', 'any'])
 @pytest.mark.parametrize('keepdim', [True, False])
-def test_all_any_matches_torch(dt: dtype.DType, op: str, keepdim: bool) -> None:
+def test_all_any_matches_torch(dt: DType, op: str, keepdim: bool) -> None:
     def test(shape: tuple[int, ...]) -> None:
-        x = uniform_tensor(shape, low=0, high=3, dtype=dtype.int32).cast(dt)
+        x = uniform_tensor(shape, low=0, high=3, dtype=DType.i32).cast(dt)
         tx = totorch(x)
         dim = random_dim(shape)
         r = call_reduction(x, op, dim, keepdim)
         t = getattr(tx, op)() if dim is None else getattr(tx, op)(dim=dim, keepdim=keepdim)
-        assert r.dtype == dtype.boolean
+        assert r.dtype == DType.bool
         assert r.shape == tuple(t.shape)
         assert r.tolist() == t.tolist()
 
@@ -191,7 +191,7 @@ def test_all_any_matches_torch(dt: dtype.DType, op: str, keepdim: bool) -> None:
 
 @pytest.mark.parametrize('dt', tuple(sorted(FLOATING_NO_FLOAT8, key=lambda d: d.name)), ids=lambda d: d.name)
 @pytest.mark.parametrize('op', ['sum', 'mean', 'prod', 'min', 'max', 'argmin', 'argmax'])
-def test_reduce_multi_dim_matches_torch(dt: dtype.DType, op: str) -> None:
+def test_reduce_multi_dim_matches_torch(dt: DType, op: str) -> None:
     shape = (2, 3, 4, 5)
     x = uniform_tensor(shape, low=0.8, high=1.25, dtype=dt)
     tx = totorch(x)

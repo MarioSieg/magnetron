@@ -18,6 +18,9 @@
 #include "mag_op_dispatch.h"
 #include "mag_interp_plan.h"
 #include "mag_op_helpers.h"
+#include "mag_math.h"
+#include "mag_hash.h"
+#include "mag_immapi.h"
 
 /* Create a new tensor. The must be created on the same thread as the context. */
 mag_status_t mag_empty(mag_error_t *err, mag_tensor_t **out, mag_context_t *ctx, mag_dtype_t type, int64_t rank, const int64_t *shape, mag_device_id_t device) {
@@ -112,6 +115,88 @@ mag_status_t mag_scalar(mag_error_t *err, mag_tensor_t **out_result, mag_context
   mag_status_t stat = mag_empty_scalar(err, out_result, ctx, type, device);
   if (mag_iserr(stat)) return stat;
   return mag_fill_(err, *out_result, value);
+}
+
+#define MAG_SCALAR_CONST_TAG_MASK ((uintptr_t)3)
+mag_static_assert(MAG_SCALAR_TYPE_U64 <= 3 && __alignof__(mag_tensor_t) > 3); /* must fit in ptre alignment bits  */
+
+static MAG_AINLINE uint64_t mag_scalar_const_key(mag_device_id_t device, mag_dtype_t dtype, mag_scalar_type_t type) {
+  return (uint64_t)device.is_virtual|(uint64_t)device.device_ordinal<<1|(uint64_t)device.type<<16|(uint64_t)(uint8_t)dtype<<24|(uint64_t)(uint8_t)type<<32;
+}
+
+static mag_scalar_const_slot_t *mag_scalar_const_probe(mag_context_t *ctx, uint64_t bits, mag_device_id_t device, mag_dtype_t dtype, mag_scalar_type_t type) {
+  uint32_t i = MAG_SCALAR_CONST_MASK&(uint32_t)mag_hmix64(bits^mag_hmix64(mag_scalar_const_key(device, dtype, type)));
+  for (;;) {
+    mag_scalar_const_slot_t *slot = ctx->scalar_consts + i;
+    if (!slot->tagged) return slot;
+    if (slot->bits == bits && (slot->tagged&MAG_SCALAR_CONST_TAG_MASK) == (uintptr_t)type) {
+      const mag_tensor_t *t = (mag_tensor_t *)(slot->tagged&~(uintptr_t)3);
+      if (t->meta.dtype == dtype && mag_device_id_eq(mag_tensor_device_id(t), device)) return slot;
+    }
+    i = MAG_SCALAR_CONST_MASK&(i+1);
+  }
+}
+
+static uint32_t mag_scalar_const_take_all(mag_context_t *ctx, mag_tensor_t **dead) {
+  uint32_t n = 0;
+  for (uint32_t i=0; i < MAG_SCALAR_CONST_CAP; ++i) {
+    if (!ctx->scalar_consts[i].tagged) continue;
+    dead[n++] = (mag_tensor_t *)((ctx->scalar_consts+i)->tagged&~(uintptr_t)3);
+    ctx->scalar_consts[i].tagged = 0;
+  }
+  ctx->scalar_const_count = 0;
+  return n;
+}
+
+void mag_ctx_clear_scalar_consts(mag_context_t *ctx) {
+  mag_tensor_t *dead[MAG_SCALAR_CONST_CAP];
+  mag_lock_acquire(&ctx->scalar_const_lock);
+  uint32_t n = mag_scalar_const_take_all(ctx, dead);
+  mag_lock_release(&ctx->scalar_const_lock);
+  for (uint32_t i=0; i < n; ++i) mag_tensor_decref(dead[i]);
+}
+
+uint32_t mag_ctx_num_scalar_consts(mag_context_t *ctx) {
+  mag_lock_acquire(&ctx->scalar_const_lock);
+  uint32_t n = ctx->scalar_const_count;
+  mag_lock_release(&ctx->scalar_const_lock);
+  return n;
+}
+
+mag_status_t mag_scalar_const(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, mag_scalar_t value, mag_device_id_t device) {
+  *out_result = NULL;
+  uint64_t bits = value.value.uint64;
+  mag_lock_acquire(&ctx->scalar_const_lock);
+  mag_scalar_const_slot_t *slot = mag_scalar_const_probe(ctx, bits, device, type, value.type);
+  if (slot->tagged) {
+    mag_tensor_t *hit_ullrich = (mag_tensor_t *)(slot->tagged&~(uintptr_t)3);
+    mag_tensor_incref(hit_ullrich);
+    *out_result = hit_ullrich;
+    mag_lock_release(&ctx->scalar_const_lock);
+    return MAG_OK;
+  }
+  mag_lock_release(&ctx->scalar_const_lock);
+  mag_tensor_t *fresh = NULL;
+  mag_status_t stat = mag_scalar(err, &fresh, ctx, type, value, device);
+  if (mag_iserr(stat)) return stat;
+  fresh->storage->flags&=~MAG_STORAGE_FLAG_ACCESS_W;
+  mag_tensor_t *dead[MAG_SCALAR_CONST_CAP];
+  uint32_t ndead = 0;
+  mag_lock_acquire(&ctx->scalar_const_lock);
+  if (ctx->scalar_const_count >= MAG_SCALAR_CONST_CAP/4*3) ndead = mag_scalar_const_take_all(ctx, dead);
+  slot = mag_scalar_const_probe(ctx, bits, device, type, value.type);
+  if (slot->tagged) {
+    dead[ndead++] = fresh;
+    fresh = (mag_tensor_t *)(slot->tagged&~(uintptr_t)3);
+  } else {
+    *slot = (mag_scalar_const_slot_t){.tagged=(uintptr_t)fresh|(uintptr_t)value.type, .bits=bits};
+    ++ctx->scalar_const_count;
+  }
+  mag_tensor_incref(fresh);
+  mag_lock_release(&ctx->scalar_const_lock);
+  for (uint32_t i=0; i < ndead; ++i) mag_tensor_decref(dead[i]);
+  *out_result = fresh;
+  return MAG_OK;
 }
 
 mag_status_t mag_full(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, int64_t rank, const int64_t *shape, mag_scalar_t value, mag_device_id_t device) {
@@ -310,31 +395,12 @@ mag_status_t mag_linspace(mag_error_t *err, mag_tensor_t **out_result, mag_conte
   if (mag_unlikely(!(mag_dtype_bit(type) & MAG_DTYPE_MASK_NUMERIC)))
       return mag_set_error(err, MAG_ERR_PARAM, "linspace: requires a numeric dtype.");
   if (steps == 1) return mag_full(err, out_result, ctx, type, 1, &steps, start, device);
-  mag_status_t stat = MAG_OK;
-  mag_tensor_t *idx = NULL;
-  mag_tensor_t *scale = NULL;
-  mag_tensor_t *start_t = NULL;
-  mag_tensor_t *tmp = NULL;
-  mag_tensor_t *result = NULL;
-  stat = mag_arange(err, &idx, ctx, type, mag_scalar_from_int64(0), mag_scalar_from_int64(steps), mag_scalar_from_int64(1), device);
-  if (mag_iserr(stat)) goto cleanup;
-  stat = mag_full(err, &scale, ctx, type, 1, &steps, mag_scalar_from_float64((mag_scalar_as_float64(end) - mag_scalar_as_float64(start))/(double)(steps - 1)), device);
-  if (mag_iserr(stat)) goto cleanup;
-  stat = mag_full(err, &start_t, ctx, type, 1, &steps, start, device);
-  if (mag_iserr(stat)) goto cleanup;
-  stat = mag_mul(err, &tmp, idx, scale);
-  if (mag_iserr(stat)) goto cleanup;
-  stat = mag_add(err, &result, tmp, start_t);
-  if (mag_iserr(stat)) goto cleanup;
-  *out_result = result;
-  result = NULL;
-cleanup:
-  if (result) mag_tensor_decref(result);
-  if (tmp) mag_tensor_decref(tmp);
-  if (start_t) mag_tensor_decref(start_t);
-  if (scale) mag_tensor_decref(scale);
-  if (idx) mag_tensor_decref(idx);
-  return stat;
+  mag_scalar_t step = mag_scalar_from_float64((mag_scalar_as_float64(end) - mag_scalar_as_float64(start))/(double)(steps - 1));
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  mag_tensor_t *idx = mag__arange(&s, ctx, type, 0, steps, 1, device);
+  mag_tensor_t *r = mag__add(&s, mag__mul(&s, idx, mag__scalar_of(&s, ctx, type, step, device)), mag__scalar_of(&s, ctx, type, start, device));
+  return mag_imm_finalize(&s, out_result, r);
 }
 
 mag_status_t mag_meshgrid(mag_error_t *err, mag_tensor_t **out_results, mag_tensor_t **tensors, size_t count) {
@@ -356,31 +422,20 @@ mag_status_t mag_meshgrid(mag_error_t *err, mag_tensor_t **out_results, mag_tens
   int64_t full_shape[MAG_MAX_DIMS];
   for (size_t i=0; i < count; ++i)
     full_shape[i] = tensors[i]->meta.coords.shape[0];
-  size_t filled = 0;
-  mag_status_t stat = MAG_OK;
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  mag_tensor_t *grids[MAG_MAX_DIMS];
   for (size_t i=0; i < count; ++i) {
     int64_t view_shape[MAG_MAX_DIMS];
     for (size_t dim=0; dim < count; ++dim)
       view_shape[dim] = 1;
-    view_shape[i] = tensors[i]->meta.coords.shape[0];
-    mag_tensor_t *view = NULL;
-    mag_tensor_t *expanded = NULL;
-    stat = mag_view(err, &view, tensors[i], view_shape, (int64_t)count);
-    if (mag_iserr(stat)) {
-      for (size_t j=0; j < filled; ++j) { mag_tensor_decref(out_results[j]); out_results[j] = NULL; }
-      return stat;
-    }
-    stat = mag_expand(err, &expanded, view, (int64_t)count, full_shape);
-    if (mag_iserr(stat)) {
-      mag_tensor_decref(view);
-      for (size_t j=0; j < filled; ++j) { mag_tensor_decref(out_results[j]); out_results[j] = NULL; }
-      return stat;
-    }
-    mag_tensor_decref(view);
-    out_results[i] = expanded;
-    ++filled;
+    view_shape[i] = full_shape[i];
+    grids[i] = mag__expand(&s, mag__view(&s, tensors[i], view_shape, (int64_t)count), (int64_t)count, full_shape);
   }
-  return MAG_OK;
+  if (mag_imm_ok(&s))
+    for (size_t i=0; i < count; ++i)
+      mag_imm_yield(&s, out_results+i, grids[i]);
+  return mag_imm_end(&s);
 }
 
 mag_status_t mag_rand_perm(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, int64_t n, mag_device_id_t device) {
@@ -419,7 +474,7 @@ mag_status_t mag_cast(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t 
   }
   *out_result = NULL;
   mag_tensor_t *result;
-  mag_status_t stat = mag_empty(err, &result, x->ctx, dst_type, x->meta.coords.rank, x->meta.coords.shape, mag_tensor_device_id(x));
+  mag_status_t stat = mag_empty_layout_like(err, &result, x->ctx, dst_type, x->meta.coords.rank, x->meta.coords.shape, mag_tensor_device_id(x), &x, 1);
   if (mag_iserr(stat)) return stat;
   stat = mag_check_dtype_and_device_compat(err, MAG_OP_CAST, &x, 0);
   if (mag_iserr(stat)) return stat;
@@ -434,6 +489,8 @@ static mag_status_t mag_transfer_dense(
   mag_tensor_t *dst,
   mag_tensor_t *src
 ) {
+  if (mag_unlikely(!(dst->storage->flags & MAG_STORAGE_FLAG_ACCESS_W)))
+    return mag_set_error(err, MAG_ERR_PARAM, "transfer: destination is read-only (a shared scalar constant or a read-only borrowed buffer).");
   mag_device_t *src_dvc = src->meta.device;
   mag_device_t *dst_dvc = dst->meta.device;
   int tra_flags=0;
@@ -777,15 +834,16 @@ mag_status_t mag_flip(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t 
   if (mag_unlikely(!(ndims >= 0 && ndims <= ra)))
       return mag_set_error(err, MAG_ERR_PARAM, "flip: number of axes must be in [0, %" PRIi64 "], but got %" PRIi64 ".", ra, ndims);
   int64_t axes[MAG_MAX_DIMS];
-  bool seen[MAG_MAX_DIMS] = {0};
+  uint64_t seen=0;
+  mag_static_assert(MAG_MAX_DIMS <= (sizeof(seen)<<3));
   for (int64_t i=0; i < ndims; ++i) {
     int64_t ax = dims[i];
     mag_norm_axis(&ax, ra);
     if (mag_unlikely(!(ax >= 0 && ax < ra)))
       return mag_set_error(err, MAG_ERR_PARAM, "flip: axis %" PRIi64 " is out of range for rank %" PRIi64 ".", dims[i], ra);
-    if (mag_unlikely(seen[ax]))
+    if (mag_unlikely(seen&(1ull<<ax)))
       return mag_set_error(err, MAG_ERR_PARAM, "flip: axis %" PRIi64 " appears more than once.", ax);
-    seen[ax] = true;
+    seen|=(1ull<<ax);
     axes[i] = ax;
   }
   int64_t shape[MAG_MAX_DIMS];
@@ -805,7 +863,7 @@ mag_status_t mag_flip(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t 
 
 mag_status_t mag_contiguous(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x) {
   if (!x->meta.storage_offset && mag_tensor_is_contiguous(x)) {
-    mag_rc_incref(x); /* Borrow +1 ref for caller; *out may alias x — caller must mag_tensor_decref(*out) once */
+    mag_rc_incref(x);
     *out_result = x;
     return MAG_OK;
   }
@@ -1103,23 +1161,19 @@ static mag_status_t mag_minmax_dim(mag_error_t *err, mag_tensor_t **out_values, 
   mag_norm_axis(&dim, rank);
   if (mag_unlikely(!(dim >= 0 && dim < rank)))
     return mag_set_error(err, MAG_ERR_DIM, "%s: dim %" PRIi64 " is out of range for rank %" PRIi64 ".", is_max ? "max" : "min", dim, rank);
-  mag_tensor_t *idx = NULL, *vals = NULL;
-  mag_status_t stat = is_max ? mag_argmax(err, &idx, x, &dim, 1, true) : mag_argmin(err, &idx, x, &dim, 1, true);
-  if (mag_iserr(stat)) return stat;
-  stat = mag_gather(err, &vals, x, dim, idx);
-  if (mag_iserr(stat)) { mag_tensor_decref(idx); return stat; }
-  if (keepdim) {
-    *out_values = vals;
-    *out_indices = idx;
-    return MAG_OK;
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  mag_tensor_t *idx = is_max ? mag__argmax(&s, x, &dim, 1, true) : mag__argmin(&s, x, &dim, 1, true);
+  mag_tensor_t *vals = mag__gather(&s, x, dim, idx);
+  if (!keepdim) {
+    vals = mag__squeeze_dim(&s, vals, dim);
+    idx = mag__squeeze_dim(&s, idx, dim);
   }
-  stat = mag_squeeze_dim(err, out_values, vals, dim);
-  mag_tensor_decref(vals);
-  if (mag_iserr(stat)) { mag_tensor_decref(idx); return stat; }
-  stat = mag_squeeze_dim(err, out_indices, idx, dim);
-  mag_tensor_decref(idx);
-  if (mag_iserr(stat)) { mag_tensor_decref(*out_values); *out_values = NULL; return stat; }
-  return MAG_OK;
+  if (mag_imm_ok(&s)) {
+    mag_imm_yield(&s, out_values, vals);
+    mag_imm_yield(&s, out_indices, idx);
+  }
+  return mag_imm_end(&s);
 }
 
 mag_status_t mag_max_dim(mag_error_t *err, mag_tensor_t **out_values, mag_tensor_t **out_indices, mag_tensor_t *x, int64_t dim, bool keepdim) {
@@ -1409,19 +1463,9 @@ mag_status_t mag_outer(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t
     return mag_set_error(err, MAG_ERR_RANK, "outer: second input must be 1D, but got rank %" PRIi64 ".", y->meta.coords.rank);
   if (mag_unlikely(!mag_device_id_eq(mag_tensor_device_id(x), mag_tensor_device_id(y))))
     return mag_set_error(err, MAG_ERR_DEVICE, "outer: input tensors must be on the same device.");
-  mag_tensor_t *av = NULL;
-  mag_tensor_t *bv = NULL;
-  mag_status_t stat = mag_unsqueeze(err, &av, x, 1);
-  if (mag_iserr(stat)) return stat;
-  stat = mag_unsqueeze(err, &bv, y, 0);
-  if (mag_iserr(stat)) {
-    mag_tensor_decref(av);
-    return stat;
-  }
-  stat = mag_mul(err, out_result, av, bv);
-  mag_tensor_decref(av);
-  mag_tensor_decref(bv);
-  return stat;
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  return mag_imm_finalize(&s, out_result, mag__mul(&s, mag__unsqueeze(&s, x, 1), mag__unsqueeze(&s, y, 0)));
 }
 
 #define mag_impl_unary_pair(name, op) \
@@ -1462,6 +1506,12 @@ mag_impl_unary_pair(floor, FLOOR)
 mag_impl_unary_pair(ceil, CEIL)
 mag_impl_unary_pair(round, ROUND)
 mag_impl_unary_pair(trunc, TRUNC)
+static mag_tensor_t *mag__softmax_lastdim(mag_imm_t *s, mag_tensor_t *x) {
+  if (!mag_imm_ok(s)) return NULL;
+  mag_tensor_t *r = NULL;
+  return mag_imm_track(s, mag_op_stub_unary(s->err_sink, &r, MAG_OP_SOFTMAX, x, NULL, false), &r);
+}
+
 mag_status_t mag_softmax_dim(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, int64_t dim) {
   *out_result = NULL;
   int64_t rank = x->meta.coords.rank;
@@ -1469,30 +1519,21 @@ mag_status_t mag_softmax_dim(mag_error_t *err, mag_tensor_t **out_result, mag_te
   mag_norm_axis(&dim, rank);
   if (mag_unlikely(!(dim >= 0 && dim < rank)))
     return mag_set_error(err, MAG_ERR_DIM, "softmax: dim %" PRIi64 " is out of range for rank %" PRIi64 ".", dim, rank);
-  mag_status_t stat = MAG_OK;
-  mag_tensor_t *xt = NULL, *xc = NULL, *y = NULL, *yt = NULL;
-  if (dim == rank-1) {
-    stat = mag_contiguous(err, &xc, x);
-    if (mag_iserr(stat)) return stat;
-    stat = mag_op_stub_unary(err, out_result, MAG_OP_SOFTMAX, xc, NULL, false);
-    mag_tensor_decref(xc);
-    return stat;
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  if (dim == rank-1)
+    return mag_imm_finalize(&s, out_result, mag__softmax_lastdim(&s, mag__contiguous(&s, x)));
+  if (mag_tensor_is_floating_point_typed(x) && mag_tensor_is_contiguous(x) && !x->meta.storage_offset
+    && mag_tensor_device_id(x).type == MAG_BACKEND_TYPE_CPU
+    && !(mag_ctx_grad_recorder_is_running(x->ctx) && mag_tensor_requires_grad(x))) {
+    mag_imm_end(&s);
+    mag_op_params_t params = {.softmax = {.dim1 = dim+1}};
+    return mag_op_stub_unary(err, out_result, MAG_OP_SOFTMAX, x, &params, false);
   }
-  stat = mag_transpose(err, &xt, x, dim, rank-1);
-  if (mag_iserr(stat)) goto cleanup;
-  stat = mag_contiguous(err, &xc, xt);
-  if (mag_iserr(stat)) goto cleanup;
-  stat = mag_op_stub_unary(err, &y, MAG_OP_SOFTMAX, xc, NULL, false);
-  if (mag_iserr(stat)) goto cleanup;
-  stat = mag_transpose(err, &yt, y, dim, rank-1);
-  if (mag_iserr(stat)) goto cleanup;
-  stat = mag_contiguous(err, out_result, yt);
-cleanup:
-  if (yt) mag_tensor_decref(yt);
-  if (y) mag_tensor_decref(y);
-  if (xc) mag_tensor_decref(xc);
-  if (xt) mag_tensor_decref(xt);
-  return stat;
+  size_t mark = mag_imm_mark(&s);
+  mag_tensor_t *y = mag__softmax_lastdim(&s, mag__contiguous(&s, mag__transpose(&s, x, dim, rank-1)));
+  mag_imm_collect(&s, mark, y, NULL);
+  return mag_imm_finalize(&s, out_result, mag__contiguous(&s, mag__transpose(&s, y, dim, rank-1)));
 }
 
 mag_status_t mag_softmax_dim_(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, int64_t dim) {
@@ -1519,6 +1560,7 @@ mag_status_t mag_softmax_(mag_error_t *err, mag_tensor_t **out_result, mag_tenso
 mag_impl_unary_pair(sigmoid, SIGMOID)
 mag_impl_unary_pair(hard_sigmoid, HARD_SIGMOID)
 mag_impl_unary_pair(silu, SILU)
+mag_impl_unary_pair(softplus, SOFTPLUS)
 mag_impl_unary_pair(relu, RELU)
 mag_impl_unary_pair(gelu, GELU)
 mag_impl_unary_pair(gelu_approx, GELU_APPROX)
@@ -1541,9 +1583,10 @@ mag_status_t mag_pad(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *
       return mag_set_error(err, MAG_ERR_PARAM, "pad: expected at most %" PRIi64 " padding values for rank %" PRIi64 ", but got %" PRIi64 ".", 2*rank, rank, pad_len);
   int64_t pos[2*MAG_MAX_DIMS];
   for (int64_t i=0; i < pad_len; ++i) pos[i] = pad[i] > 0 ? pad[i] : 0;
+  mag_imm_t s;
+  mag_imm_start(&s, err);
   mag_tensor_t *src = x;
-  mag_tensor_incref(src);
-  for (int64_t dx=0; dx < rank; ++dx) {
+  for (int64_t dx=0; dx < rank && mag_imm_ok(&s); ++dx) {
     int64_t idx = (rank-1-dx)<<1;
     int64_t pre = idx < pad_len ? pad[idx] : 0;
     int64_t post = idx+1 < pad_len ? pad[idx+1] : 0;
@@ -1551,18 +1594,13 @@ mag_status_t mag_pad(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *
     int64_t start = pre < 0 ? -pre : 0;
     int64_t len = src->meta.coords.shape[dx] - start + (post < 0 ? post : 0);
     if (mag_unlikely(len < 0)) {
-      mag_tensor_decref(src);
-      return mag_set_error(err, MAG_ERR_PARAM, "pad: negative padding on dim %" PRIi64 " crops more than the dim size %" PRIi64 ".", dx, x->meta.coords.shape[dx]);
+      mag_imm_check(&s, mag_set_error(err, MAG_ERR_PARAM, "pad: negative padding on dim %" PRIi64 " crops more than the dim size %" PRIi64 ".", dx, x->meta.coords.shape[dx]));
+      break;
     }
-    mag_tensor_t *nxt = NULL;
-    mag_status_t stat = mag_narrow(err, &nxt, src, dx, start, len);
-    mag_tensor_decref(src);
-    if (mag_iserr(stat)) return stat;
-    src = nxt;
+    src = mag__narrow(&s, src, dx, start, len);
   }
-  mag_status_t stat = mag_pad_nonneg(err, out_result, src, pos, pad_len, mode, value);
-  mag_tensor_decref(src);
-  return stat;
+  if (mag_imm_ok(&s)) mag_imm_check(&s, mag_pad_nonneg(err, out_result, src, pos, pad_len, mode, value));
+  return mag_imm_end(&s);
 }
 
 static mag_status_t mag_pad_nonneg(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, const int64_t *pad, int64_t pad_len, mag_pad_mode_t mode, mag_scalar_t value) {
@@ -1959,23 +1997,15 @@ mag_status_t mag_stack(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t
   mag_tensor_t **tmp = (*mag_try_alloc)(NULL, count*sizeof(*tmp), 0);
   if (mag_unlikely(!tmp))
     return mag_set_error(err, MAG_ERR_OOM, "stack: failed to allocate temporary array for %zu tensors.", count);
-  for (size_t i=0; i < count; ++i) {
-    tmp[i] = NULL;
-    mag_status_t stat = mag_unsqueeze(err, &tmp[i], tensors[i], dim);
-    if (mag_iserr(stat)) {
-      for (size_t j=0; j < i; ++j) if (tmp[j]) mag_tensor_decref(tmp[j]);
-      (*mag_alloc)(tmp, 0, 0);
-      return stat;
-    }
-  }
-  mag_status_t stat = mag_cat(err, out_result, tmp, count, dim);
+  mag_imm_t s;
+  mag_imm_start(&s, err);
   for (size_t i=0; i < count; ++i)
-    mag_tensor_decref(tmp[i]);
+    tmp[i] = mag__unsqueeze(&s, tensors[i], dim);
+  mag_tensor_t *r = mag__cat(&s, tmp, count, dim);
   (*mag_alloc)(tmp, 0, 0);
-  return stat;
+  return mag_imm_finalize(&s, out_result, r);
 }
 
-/* Promote each tensor like torch.atleast_{1,2,3}d, then concatenate. dim < 0 selects hstack's rule (dim 0 for 1-D, else 1). */
 static mag_status_t mag_cat_atleast(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t **tensors, size_t count, int64_t min_rank, int64_t dim, const char *name) {
   *out_result = NULL;
   if (mag_unlikely(!tensors))
@@ -2074,7 +2104,7 @@ mag_status_t mag_one_hot(mag_error_t *err, mag_tensor_t **out_result, mag_tensor
   *out_result = NULL;
   mag_context_t *ctx = indices->ctx;
   if (mag_unlikely(indices->meta.dtype != MAG_DTYPE_INT64))
-      return mag_set_error(err, MAG_ERR_PARAM, "one_hot: indices must have dtype int64, but got %s.", mag_type_trait(indices->meta.dtype)->name);
+      return mag_set_error(err, MAG_ERR_PARAM, "one_hot: indices must have dtype i64, but got %s.", mag_type_trait(indices->meta.dtype)->name);
   if (mag_unlikely(num_classes < -1))
       return mag_set_error(err, MAG_ERR_PARAM, "one_hot: num_classes must be >= -1, but got %" PRIi64 ".", num_classes);
   if (num_classes == -1) {
@@ -2180,12 +2210,9 @@ static mag_status_t mag_pow_quartic(mag_error_t *err, mag_tensor_t **out_result,
     mag_tensor_decref(tmp);
     return mag_sqr_(err, out_result, x);
   }
-  mag_tensor_t *sq = NULL;
-  mag_status_t stat = mag_sqr(err, &sq, x);
-  if (mag_iserr(stat)) return stat;
-  stat = mag_sqr(err, out_result, sq);
-  mag_tensor_decref(sq);
-  return stat;
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  return mag_imm_finalize(&s, out_result, mag__sqr(&s, mag__sqr(&s, x)));
 }
 
 static mag_status_t mag_pow_quintic(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, bool inplace) {
@@ -2259,7 +2286,7 @@ static mag_status_t mag_pow_scalar_impl(mag_error_t *err, mag_tensor_t **out_res
     if (mag_pow_rewrite(&stat, err, out_result, x, e, inplace)) return stat;
   }
   mag_tensor_t *yt = NULL;
-  stat = mag_scalar(err, &yt, x->ctx, dt, y, mag_tensor_device_id(x));
+  stat = mag_scalar_const(err, &yt, x->ctx, dt, y, mag_tensor_device_id(x));
   if (mag_iserr(stat)) return stat;
   stat = mag_op_stub_binary(err, out_result, MAG_OP_POW, x, yt, inplace ? MAG_BINOP_INPLACE : 0);
   mag_tensor_decref(yt);
@@ -2304,7 +2331,7 @@ mag_status_t mag_where(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t
       sc, sx, sy);
   }
   mag_tensor_t *result = NULL;
-  mag_status_t stat = rank ? mag_empty(err, &result, x->ctx, x->meta.dtype, rank, dims, mag_tensor_device_id(cond)) : mag_empty_scalar(err, &result, x->ctx, x->meta.dtype, mag_tensor_device_id(cond));
+  mag_status_t stat = mag_empty_layout_like(err, &result, x->ctx, x->meta.dtype, rank, dims, mag_tensor_device_id(cond), (mag_tensor_t *[3]){x, y, cond}, 3);
   if (mag_iserr(stat)) return stat;
   mag_tensor_t *in[3] = {cond, x, y};
   stat = mag_check_dtype_and_device_compat(err, MAG_OP_WHERE, in, 0);
@@ -2335,7 +2362,7 @@ mag_status_t mag_clamp(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t
       sc, sx, sy);
   }
   mag_tensor_t *result = NULL;
-  mag_status_t stat = rank ? mag_empty(err, &result, x->ctx, x->meta.dtype, rank, dims, mag_tensor_device_id(x)) : mag_empty_scalar(err, &result, x->ctx, x->meta.dtype, mag_tensor_device_id(x));
+  mag_status_t stat = mag_empty_layout_like(err, &result, x->ctx, x->meta.dtype, rank, dims, mag_tensor_device_id(x), (mag_tensor_t *[3]){x, min, max}, 3);
   if (mag_iserr(stat)) return stat;
   mag_tensor_t *in[3] = {x, min, max};
   stat = mag_check_dtype_and_device_compat(err, MAG_OP_CLAMP, in, 0);
@@ -2354,45 +2381,73 @@ mag_status_t mag_clamp_max(mag_error_t *err, mag_tensor_t **out_result, mag_tens
   return mag_min(err, out_result, x, max);
 }
 
-mag_status_t mag_lerp(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *start, mag_tensor_t *end, mag_tensor_t *weight) { /* TODO: this op deserves dedicated kernel */
+static mag_status_t mag_lerp_impl(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *start, mag_tensor_t *end, mag_tensor_t *weight, bool inplace) {
   *out_result = NULL;
   if (mag_unlikely(!mag_tensor_is_floating_point_typed(start) || !mag_tensor_is_floating_point_typed(end) || !mag_tensor_is_floating_point_typed(weight)))
     return mag_set_error(err, MAG_ERR_PARAM, "lerp: requires floating-point tensors, but got %s, %s and %s.", mag_type_trait(start->meta.dtype)->name, mag_type_trait(end->meta.dtype)->name, mag_type_trait(weight->meta.dtype)->name);
-  mag_dtype_t ct = MAG_DTYPE_FLOAT32;
-  mag_tensor_t *s = NULL, *e = NULL, *w = NULL, *d = NULL, *lo = NULL, *one = NULL, *omw = NULL, *hs = NULL, *hi = NULL, *aw = NULL, *half = NULL, *mask = NULL, *ws = NULL, *sum = NULL;
+  int64_t dims[MAG_MAX_DIMS];
+  int64_t rank;
+  const mag_coords_t *coords[3] = {&start->meta.coords, &end->meta.coords, &weight->meta.coords};
+  if (mag_unlikely(!mag_coords_broadcast_multi_shape(coords, sizeof(coords)/sizeof(*coords), dims, &rank))) {
+    char ss[MAG_FMT_DIM_BUF_SIZE];
+    char se[MAG_FMT_DIM_BUF_SIZE];
+    char sw[MAG_FMT_DIM_BUF_SIZE];
+    mag_fmt_shape(&ss, &start->meta.coords.shape, start->meta.coords.rank);
+    mag_fmt_shape(&se, &end->meta.coords.shape, end->meta.coords.rank);
+    mag_fmt_shape(&sw, &weight->meta.coords.shape, weight->meta.coords.rank);
+    return mag_set_error(err, MAG_ERR_BROADCAST,
+      "lerp: cannot broadcast shapes %s, %s and %s.\n"
+      "    Hint: ensure that start, end and weight are broadcast-compatible.",
+      ss, se, sw);
+  }
   mag_status_t stat;
-  if (mag_iserr(stat = mag_cast(err, &s, start, ct))) goto cleanup;
-  if (mag_iserr(stat = mag_cast(err, &e, end, ct))) goto cleanup;
-  if (mag_iserr(stat = mag_cast(err, &w, weight, ct))) goto cleanup;
-  if (mag_iserr(stat = mag_sub(err, &d, e, s))) goto cleanup;
-  if (mag_iserr(stat = mag_mul(err, &ws, d, w))) goto cleanup;
-  if (mag_iserr(stat = mag_add(err, &lo, s, ws))) goto cleanup;
-  if (mag_iserr(stat = mag_scalar(err, &one, start->ctx, ct, mag_scalar_from_float64(1.0), mag_tensor_device_id(start)))) goto cleanup;
-  if (mag_iserr(stat = mag_sub(err, &omw, one, w))) goto cleanup;
-  if (mag_iserr(stat = mag_mul(err, &hs, d, omw))) goto cleanup;
-  if (mag_iserr(stat = mag_sub(err, &hi, e, hs))) goto cleanup;
-  if (mag_iserr(stat = mag_abs(err, &aw, w))) goto cleanup;
-  if (mag_iserr(stat = mag_scalar(err, &half, start->ctx, ct, mag_scalar_from_float64(0.5), mag_tensor_device_id(start)))) goto cleanup;
-  if (mag_iserr(stat = mag_lt(err, &mask, aw, half))) goto cleanup;
-  if (mag_iserr(stat = mag_where(err, &sum, mask, lo, hi))) goto cleanup;
-  stat = mag_cast(err, out_result, sum, start->meta.dtype);
-cleanup:;
-  mag_tensor_t *all[] = {s, e, w, d, lo, one, omw, hs, hi, aw, half, mask, ws, sum};
-  for (size_t i=0; i < sizeof(all)/sizeof(*all); ++i) if (all[i]) mag_tensor_decref(all[i]);
+  mag_tensor_t *result = NULL;
+  if (inplace) {
+    if (mag_unlikely(rank != start->meta.coords.rank || memcmp(dims, start->meta.coords.shape, sizeof(*dims)*rank) != 0)) {
+      char ss[MAG_FMT_DIM_BUF_SIZE];
+      char sr[MAG_FMT_DIM_BUF_SIZE];
+      mag_fmt_shape(&ss, &start->meta.coords.shape, start->meta.coords.rank);
+      mag_fmt_shape(&sr, &dims, rank);
+      return mag_set_error(err, MAG_ERR_PARAM, "lerp_: in-place lerp would change the shape of start from %s to %s; the broadcast result must match start.", ss, sr);
+    }
+    stat = mag_check_inplace_grad_ok(err, start);
+    if (mag_iserr(stat)) return stat;
+    result = start;
+    mag_tensor_incref(result);
+  } else {
+    stat = mag_empty_layout_like(err, &result, start->ctx, start->meta.dtype, rank, dims, mag_tensor_device_id(start), (mag_tensor_t *[3]){start, end, weight}, 3);
+    if (mag_iserr(stat)) return stat;
+  }
+  mag_tensor_t *e = end, *w = weight;
+  mag_tensor_t *tmp_e = NULL, *tmp_w = NULL;
+  if (end->meta.dtype != start->meta.dtype) {
+    if (mag_iserr(stat = mag_cast(err, &tmp_e, end, start->meta.dtype))) goto cleanup;
+    e = tmp_e;
+  }
+  if (weight->meta.dtype != start->meta.dtype) {
+    if (mag_iserr(stat = mag_cast(err, &tmp_w, weight, start->meta.dtype))) goto cleanup;
+    w = tmp_w;
+  }
+  mag_tensor_t *in[3] = {start, e, w};
+  if (mag_iserr(stat = mag_check_dtype_and_device_compat(err, MAG_OP_LERP, in, 0))) goto cleanup;
+  if (mag_iserr(stat = mag_dispatch(err, MAG_OP_LERP, inplace, in, sizeof(in)/sizeof(*in), &result, 1, NULL))) goto cleanup;
+  if (tmp_e) mag_tensor_decref(tmp_e);
+  if (tmp_w) mag_tensor_decref(tmp_w);
+  *out_result = result;
+  return MAG_OK;
+cleanup:
+  if (tmp_e) mag_tensor_decref(tmp_e);
+  if (tmp_w) mag_tensor_decref(tmp_w);
+  if (result) mag_tensor_decref(result);
   return stat;
 }
 
-mag_status_t mag_lerp_(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *start, mag_tensor_t *end, mag_tensor_t *weight) { /* TODO: this op deserves dedicated kernel */
-  *out_result = NULL;
-  mag_tensor_t *result = NULL;
-  mag_status_t stat = mag_lerp(err, &result, start, end, weight);
-  if (mag_iserr(stat)) return stat;
-  stat = mag_copy_(err, start, result);
-  mag_tensor_decref(result);
-  if (mag_iserr(stat)) return stat;
-  mag_tensor_incref(start);
-  *out_result = start;
-  return MAG_OK;
+mag_status_t mag_lerp(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *start, mag_tensor_t *end, mag_tensor_t *weight) {
+  return mag_lerp_impl(err, out_result, start, end, weight, false);
+}
+
+mag_status_t mag_lerp_(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *start, mag_tensor_t *end, mag_tensor_t *weight) {
+  return mag_lerp_impl(err, out_result, start, end, weight, true);
 }
 
 mag_status_t mag_matmul(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *y) {
@@ -2405,15 +2460,11 @@ mag_status_t mag_matmul(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_
   if (mag_iserr(stat)) return stat;
   if ((x->meta.coords.rank == 1 && y->meta.coords.rank > 2) || (y->meta.coords.rank == 1 && x->meta.coords.rank > 2)) {
     bool vx = x->meta.coords.rank == 1;
-    mag_tensor_t *v = NULL, *mm = NULL;
-    stat = mag_unsqueeze(err, &v, vx ? x : y, vx ? 0 : 1);
-    if (mag_iserr(stat)) return stat;
-    stat = mag_matmul(err, &mm, vx ? v : x, vx ? y : v);
-    mag_tensor_decref(v);
-    if (mag_iserr(stat)) return stat;
-    stat = mag_squeeze_dim(err, out_result, mm, vx ? -2 : -1);
-    mag_tensor_decref(mm);
-    return stat;
+    mag_imm_t s;
+    mag_imm_start(&s, err);
+    mag_tensor_t *v = mag__unsqueeze(&s, vx ? x : y, vx ? 0 : 1);
+    mag_tensor_t *mm = mag__matmul(&s, vx ? v : x, vx ? y : v);
+    return mag_imm_finalize(&s, out_result, mag__squeeze_dim(&s, mm, vx ? -2 : -1));
   }
   mag_tensor_t *result = NULL;
   int64_t rb, xb, yb;
@@ -2425,6 +2476,75 @@ mag_status_t mag_matmul(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_
   if (mag_iserr(stat)) return stat;
   *out_result = result;
   return MAG_OK;
+}
+
+/* Shared by RMS norm (sum of squares scaled by 1/D) and L2 norm (unscaled), along the last dim. */
+static mag_status_t mag_rms_norm_impl(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *weight, mag_tensor_t *gate, double eps, double weight_offset, bool l2) {
+  *out_result = NULL;
+  if (mag_unlikely(!x))
+    return mag_set_error(err, MAG_ERR_PARAM, "rms_norm: input tensor must not be NULL.");
+  if (mag_unlikely(!(mag_dtype_bit(x->meta.dtype) & MAG_DTYPE_MASK_FP)))
+    return mag_set_error(err, MAG_ERR_PARAM, "rms_norm: requires a floating point input, but got %s.", mag_type_trait(x->meta.dtype)->name);
+  if (mag_unlikely(x->meta.coords.rank < 1))
+    return mag_set_error(err, MAG_ERR_RANK, "rms_norm: input must have rank >= 1.");
+  if (mag_unlikely(!(eps >= 0.0) || !isfinite(eps) || !isfinite(weight_offset)))
+    return mag_set_error(err, MAG_ERR_PARAM, "rms_norm: eps must be finite and >= 0 and weight_offset finite, but got eps=%g, weight_offset=%g.", eps, weight_offset);
+  int64_t dim = x->meta.coords.shape[x->meta.coords.rank-1];
+  if (weight) {
+    if (mag_unlikely(weight->meta.coords.rank != 1 || weight->meta.coords.shape[0] != dim))
+      return mag_set_error(err, MAG_ERR_SHAPE, "rms_norm: weight must be 1D of size %" PRIi64 " (the last dim of the input).", dim);
+    if (mag_unlikely(!(mag_dtype_bit(weight->meta.dtype) & MAG_DTYPE_MASK_FP)))
+      return mag_set_error(err, MAG_ERR_PARAM, "rms_norm: weight must be floating point, but got %s.", mag_type_trait(weight->meta.dtype)->name);
+  }
+  if (gate) {
+    if (mag_unlikely(!mag_tensor_is_shape_eq(gate, x)))
+      return mag_set_error(err, MAG_ERR_SHAPE, "rms_norm: gate must have the same shape as the input.");
+    if (mag_unlikely(!(mag_dtype_bit(gate->meta.dtype) & MAG_DTYPE_MASK_FP)))
+      return mag_set_error(err, MAG_ERR_PARAM, "rms_norm: gate must be floating point, but got %s.", mag_type_trait(gate->meta.dtype)->name);
+  }
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  mag_tensor_t *ins[3] = {mag__contiguous(&s, x), NULL, NULL};
+  uint32_t num_in = 1;
+  if (weight) ins[num_in++] = weight->meta.dtype == x->meta.dtype ? mag__contiguous(&s, weight) : mag__cast(&s, weight, x->meta.dtype);
+  if (gate) ins[num_in++] = gate->meta.dtype == x->meta.dtype ? mag__contiguous(&s, gate) : mag__cast(&s, gate, x->meta.dtype);
+  if (!mag_imm_ok(&s)) return mag_imm_end(&s);
+  if (!mag_imm_check(&s, mag_check_dtype_and_device_compat(err, MAG_OP_RMS_NORM, ins, num_in))) return mag_imm_end(&s);
+  mag_tensor_t *r = mag__empty_like(&s, ins[0]);
+  mag_op_params_t params = {.rms_norm = {.eps = eps, .weight_offset = weight ? weight_offset : 0.0, .sq_scale = l2 ? 1.0 : 1.0/(double)dim, .gated = gate ? 1u : 0u}};
+  if (mag_imm_ok(&s) && dim > 0) mag_imm_check(&s, mag_dispatch(err, MAG_OP_RMS_NORM, false, ins, num_in, &r, 1, &params));
+  return mag_imm_finalize(&s, out_result, r);
+}
+
+mag_status_t mag_rms_norm(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *weight, double eps, double weight_offset) {
+  return mag_rms_norm_impl(err, out_result, x, weight, NULL, eps, weight_offset, false);
+}
+
+mag_status_t mag_rms_norm_gated(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *weight, mag_tensor_t *gate, double eps, double weight_offset) {
+  return mag_rms_norm_impl(err, out_result, x, weight, gate, eps, weight_offset, false);
+}
+
+mag_status_t mag_swiglu(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *y) {
+  return mag_op_stub_binary(err, out_result, MAG_OP_SWIGLU, x, y, 0);
+}
+
+mag_status_t mag_l2_norm(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, int64_t dim, double eps) {
+  *out_result = NULL;
+  if (mag_unlikely(!x))
+    return mag_set_error(err, MAG_ERR_PARAM, "l2_norm: input tensor must not be NULL.");
+  int64_t rank = x->meta.coords.rank;
+  if (mag_unlikely(rank < 1))
+    return mag_set_error(err, MAG_ERR_RANK, "l2_norm: input must have rank >= 1.");
+  if (dim < 0) dim += rank;
+  if (mag_unlikely(dim < 0 || dim >= rank))
+    return mag_set_error(err, MAG_ERR_PARAM, "l2_norm: dim out of range for rank %" PRIi64 ".", rank);
+  if (dim == rank-1) return mag_rms_norm_impl(err, out_result, x, NULL, NULL, eps, 0.0, true);
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  mag_tensor_t *xm = mag__movedim(&s, x, dim, rank-1);
+  mag_tensor_t *r = NULL;
+  if (mag_imm_ok(&s)) r = mag_imm_track(&s, mag_rms_norm_impl(s.err_sink, &r, xm, NULL, NULL, eps, 0.0, true), &r);
+  return mag_imm_finalize(&s, out_result, mag__movedim(&s, r, rank-1, dim));
 }
 
 mag_status_t mag_repeat_back(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x, mag_tensor_t *y) {
@@ -2555,7 +2675,7 @@ mag_status_t mag_gather(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_
   *out_result = NULL;
   mag_tensor_t *result = NULL;
   if (mag_unlikely(!(idx->meta.dtype == MAG_DTYPE_INT64)))
-      return mag_set_error(err, MAG_ERR_PARAM, "gather: index tensor must have dtype int64, but got %s.", mag_type_trait(idx->meta.dtype)->name);
+      return mag_set_error(err, MAG_ERR_PARAM, "gather: index tensor must have dtype i64, but got %s.", mag_type_trait(idx->meta.dtype)->name);
   if (tensor->meta.coords.rank > 0) mag_norm_axis(&dim, tensor->meta.coords.rank);
   if (mag_unlikely(!(dim >= 0 && dim < tensor->meta.coords.rank)))
       return mag_set_error(err, MAG_ERR_PARAM, "gather: dim must be in [-%" PRIi64 ", %" PRIi64 "), but got %" PRIi64 ".", tensor->meta.coords.rank, tensor->meta.coords.rank, dim);
@@ -2593,7 +2713,7 @@ mag_status_t mag_embedding(mag_error_t *err, mag_tensor_t **out_result, mag_tens
     return stat;
   }
   if (mag_unlikely(indices->meta.dtype != MAG_DTYPE_INT64))
-      return mag_set_error(err, MAG_ERR_PARAM, "embedding: indices tensor must have dtype int64, but got %s.", mag_type_trait(indices->meta.dtype)->name);
+      return mag_set_error(err, MAG_ERR_PARAM, "embedding: indices tensor must have dtype i64, but got %s.", mag_type_trait(indices->meta.dtype)->name);
   if (mag_unlikely(weight->meta.coords.rank < 1))
       return mag_set_error(err, MAG_ERR_PARAM, "embedding: weight must have rank >= 1.");
   int64_t ork = 0;
@@ -2619,7 +2739,7 @@ static mag_status_t mag_index_add_validate(mag_error_t *err, mag_tensor_t *self,
   if (mag_unlikely(!(self != NULL && index != NULL && source != NULL)))
       return mag_set_error(err, MAG_ERR_PARAM, "index_add_: tensors must not be NULL.");
   if (mag_unlikely(index->meta.dtype != MAG_DTYPE_INT64))
-      return mag_set_error(err, MAG_ERR_PARAM, "index_add_: index must have dtype int64, but got %s.", mag_type_trait(index->meta.dtype)->name);
+      return mag_set_error(err, MAG_ERR_PARAM, "index_add_: index must have dtype i64, but got %s.", mag_type_trait(index->meta.dtype)->name);
   if (mag_unlikely(index->meta.coords.rank != 1))
       return mag_set_error(err, MAG_ERR_PARAM, "index_add_: index must be 1-D, but got rank %" PRIi64 ".", index->meta.coords.rank);
   if (mag_unlikely(self->meta.coords.rank <= 0))
@@ -2681,7 +2801,7 @@ static mag_status_t mag_scatter_validate(mag_error_t *err, const char *name, mag
   if (mag_unlikely(!(self != NULL && index != NULL && src != NULL)))
       return mag_set_error(err, MAG_ERR_PARAM, "%s: tensors must not be NULL.", name);
   if (mag_unlikely(index->meta.dtype != MAG_DTYPE_INT64))
-      return mag_set_error(err, MAG_ERR_PARAM, "%s: index must have dtype int64, but got %s.", name, mag_type_trait(index->meta.dtype)->name);
+      return mag_set_error(err, MAG_ERR_PARAM, "%s: index must have dtype i64, but got %s.", name, mag_type_trait(index->meta.dtype)->name);
   if (mag_unlikely(self->meta.dtype != src->meta.dtype))
       return mag_set_error(err, MAG_ERR_PARAM, "%s: self and src must have the same dtype, but got %s and %s.", name, mag_type_trait(self->meta.dtype)->name, mag_type_trait(src->meta.dtype)->name);
   if (mag_unlikely(self->meta.coords.rank <= 0))
@@ -2786,6 +2906,8 @@ mag_status_t mag_copy_raw_(mag_error_t *err, mag_tensor_t *tensor, const void *d
       return mag_set_error(err, MAG_ERR_PARAM, "copy_raw: buffer size (%" PRIu64 " bytes) does not match the tensor size (%" PRIu64 " bytes).", (uint64_t)size_bytes, (uint64_t)mag_tensor_numbytes(tensor));
   if (mag_unlikely(!mag_tensor_is_contiguous(tensor)))
       return mag_set_error(err, MAG_ERR_PARAM, "copy_raw: tensor must be contiguous to load from a raw buffer.");
+  if (mag_unlikely(!(tensor->storage->flags & MAG_STORAGE_FLAG_ACCESS_W)))
+      return mag_set_error(err, MAG_ERR_PARAM, "copy_raw: tensor is read-only (a shared scalar constant or a read-only borrowed buffer).");
   mag_status_t stat = mag_sto_sync_barrier_w(err, tensor->storage); /* Queued commands may still read or write the tensor */
   if (mag_iserr(stat)) return stat;
   void *dst = (void *)mag_tensor_data_ptr_mut(tensor);
@@ -2936,4 +3058,345 @@ mag_status_t mag_detach(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_
   }
   target->meta.flags &= ~MAG_TFLAG_REQUIRES_GRAD;
   return MAG_OK;
+}
+
+static mag_status_t mag_dsp_require_float(mag_error_t *err, const char *name, mag_tensor_t *x) {
+  if (mag_unlikely(!x))
+    return mag_set_error(err, MAG_ERR_PARAM, "%s: input tensor must not be NULL.", name);
+  if (mag_unlikely(!mag_tensor_is_floating_point_typed(x)))
+    return mag_set_error(err, MAG_ERR_PARAM, "%s: requires a floating-point tensor, but got %s.", name, mag_type_trait(x->meta.dtype)->name);
+  return MAG_OK;
+}
+
+mag_status_t mag_i0(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *x) { /* TODO: dedicated kernel */
+  *out_result = NULL;
+  mag_status_t stat = mag_dsp_require_float(err, "i0", x);
+  if (mag_iserr(stat)) return stat;
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  mag_tensor_t *y = mag__muls(&s, mag__sqr(&s, x), 0.25);
+  mag_tensor_t *t = mag__ones_like(&s, x);
+  mag_tensor_t *r = t;
+  size_t mark = mag_imm_mark(&s);
+  for (int k=1; k < MAG_BESSEL_I0_TERMS && mag_imm_ok(&s); ++k) {
+    t = mag__mul(&s, t, mag__divs(&s, y, (double)k*(double)k));
+    r = mag__add(&s, r, t);
+    mag_imm_collect(&s, mark, t, r, NULL);
+  }
+  return mag_imm_finalize(&s, out_result, r);
+}
+
+static bool mag_dsp_window_trivial(mag_status_t *stat, mag_error_t *err, mag_tensor_t **out_result, const char *name, mag_context_t *ctx, mag_dtype_t type, int64_t n, mag_device_id_t device) {
+  *out_result = NULL;
+  if (mag_unlikely(n < 0)) {
+    *stat = mag_set_error(err, MAG_ERR_PARAM, "%s: window length must be >= 0, but got %" PRIi64 ".", name, n);
+    return true;
+  }
+  if (mag_unlikely(!mag_type_category_is_floating_point(type))) {
+    *stat = mag_set_error(err, MAG_ERR_PARAM, "%s: requires a floating-point dtype, but got %s.", name, mag_type_trait(type)->name);
+    return true;
+  }
+  if (n == 0) {
+    *stat = mag_empty(err, out_result, ctx, type, 1, &n, device);
+    return true;
+  } else if (n == 1) {
+    *stat = mag_ones(err, out_result, ctx, type, 1, &n, device);
+    return true;
+  }
+  return false;
+}
+
+static mag_status_t mag_dsp_cosine_window(
+  mag_error_t *err,
+  mag_tensor_t **out_result,
+  const char *name,
+  mag_context_t *ctx,
+  mag_dtype_t type,
+  int64_t n,
+  bool periodic,
+  mag_device_id_t device,
+  const double *coeffs,
+  size_t num_coeffs
+) {
+  mag_status_t stat = MAG_OK;
+  if (mag_dsp_window_trivial(&stat, err, out_result, name, ctx, type, n, device)) return stat;
+  int64_t N = periodic ? n : n-1;
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  mag_tensor_t *a = mag__divs(&s, mag__muls(&s, mag__arange(&s, ctx, type, 0, n, 1, device), MAG_TAU), (double)N);
+  mag_tensor_t *acc = mag__rsubs(&s, coeffs[0], mag__muls(&s, mag__cos(&s, a), coeffs[1]));
+  for (size_t k=2; k < num_coeffs; ++k) {
+    mag_tensor_t *term = mag__muls(&s, mag__cos(&s, mag__muls(&s, a, (double)k)), coeffs[k]);
+    acc = k&1 ? mag__sub(&s, acc, term) : mag__add(&s, acc, term);
+  }
+  return mag_imm_finalize(&s, out_result, acc);
+}
+
+mag_status_t mag_hann_window(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, int64_t n, bool periodic, mag_device_id_t device) {
+  static const double coeffs[] = {0.5, 0.5};
+  return mag_dsp_cosine_window(err, out_result, "hann_window", ctx, type, n, periodic, device, coeffs, sizeof(coeffs)/sizeof(*coeffs));
+}
+
+mag_status_t mag_hamming_window(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, int64_t n, bool periodic, double alpha, double beta, mag_device_id_t device) {
+  const double coeffs[] = {alpha, beta};
+  return mag_dsp_cosine_window(err, out_result, "hamming_window", ctx, type, n, periodic, device, coeffs, sizeof(coeffs)/sizeof(*coeffs));
+}
+
+mag_status_t mag_blackman_window(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, int64_t n, bool periodic, mag_device_id_t device) {
+  static const double coeffs[] = {0.42, 0.5, 0.08};
+  return mag_dsp_cosine_window(err, out_result, "blackman_window", ctx, type, n, periodic, device, coeffs, sizeof(coeffs)/sizeof(*coeffs));
+}
+
+mag_status_t mag_bartlett_window(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, int64_t n, bool periodic, mag_device_id_t device) {
+  mag_status_t stat = MAG_OK;
+  if (mag_dsp_window_trivial(&stat, err, out_result, "bartlett_window", ctx, type, n, device)) return stat;
+  int64_t N = periodic ? n : n-1;
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  mag_tensor_t *t = mag__arange(&s, ctx, type, 0, n, 1, device);
+  mag_tensor_t *w = mag__rsubs(&s, 1.0, mag__abs(&s, mag__subs(&s, mag__divs(&s, mag__muls(&s, t, 2.0), (double)N), 1.0)));
+  return mag_imm_finalize(&s, out_result, w);
+}
+
+mag_status_t mag_kaiser_window(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_dtype_t type, int64_t n, double beta, bool periodic, mag_device_id_t device) {
+  mag_status_t stat = MAG_OK;
+  if (mag_dsp_window_trivial(&stat, err, out_result, "kaiser_window", ctx, type, n, device)) return stat;
+  int64_t N = periodic ? n+1 : n;
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  mag_tensor_t *t = mag__arange(&s, ctx, type, 0, n, 1, device);
+  mag_tensor_t *a = mag__subs(&s, mag__divs(&s, mag__muls(&s, t, 2.0), (double)(N-1)), 1.0);
+  mag_tensor_t *x = mag__muls(&s, mag__sqrt(&s, mag__clamp_mins(&s, mag__rsubs(&s, 1.0, mag__sqr(&s, a)), 0.0)), beta);
+  mag_tensor_t *w = mag__divs(&s, mag__i0(&s, x), mag_bessel_i0(beta, MAG_BESSEL_I0_TERMS));
+  return mag_imm_finalize(&s, out_result, w);
+}
+
+static void mag_dsp_dft_basis(mag_imm_t *s, mag_tensor_t **C, mag_tensor_t **S, mag_context_t *ctx, mag_dtype_t type, mag_device_id_t device, int64_t rows, int64_t cols, int64_t N) {
+  mag_dtype_t bt = MAG_DTYPE_FLOAT32;
+  mag_tensor_t *rc = mag__outer(s, mag__arange(s, ctx, bt, 0, rows, 1, device), mag__arange(s, ctx, bt, 0, cols, 1, device));
+  rc = mag__mod(s, rc, mag__scalar_of(s, ctx, bt, mag_scalar_from_float64((double)N), device));
+  mag_tensor_t *theta = mag__muls(s, rc, MAG_TAU/(double)N);
+  *C = mag__cast(s, mag__cos(s, theta), type);
+  *S = mag__cast(s, mag__sin(s, theta), type);
+}
+
+static mag_status_t mag_dsp_check_axis(mag_error_t *err, const char *name, mag_tensor_t *x, int64_t *dim) {
+  mag_status_t stat = mag_dsp_require_float(err, name, x);
+  if (mag_iserr(stat)) return stat;
+  int64_t rank = x->meta.coords.rank;
+  if (mag_unlikely(rank < 1))
+    return mag_set_error(err, MAG_ERR_RANK, "%s: input must have rank >= 1, but got a scalar.", name);
+  mag_norm_axis(dim, rank);
+  if (mag_unlikely(!(*dim >= 0 && *dim < rank)))
+    return mag_set_error(err, MAG_ERR_DIM, "%s: dim is out of range for rank %" PRIi64 ".", name, rank);
+  return MAG_OK;
+}
+
+static mag_status_t mag_dsp_check_imag(mag_error_t *err, const char *name, mag_tensor_t *xr, mag_tensor_t *xi) {
+  if (mag_unlikely(xi->meta.dtype != xr->meta.dtype))
+    return mag_set_error(err, MAG_ERR_PARAM, "%s: real and imaginary parts must have the same dtype, but got %s and %s.", name, mag_type_trait(xr->meta.dtype)->name, mag_type_trait(xi->meta.dtype)->name);
+  if (mag_unlikely(!mag_device_id_eq(mag_tensor_device_id(xr), mag_tensor_device_id(xi))))
+    return mag_set_error(err, MAG_ERR_DEVICE, "%s: real and imaginary parts must be on the same device.", name);
+  bool same = xr->meta.coords.rank == xi->meta.coords.rank;
+  for (int64_t i=0; same && i < xr->meta.coords.rank; ++i)
+    same = xr->meta.coords.shape[i] == xi->meta.coords.shape[i];
+  if (mag_unlikely(!same)) {
+    char sr[MAG_FMT_DIM_BUF_SIZE];
+    char si[MAG_FMT_DIM_BUF_SIZE];
+    mag_fmt_shape(&sr, &xr->meta.coords.shape, xr->meta.coords.rank);
+    mag_fmt_shape(&si, &xi->meta.coords.shape, xi->meta.coords.rank);
+    return mag_set_error(err, MAG_ERR_SHAPE, "%s: real and imaginary parts must have the same shape, but got %s and %s.", name, sr, si);
+  }
+  return MAG_OK;
+}
+
+static void mag_dsp_yield_halves(mag_imm_t *s, mag_tensor_t **out_re, mag_tensor_t **out_im, mag_tensor_t *y, int64_t half, int64_t dim) {
+  mag_tensor_t *parts[2];
+  mag__split(s, parts, 2, y, half, -1);
+  mag_tensor_t *re = mag__movedim(s, parts[0], -1, dim);
+  mag_tensor_t *im = mag__movedim(s, parts[1], -1, dim);
+  if (mag_imm_ok(s)) {
+    mag_imm_yield(s, out_re, re);
+    mag_imm_yield(s, out_im, im);
+  }
+}
+
+static mag_status_t mag_dsp_cfft(mag_error_t *err, mag_tensor_t **out_re, mag_tensor_t **out_im, mag_tensor_t *xr, mag_tensor_t *xi, int64_t dim, bool inv) { /* TODO: dedicated kernel */
+  const char *name = inv ? "ifft" : "fft";
+  *out_re = *out_im = NULL;
+  mag_status_t stat = mag_dsp_check_axis(err, name, xr, &dim);
+  if (mag_iserr(stat)) return stat;
+  if (mag_unlikely(inv && !xi))
+    return mag_set_error(err, MAG_ERR_PARAM, "ifft: imaginary part must not be NULL.");
+  if (xi && mag_iserr(stat = mag_dsp_check_imag(err, name, xr, xi))) return stat;
+  int64_t N = xr->meta.coords.shape[dim];
+  if (mag_unlikely(N <= 0))
+    return mag_set_error(err, MAG_ERR_DIM, "%s: transform length must be > 0, but got %" PRIi64 ".", name, N);
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  if (!xi) xi = mag__zeros_like(&s, xr);
+  mag_tensor_t *C, *S;
+  mag_dsp_dft_basis(&s, &C, &S, xr->ctx, xr->meta.dtype, mag_tensor_device_id(xr), N, N, N);
+  if (inv) {
+    C = mag__divs(&s, C, (double)N);
+    S = mag__divs(&s, S, (double)N);
+  }
+  mag_tensor_t *nS = mag__neg(&s, S);
+  mag_tensor_t *top = mag__cat(&s, (mag_tensor_t *[]){C, inv ? nS : S}, 2, 1);
+  mag_tensor_t *bot = mag__cat(&s, (mag_tensor_t *[]){inv ? S : nS, C}, 2, 1);
+  mag_tensor_t *M = mag__cat(&s, (mag_tensor_t *[]){top, bot}, 2, 0);
+  mag_tensor_t *xrm = mag__movedim(&s, xr, dim, -1);
+  mag_tensor_t *xim = mag__movedim(&s, xi, dim, -1);
+  mag_tensor_t *x = mag__cat(&s, (mag_tensor_t *[]){xrm, xim}, 2, -1);
+  mag_dsp_yield_halves(&s, out_re, out_im, mag__matmul(&s, x, mag__T(&s, M)), N, dim);
+  return mag_imm_end(&s);
+}
+
+mag_status_t mag_fft(mag_error_t *err, mag_tensor_t **out_re, mag_tensor_t **out_im, mag_tensor_t *xr, mag_tensor_t *xi, int64_t dim) {
+  return mag_dsp_cfft(err, out_re, out_im, xr, xi, dim, false);
+}
+
+mag_status_t mag_ifft(mag_error_t *err, mag_tensor_t **out_re, mag_tensor_t **out_im, mag_tensor_t *xr, mag_tensor_t *xi, int64_t dim) {
+  return mag_dsp_cfft(err, out_re, out_im, xr, xi, dim, true);
+}
+
+mag_status_t mag_rfft(mag_error_t *err, mag_tensor_t **out_re, mag_tensor_t **out_im, mag_tensor_t *x, int64_t dim) { /* TODO: dedicated kernel */
+  *out_re = *out_im = NULL;
+  mag_status_t stat = mag_dsp_check_axis(err, "rfft", x, &dim);
+  if (mag_iserr(stat)) return stat;
+  int64_t N = x->meta.coords.shape[dim];
+  if (mag_unlikely(N <= 0))
+    return mag_set_error(err, MAG_ERR_DIM, "rfft: transform length must be > 0, but got %" PRIi64 ".", N);
+  int64_t K = N/2 + 1;
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  mag_tensor_t *C, *S;
+  mag_dsp_dft_basis(&s, &C, &S, x->ctx, x->meta.dtype, mag_tensor_device_id(x), K, N, N);
+  mag_tensor_t *M = mag__cat(&s, (mag_tensor_t *[]){C, mag__neg(&s, S)}, 2, 0); /* (2K, N) */
+  mag_dsp_yield_halves(&s, out_re, out_im, mag__matmul(&s, mag__movedim(&s, x, dim, -1), mag__T(&s, M)), K, dim);
+  return mag_imm_end(&s);
+}
+
+mag_status_t mag_irfft(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *xr, mag_tensor_t *xi, int64_t n, int64_t dim) { /* TODO: dedicated kernel */
+  *out_result = NULL;
+  mag_status_t stat = mag_dsp_check_axis(err, "irfft", xr, &dim);
+  if (mag_iserr(stat)) return stat;
+  if (mag_unlikely(!xi))
+    return mag_set_error(err, MAG_ERR_PARAM, "irfft: imaginary part must not be NULL.");
+  if (mag_iserr(stat = mag_dsp_check_imag(err, "irfft", xr, xi))) return stat;
+  if (mag_unlikely(n <= 0))
+    return mag_set_error(err, MAG_ERR_PARAM, "irfft: output length must be > 0, but got %" PRIi64 ".", n);
+  int64_t N = n;
+  int64_t K = N/2 + 1;
+  if (mag_unlikely(xr->meta.coords.shape[dim] != K))
+    return mag_set_error(err, MAG_ERR_DIM, "irfft: expected %" PRIi64 " frequency bins along dim for n=%" PRIi64 ", but got %" PRIi64 ".", K, N, xr->meta.coords.shape[dim]);
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  mag_tensor_t *C, *S;
+  mag_dsp_dft_basis(&s, &C, &S, xr->ctx, xr->meta.dtype, mag_tensor_device_id(xr), K, N, N);
+  mag_tensor_t *w = mag__full(&s, xr->ctx, xr->meta.dtype, 1, &K, mag_scalar_from_float64(2.0), mag_tensor_device_id(xr));
+  mag__fill_(&s, mag__narrow(&s, w, 0, 0, 1), mag_scalar_from_float64(1.0));
+  if (!(N & 1)) mag__fill_(&s, mag__narrow(&s, w, 0, K-1, 1), mag_scalar_from_float64(1.0));
+  mag_tensor_t *wc = mag__unsqueeze(&s, w, 1);
+  C = mag__divs(&s, mag__mul(&s, C, wc), (double)N);
+  S = mag__divs(&s, mag__mul(&s, mag__neg(&s, S), wc), (double)N);
+  mag_tensor_t *M = mag__cat(&s, (mag_tensor_t *[]){C, S}, 2, 0);
+  mag_tensor_t *xrm = mag__movedim(&s, xr, dim, -1);
+  mag_tensor_t *xim = mag__movedim(&s, xi, dim, -1);
+  mag_tensor_t *x = mag__cat(&s, (mag_tensor_t *[]){xrm, xim}, 2, -1);
+  return mag_imm_finalize(&s, out_result, mag__movedim(&s, mag__matmul(&s, x, M), -1, dim));
+}
+
+static mag_tensor_t *mag_dsp_sinc_resample_kernel(
+  mag_imm_t *s,
+  int64_t *out_width,
+  mag_context_t *ctx,
+  mag_dtype_t type,
+  mag_device_id_t device,
+  int64_t orig,
+  int64_t new,
+  int64_t lpw,
+  double rolloff,
+  mag_resample_window_t window,
+  double beta
+) {
+  double base = (double)(orig < new ? orig : new)*rolloff;
+  int64_t width = (int64_t)ceil((double)lpw*(double)orig/base);
+  *out_width = width;
+  mag_tensor_t *idx = mag__unsqueeze(s, mag__divs(s, mag__arange(s, ctx, type, -width, width + orig, 1, device), (double)orig), 0);
+  mag_tensor_t *phase = mag__unsqueeze(s, mag__divs(s, mag__arange(s, ctx, type, 0, new, 1, device), -(double)new), 1);
+  mag_tensor_t *lo = mag__scalar_of(s, ctx, type, mag_scalar_from_float64(-(double)lpw), device);
+  mag_tensor_t *hi = mag__scalar_of(s, ctx, type, mag_scalar_from_float64((double)lpw), device);
+  mag_tensor_t *t = mag__clamp(s, mag__muls(s, mag__add(s, phase, idx), base), lo, hi);
+  mag_tensor_t *win;
+  if (window == MAG_RESAMPLE_WINDOW_KAISER) {
+    mag_tensor_t *r = mag__divs(s, t, (double)lpw);
+    mag_tensor_t *arg = mag__muls(s, mag__sqrt(s, mag__clamp_mins(s, mag__rsubs(s, 1.0, mag__sqr(s, r)), 0.0)), beta);
+    win = mag__divs(s, mag__i0(s, arg), mag_bessel_i0(beta, 64));
+  } else {
+    win = mag__sqr(s, mag__cos(s, mag__muls(s, t, MAG_PI/(double)lpw/2.0)));
+  }
+  mag_tensor_t *tp = mag__muls(s, t, MAG_PI);
+  mag_tensor_t *ones = mag__ones_like(s, tp);
+  mag_tensor_t *isz = mag__eqs(s, tp, 0.0);
+  mag_tensor_t *sinc = mag__div(s, mag__sin(s, tp), mag__where(s, isz, ones, tp));
+  sinc = mag__where(s, isz, ones, sinc);
+  return mag__contiguous(s, mag__muls(s, mag__mul(s, sinc, win), base/(double)orig));
+}
+
+mag_status_t mag_resample(
+  mag_error_t *err,
+  mag_tensor_t **out_result,
+  mag_tensor_t *x,
+  int64_t orig_freq,
+  int64_t new_freq,
+  int64_t lowpass_filter_width,
+  double rolloff,
+  mag_resample_window_t window,
+  double beta
+) { /* TODO: dedicated kernel */
+  *out_result = NULL;
+  mag_status_t stat = mag_dsp_require_float(err, "resample", x);
+  if (mag_iserr(stat)) return stat;
+  int64_t rank = x->meta.coords.rank;
+  if (mag_unlikely(rank < 1))
+    return mag_set_error(err, MAG_ERR_RANK, "resample: input must have rank >= 1, but got a scalar.");
+  if (mag_unlikely(orig_freq <= 0 || new_freq <= 0))
+    return mag_set_error(err, MAG_ERR_PARAM, "resample: sample rates must be positive, but got %" PRIi64 " -> %" PRIi64 ".", orig_freq, new_freq);
+  if (mag_unlikely(lowpass_filter_width <= 0))
+    return mag_set_error(err, MAG_ERR_PARAM, "resample: lowpass_filter_width must be > 0, but got %" PRIi64 ".", lowpass_filter_width);
+  if (mag_unlikely(!(rolloff > 0.0)))
+    return mag_set_error(err, MAG_ERR_PARAM, "resample: rolloff must be > 0, but got %f.", rolloff);
+  if (mag_unlikely(window != MAG_RESAMPLE_WINDOW_HANN && window != MAG_RESAMPLE_WINDOW_KAISER))
+    return mag_set_error(err, MAG_ERR_PARAM, "resample: unknown window %d.", (int)window);
+  if (orig_freq == new_freq) {
+    mag_tensor_incref(x);
+    *out_result = x;
+    return MAG_OK;
+  }
+  int64_t g = mag_gcd(orig_freq, new_freq);
+  int64_t orig = orig_freq/g;
+  int64_t new = new_freq/g;
+  int64_t length = x->meta.coords.shape[rank-1];
+  int64_t blocks = length/orig + 1;
+  int64_t target = (new*length + orig - 1)/orig;
+  mag_imm_t s;
+  mag_imm_start(&s, err);
+  int64_t width = 0;
+  mag_tensor_t *kernel = mag_dsp_sinc_resample_kernel(&s, &width, x->ctx, x->meta.dtype, mag_tensor_device_id(x), orig, new, lowpass_filter_width, rolloff, window, beta);
+  mag_tensor_t *xb = mag__reshape(&s, x, (int64_t[2]){-1, length}, 2);
+  int64_t pad[2] = {width, width + orig};
+  mag_tensor_t *xp = mag__contiguous(&s, mag__pad(&s, xb, pad, 2, MAG_PAD_MODE_CONSTANT, mag_scalar_from_float64(0.0)));
+  if (!mag_imm_ok(&s)) return mag_imm_end(&s);
+  int64_t B = xb->meta.coords.shape[0];
+  int64_t K = kernel->meta.coords.shape[1];
+  int64_t fshape[3] = {B, blocks, K};
+  int64_t fstrides[3] = {xp->meta.coords.shape[1], orig, 1};
+  mag_tensor_t *frames = mag__strided_view(&s, xp, 3, fshape, fstrides, xp->meta.storage_offset);
+  mag_tensor_t *y = mag__reshape(&s, mag__matmul(&s, frames, mag__T(&s, kernel)), (int64_t[2]){B, blocks*new}, 2);
+  y = mag__contiguous(&s, mag__narrow(&s, y, 1, 0, target));
+  int64_t oshape[MAG_MAX_DIMS];
+  for (int64_t i=0; i < rank-1; ++i) oshape[i] = x->meta.coords.shape[i];
+  oshape[rank-1] = target;
+  return mag_imm_finalize(&s, out_result, mag__reshape(&s, y, oshape, rank));
 }

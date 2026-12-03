@@ -14,35 +14,35 @@
 
 Magnetron currently supports the following data types, with additional formats planned (e.g. MXFP8).<br>
 
-|     DType | Type               | Size (bits) | Min value         | Max value        |
-|----------:|--------------------|------------:|-------------------|------------------|
-|   float16 | Floating point     |          16 | $\approx -6.5e4$  | $\approx 6.5e4$  |
-|  bfloat16 | Floating point     |          16 | $\approx -3.4e38$ | $\approx 3.4e38$ |
-|   float32 | Floating point     |          32 | $\approx -3.4e38$ | $\approx 3.4e38$ |
-|   boolean | Boolean            |           8 | $0$               | $1$              |
-|      int8 | Integer (signed)   |           8 | $-2^{7}$          | $2^{7}-1$        |
-|     uint8 | Integer (unsigned) |           8 | $0$               | $2^{8}-1$        |
-|     int16 | Integer (signed)   |          16 | $-2^{15}$         | $2^{15}-1$       |
-|    uint16 | Integer (unsigned) |          16 | $0$               | $2^{16}-1$       |
-|     int32 | Integer (signed)   |          32 | $-2^{31}$         | $2^{31}-1$       |
-|    uint32 | Integer (unsigned) |          32 | $0$               | $2^{32}-1$       |
-|     int64 | Integer (signed)   |          64 | $-2^{63}$         | $2^{63}-1$       |
+|           DType | Type               | Size (bits) | Min value         | Max value        |
+|----------------:|--------------------|------------:|-------------------|------------------|
+|     `DType.f16` | Floating point     |          16 | $\approx -6.5e4$  | $\approx 6.5e4$  |
+|    `DType.bf16` | Floating point     |          16 | $\approx -3.4e38$ | $\approx 3.4e38$ |
+|     `DType.f32` | Floating point     |          32 | $\approx -3.4e38$ | $\approx 3.4e38$ |
+|    `DType.bool` | Boolean            |           8 | $0$               | $1$              |
+|      `DType.i8` | Integer (signed)   |           8 | $-2^{7}$          | $2^{7}-1$        |
+|      `DType.u8` | Integer (unsigned) |           8 | $0$               | $2^{8}-1$        |
+|     `DType.i16` | Integer (signed)   |          16 | $-2^{15}$         | $2^{15}-1$       |
+|     `DType.u16` | Integer (unsigned) |          16 | $0$               | $2^{16}-1$       |
+|     `DType.i32` | Integer (signed)   |          32 | $-2^{31}$         | $2^{31}-1$       |
+|     `DType.u32` | Integer (unsigned) |          32 | $0$               | $2^{32}-1$       |
+|     `DType.i64` | Integer (signed)   |          64 | $-2^{63}$         | $2^{63}-1$       |
 
 ### Examples
 
 Create a `float16` tensor filled with zeros:
 ```python
-Tensor.zeros(10, dtype=dtype.float16)
+Tensor.zeros(10, dtype=DType.f16)
 ```
 
 Create a 2×3 `float32` tensor filled with ones:
 ```python
-Tensor.ones(2, 3, dtype=dtype.float32)
+Tensor.ones(2, 3, dtype=DType.f32)
 ```
 
 Create a range tensor of integers from 0 to 9:
 ```python
-Tensor.arange(0, 10, dtype=dtype.int64)
+Tensor.arange(0, 10, dtype=DType.i64)
 ```
 
 # Operators
@@ -83,7 +83,7 @@ If you are familiar with PyTorch, think `x.sin()` instead of `torch.sin(x)`.
 
 | Method             | Description                  | Example                 |
 |--------------------|------------------------------|-------------------------|
-| `cast(dtype)`      | Return tensor with new dtype | `x.cast(dtype.float16)` |
+| `cast(dtype)`      | Return tensor with new dtype | `x.cast(DType.f16)` |
 | `transfer(device)` | Move tensor to device        | `x.transfer('cuda')`    |
 
 ---

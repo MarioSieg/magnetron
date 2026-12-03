@@ -7,11 +7,31 @@
 # | License : https://www.apache.org/licenses/LICENSE-2.0               |
 # +---------------------------------------------------------------------+
 
-from contextlib import ContextDecorator
-from types import TracebackType
-
 from . import _magnetron_bindings
-from ._magnetron_bindings import *
+from ._magnetron_bindings import (
+    SnapshotStreamReader as SnapshotStreamReader,
+    SnapshotStreamWriter as SnapshotStreamWriter,
+    Tensor as Tensor,
+    context as context,
+    DType as DType,
+    sync as sync,
+)
+
+__all__ = [
+    'SnapshotStreamReader',
+    'SnapshotStreamWriter',
+    'Tensor',
+    'context',
+    'device',
+    'distributed',
+    'DType',
+    'nn',
+    'no_grad',
+    'optim',
+    'snapshot',
+    'sync',
+    'utils',
+]
 
 __version__ = _magnetron_bindings.__version__
 __snapshot_version__ = _magnetron_bindings.__snapshot_version__
@@ -21,9 +41,13 @@ __author_email__ = _magnetron_bindings.__author_email__
 __license__ = _magnetron_bindings.__license__
 __url__ = _magnetron_bindings.__url__
 
+import functools
+import inspect
 import threading
+from collections.abc import Callable, Generator
 from contextlib import ContextDecorator
 from types import TracebackType
+from typing import Any
 
 
 def _saved_state_stack(tls: threading.local) -> list:
@@ -34,9 +58,37 @@ def _saved_state_stack(tls: threading.local) -> list:
     return stack
 
 
-class device(ContextDecorator):
-    """Sets the default device within a function or block. Applies to the calling thread only."""
+class _StateDecorator(ContextDecorator):
+    def __call__(self, func: Callable[..., Any]) -> Callable[..., Any]:
+        if not inspect.isgeneratorfunction(func):
+            return super().__call__(func)
 
+        @functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Generator[Any, Any, Any]:
+            gen = func(*args, **kwargs)
+            try:
+                with self._recreate_cm():
+                    item = gen.send(None)
+                while True:
+                    try:
+                        sent = yield item
+                    except GeneratorExit:
+                        with self._recreate_cm():
+                            gen.close()
+                        raise
+                    except BaseException as e:
+                        with self._recreate_cm():
+                            item = gen.throw(e)
+                    else:
+                        with self._recreate_cm():
+                            item = gen.send(sent)
+            except StopIteration as stop:
+                return stop.value
+
+        return wrapper
+
+
+class device(_StateDecorator):
     _tls = threading.local()
 
     def __init__(self, device_name: str) -> None:
@@ -52,17 +104,16 @@ class device(ContextDecorator):
         context.set_default_device(_saved_state_stack(self._tls).pop())
 
 
-class no_grad(ContextDecorator):
-    """Disables gradient recording within a function or block. Applies to the calling thread only."""
-
+class no_grad(_StateDecorator):
     _tls = threading.local()
 
     def __enter__(self) -> None:
-        """Disable gradient tracking by stopping the active context's recorder."""
         _saved_state_stack(self._tls).append(context.is_grad_recording())
         context.stop_grad_recorder()
 
     def __exit__(self, exc_type: type[BaseException] | None, exc_value: BaseException | None, traceback: TracebackType | None) -> None:
-        """Restore whatever gradient tracking state was active on entry."""
         if _saved_state_stack(self._tls).pop():
             context.start_grad_recorder()
+
+
+from . import distributed as distributed, nn as nn, optim as optim, snapshot as snapshot  # noqa: E402

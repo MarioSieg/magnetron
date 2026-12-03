@@ -6,7 +6,7 @@ from collections.abc import Callable
 import pytest
 import torch
 
-from magnetron import dtype, Tensor
+from magnetron import DType, Tensor
 from .common import AVAILABLE_DEVICES, assert_close_mag_torch, totorch
 
 
@@ -17,9 +17,9 @@ def skip_if_op_missing_on_cuda(device: str, op: str) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_empty(device: str) -> None:
-    x = Tensor.empty((2, 3), dtype=dtype.int64, device=device)
+    x = Tensor.empty((2, 3), dtype=DType.i64, device=device)
     assert x.shape == (2, 3)
-    assert x.dtype == dtype.int64
+    assert x.dtype == DType.i64
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -52,7 +52,7 @@ def test_expand(device: str) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_empty_like(device: str) -> None:
-    x = Tensor.empty(2, 4, dtype=dtype.float8_e4m3fn, device=device)
+    x = Tensor.empty(2, 4, dtype=DType.f8e4m3fn, device=device)
     y = Tensor.empty_like(x)
     assert x.shape == y.shape
     assert x.rank == y.rank
@@ -188,7 +188,7 @@ def test_normal_like(device: str) -> None:
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_bernoulli(device: str) -> None:
     x = Tensor.bernoulli(2, 4, p=0.5, device=device)
-    assert x.dtype == dtype.boolean
+    assert x.dtype == DType.bool
     assert x.shape == (2, 4)
     assert x.numel == 2 * 4
     assert x.rank == 2
@@ -198,8 +198,8 @@ def test_bernoulli(device: str) -> None:
 def test_bernoulli_like(device: str) -> None:
     x = Tensor.bernoulli(2, 4, p=0.5, device=device)
     y = Tensor.bernoulli_like(x, p=0.5)
-    assert x.dtype == dtype.boolean
-    assert y.dtype == dtype.boolean
+    assert x.dtype == DType.bool
+    assert y.dtype == DType.bool
     assert x.shape == y.shape
     assert x.rank == y.rank
     assert x.strides == y.strides
@@ -211,7 +211,7 @@ def test_bernoulli_like(device: str) -> None:
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_arange(device: str) -> None:
     x = Tensor.arange(5, device=device)
-    assert x.dtype == dtype.int64
+    assert x.dtype == DType.i64
     assert x.tolist() == [0, 1, 2, 3, 4]
     x = Tensor.arange(1, 4)
     assert x.tolist() == [1, 2, 3]
@@ -243,7 +243,7 @@ def test_meshgrid(device: str) -> None:
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_one_hot(device: str) -> None:
     x = (Tensor.arange(0, 5, device=device) % 3).one_hot()
-    assert x.dtype == dtype.int64
+    assert x.dtype == DType.i64
     assert x.tolist() == [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 0], [0, 1, 0]]
     x = (Tensor.arange(0, 5, device=device) % 3).one_hot(num_classes=5)
     assert x.tolist() == [[1, 0, 0, 0, 0], [0, 1, 0, 0, 0], [0, 0, 1, 0, 0], [1, 0, 0, 0, 0], [0, 1, 0, 0, 0]]
@@ -254,7 +254,7 @@ def test_one_hot(device: str) -> None:
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_rand_perm(device: str) -> None:
     x = Tensor.rand_perm(4, device=device)
-    assert x.dtype == dtype.int64
+    assert x.dtype == DType.i64
     for i in range(x.numel):
         assert i in x.tolist()
 
@@ -291,7 +291,7 @@ def test_inplace_fill(device: str) -> None:
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_masked_fill_outplace(device: str) -> None:
     x = Tensor.uniform(2, 4, 6, device=device)
-    mask = Tensor.ones_like(x).tril().cast(dtype.boolean)
+    mask = Tensor.ones_like(x).tril().cast(DType.bool)
     x = x.masked_fill(mask, 3.1415)
     assert (x == 3.1415).any()
 
@@ -299,7 +299,7 @@ def test_masked_fill_outplace(device: str) -> None:
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_masked_fill_inplace(device: str) -> None:
     x = Tensor.uniform(2, 4, 6, device=device)
-    mask = Tensor.ones_like(x).tril().cast(dtype.boolean)
+    mask = Tensor.ones_like(x).tril().cast(DType.bool)
     x.masked_fill_(mask, 3.1415)
     assert (x == 3.1415).any()
 
@@ -321,7 +321,7 @@ def test_inplace_normal(device: str) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_inplace_bernoulli(device: str) -> None:
-    x = Tensor.ones(2, 4, 6, device=device).cast(dtype.boolean)
+    x = Tensor.ones(2, 4, 6, device=device).cast(DType.bool)
     x.bernoulli_(p=0.5)
     assert ((x ^ x) == 0).all()
 
@@ -346,10 +346,10 @@ def test_clone(device: str) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_cast(device: str) -> None:
-    x = Tensor.uniform(2, 4, 8, 3, device=device, low=-10.0, high=10.0, dtype=dtype.float32)
+    x = Tensor.uniform(2, 4, 8, 3, device=device, low=-10.0, high=10.0, dtype=DType.f32)
     vals = x.flatten().tolist()
-    y = x.cast(dtype.int16)
-    assert y.dtype == dtype.int16
+    y = x.cast(DType.i16)
+    assert y.dtype == DType.i16
     assert y.data_storage_ptr != x.data_storage_ptr
     for i, v in enumerate(y.flatten().tolist()):
         assert v == int(vals[i])
@@ -362,7 +362,7 @@ def test_transfer(device: str) -> None:
     assert y.device.startswith(device)
     assert y.shape == x.shape
     assert y.dtype == x.dtype
-    assert_close_mag_torch(y.transfer('cpu'), totorch(x), dtype.float32)
+    assert_close_mag_torch(y.transfer('cpu'), totorch(x), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -517,9 +517,9 @@ def test_movedim(device: str) -> None:
 def test_select(device: str) -> None:
     x = Tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], device=device)
     t = totorch(x)
-    assert_close_mag_torch(x.select(0, 1), t.select(0, 1), dtype.float32)
-    assert_close_mag_torch(x.select(1, 2), t.select(1, 2), dtype.float32)
-    assert_close_mag_torch(x.select(-1, 0), t.select(-1, 0), dtype.float32)
+    assert_close_mag_torch(x.select(0, 1), t.select(0, 1), DType.f32)
+    assert_close_mag_torch(x.select(1, 2), t.select(1, 2), DType.f32)
+    assert_close_mag_torch(x.select(-1, 0), t.select(-1, 0), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -553,10 +553,10 @@ def test_unbind(device: str) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_eye(device: str) -> None:
-    assert_close_mag_torch(Tensor.eye(3, device=device), torch.eye(3), dtype.float32)
-    assert_close_mag_torch(Tensor.eye(2, 4, device=device), torch.eye(2, 4), dtype.float32)
-    x = Tensor.eye(3, dtype=dtype.int32, device=device)
-    assert x.dtype == dtype.int32
+    assert_close_mag_torch(Tensor.eye(3, device=device), torch.eye(3), DType.f32)
+    assert_close_mag_torch(Tensor.eye(2, 4, device=device), torch.eye(2, 4), DType.f32)
+    x = Tensor.eye(3, dtype=DType.i32, device=device)
+    assert x.dtype == DType.i32
     assert x.tolist() == torch.eye(3, dtype=torch.int32).tolist()
 
 
@@ -564,11 +564,11 @@ def test_eye(device: str) -> None:
 def test_pad(device: str) -> None:
     x = Tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], device=device)
     t = totorch(x)
-    assert_close_mag_torch(x.pad([1, 2]), torch.nn.functional.pad(t, [1, 2]), dtype.float32)
-    assert_close_mag_torch(x.pad([1, 1], value=-1.0), torch.nn.functional.pad(t, [1, 1], value=-1.0), dtype.float32)
-    assert_close_mag_torch(x.pad([2, 1], mode='reflect'), torch.nn.functional.pad(t.unsqueeze(0), [2, 1], mode='reflect').squeeze(0), dtype.float32)
+    assert_close_mag_torch(x.pad([1, 2]), torch.nn.functional.pad(t, [1, 2]), DType.f32)
+    assert_close_mag_torch(x.pad([1, 1], value=-1.0), torch.nn.functional.pad(t, [1, 1], value=-1.0), DType.f32)
+    assert_close_mag_torch(x.pad([2, 1], mode='reflect'), torch.nn.functional.pad(t.unsqueeze(0), [2, 1], mode='reflect').squeeze(0), DType.f32)
     assert_close_mag_torch(
-        x.pad([2, 1], mode='replicate'), torch.nn.functional.pad(t.unsqueeze(0), [2, 1], mode='replicate').squeeze(0), dtype.float32
+        x.pad([2, 1], mode='replicate'), torch.nn.functional.pad(t.unsqueeze(0), [2, 1], mode='replicate').squeeze(0), DType.f32
     )
 
 
@@ -632,7 +632,7 @@ def test_repeat_interleave(device: str) -> None:
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_index_add_(device: str) -> None:
     x = Tensor.ones(5, 3, device=device)
-    t = Tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]], dtype=dtype.float32, device=device)
+    t = Tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]], dtype=DType.f32, device=device)
     idx = Tensor([0, 4, 2], device=device)
     x.index_add_(0, idx, t)
     assert x.tolist() == [[2.0, 3.0, 4.0], [1.0, 1.0, 1.0], [8.0, 9.0, 10.0], [1.0, 1.0, 1.0], [5.0, 6.0, 7.0]]
@@ -660,7 +660,7 @@ def test_lerp_outplace(device: str) -> None:
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_index_add(device: str) -> None:
     x = Tensor.ones(5, 3)
-    t = Tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]], dtype=dtype.float32)
+    t = Tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]], dtype=DType.f32)
     index = Tensor([0, 4, 2])
     x.index_add_(0, index, t)
     assert x.tolist() == [[2.0, 3.0, 4.0], [1.0, 1.0, 1.0], [8.0, 9.0, 10.0], [1.0, 1.0, 1.0], [5.0, 6.0, 7.0]]
@@ -751,10 +751,10 @@ _UNARY_OPS: tuple[tuple[str, list[float], Callable[[torch.Tensor], torch.Tensor]
 def test_unary_op(device: str, name: str, values: list[float], ref: Callable[[torch.Tensor], torch.Tensor]) -> None:
     x = Tensor(values, device=device)
     expected = ref(totorch(x))
-    assert_close_mag_torch(getattr(x, name)(), expected, dtype.float32)
+    assert_close_mag_torch(getattr(x, name)(), expected, DType.f32)
     y = x.clone()
     getattr(y, f'{name}_')()
-    assert_close_mag_torch(y, expected, dtype.float32)
+    assert_close_mag_torch(y, expected, DType.f32)
 
 
 _ACTIVATION_OPS: tuple[tuple[str, Callable[[torch.Tensor], torch.Tensor]], ...] = (
@@ -772,48 +772,48 @@ _ACTIVATION_OPS: tuple[tuple[str, Callable[[torch.Tensor], torch.Tensor]], ...] 
 def test_activation_op(device: str, name: str, ref: Callable[[torch.Tensor], torch.Tensor]) -> None:
     x = Tensor(_UNARY_GENERAL, device=device)
     expected = ref(totorch(x))
-    assert_close_mag_torch(getattr(x, name)(), expected, dtype.float32)
+    assert_close_mag_torch(getattr(x, name)(), expected, DType.f32)
     y = x.clone()
     getattr(y, f'{name}_')()
-    assert_close_mag_torch(y, expected, dtype.float32)
+    assert_close_mag_torch(y, expected, DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_gelu_approx(device: str) -> None:
     x = Tensor(_UNARY_GENERAL, device=device)
     expected = torch.nn.functional.gelu(totorch(x), approximate='tanh')
-    assert_close_mag_torch(x.gelu_approx(), expected, dtype.float32)
+    assert_close_mag_torch(x.gelu_approx(), expected, DType.f32)
     y = x.clone()
     y.gelu_approx_()
-    assert_close_mag_torch(y, expected, dtype.float32)
+    assert_close_mag_torch(y, expected, DType.f32)
 
 
 _BIN_LHS: list[list[float]] = [[-3.0, 2.0, 5.5], [7.0, -4.25, 1.5]]
 _BIN_RHS: list[list[float]] = [[2.0, -3.0, 1.25], [-5.0, 3.0, 2.5]]
 _BIN_POS: list[list[float]] = [[3.0, 2.0, 5.5], [7.0, 4.25, 1.5]]
 
-_BINARY_OPS: tuple[tuple[str, Callable, list[list[float]], dtype.DType], ...] = (
-    ('add', lambda a, b: a + b, _BIN_LHS, dtype.float32),
-    ('sub', lambda a, b: a - b, _BIN_LHS, dtype.float32),
-    ('mul', lambda a, b: a * b, _BIN_LHS, dtype.float32),
-    ('truediv', lambda a, b: a / b, _BIN_LHS, dtype.float32),
-    ('floordiv', lambda a, b: a // b, _BIN_LHS, dtype.int32),
-    ('mod', lambda a, b: a % b, _BIN_LHS, dtype.float32),
-    ('pow', lambda a, b: a**b, _BIN_POS, dtype.float32),
+_BINARY_OPS: tuple[tuple[str, Callable, list[list[float]], DType], ...] = (
+    ('add', lambda a, b: a + b, _BIN_LHS, DType.f32),
+    ('sub', lambda a, b: a - b, _BIN_LHS, DType.f32),
+    ('mul', lambda a, b: a * b, _BIN_LHS, DType.f32),
+    ('truediv', lambda a, b: a / b, _BIN_LHS, DType.f32),
+    ('floordiv', lambda a, b: a // b, _BIN_LHS, DType.i32),
+    ('mod', lambda a, b: a % b, _BIN_LHS, DType.f32),
+    ('pow', lambda a, b: a**b, _BIN_POS, DType.f32),
 )
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('name, ref, lhs, inplace_dt', _BINARY_OPS, ids=[op[0] for op in _BINARY_OPS])
-def test_binary_op(device: str, name: str, ref: Callable, lhs: list[list[float]], inplace_dt: dtype.DType) -> None:
+def test_binary_op(device: str, name: str, ref: Callable, lhs: list[list[float]], inplace_dt: DType) -> None:
     x = Tensor(lhs, device=device)
     y = Tensor(_BIN_RHS, device=device)
     tx, ty = totorch(x), totorch(y)
     expected = ref(tx, ty)
-    assert_close_mag_torch(ref(x, y), expected, dtype.float32)
-    assert_close_mag_torch(getattr(x, name)(y), expected, dtype.float32)
-    assert_close_mag_torch(ref(x, 2.0), ref(tx, 2.0), dtype.float32)
-    assert_close_mag_torch(ref(2.0, x), ref(2.0, tx), dtype.float32)
+    assert_close_mag_torch(ref(x, y), expected, DType.f32)
+    assert_close_mag_torch(getattr(x, name)(y), expected, DType.f32)
+    assert_close_mag_torch(ref(x, 2.0), ref(tx, 2.0), DType.f32)
+    assert_close_mag_torch(ref(2.0, x), ref(2.0, tx), DType.f32)
     z = Tensor(lhs, device=device).cast(inplace_dt)
     w = Tensor(_BIN_RHS, device=device).cast(inplace_dt)
     inplace_expected = ref(totorch(z), totorch(w))
@@ -838,7 +838,7 @@ def test_compare_op(device: str, name: str, ref: Callable) -> None:
     y = Tensor([[-3.0, -3.0, 1.25], [7.0, 3.0, 2.5]], device=device)
     tx, ty = totorch(x), totorch(y)
     got = ref(x, y)
-    assert got.dtype == dtype.boolean
+    assert got.dtype == DType.bool
     assert got.tolist() == ref(tx, ty).tolist()
     assert getattr(x, name)(y).tolist() == ref(tx, ty).tolist()
     assert ref(x, 2.0).tolist() == ref(tx, 2.0).tolist()
@@ -854,8 +854,8 @@ _BITWISE_OPS: tuple[tuple[str, Callable], ...] = (
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('name, ref', _BITWISE_OPS, ids=[op[0] for op in _BITWISE_OPS])
 def test_bitwise_op(device: str, name: str, ref: Callable) -> None:
-    x = Tensor([[6, 3, 12], [255, 0, 9]], dtype=dtype.int32, device=device)
-    y = Tensor([[3, 5, 10], [15, 7, 9]], dtype=dtype.int32, device=device)
+    x = Tensor([[6, 3, 12], [255, 0, 9]], dtype=DType.i32, device=device)
+    y = Tensor([[3, 5, 10], [15, 7, 9]], dtype=DType.i32, device=device)
     expected = ref(totorch(x), totorch(y))
     assert ref(x, y).tolist() == expected.tolist()
     assert getattr(x, name)(y).tolist() == expected.tolist()
@@ -876,8 +876,8 @@ _SHIFT_OPS: tuple[tuple[str, Callable], ...] = (
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('name, ref', _SHIFT_OPS, ids=[op[0] for op in _SHIFT_OPS])
 def test_shift_op(device: str, name: str, ref: Callable) -> None:
-    x = Tensor([[-3, 2, 12], [7, -4, 1]], dtype=dtype.int32, device=device)
-    y = Tensor([[2, 3, 1], [5, 3, 2]], dtype=dtype.int32, device=device)
+    x = Tensor([[-3, 2, 12], [7, -4, 1]], dtype=DType.i32, device=device)
+    y = Tensor([[2, 3, 1], [5, 3, 2]], dtype=DType.i32, device=device)
     expected = ref(totorch(x), totorch(y))
     assert ref(x, y).tolist() == expected.tolist()
     assert getattr(x, name)(y).tolist() == expected.tolist()
@@ -888,7 +888,7 @@ def test_shift_op(device: str, name: str, ref: Callable) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_logical_not(device: str) -> None:
-    x = Tensor([[-3, 2, 12], [7, -4, 0]], dtype=dtype.int32, device=device)
+    x = Tensor([[-3, 2, 12], [7, -4, 0]], dtype=DType.i32, device=device)
     expected = torch.bitwise_not(totorch(x))
     assert (~x).tolist() == expected.tolist()
     assert x.logical_not().tolist() == expected.tolist()
@@ -897,7 +897,7 @@ def test_logical_not(device: str) -> None:
     assert z.tolist() == expected.tolist()
     b = Tensor([True, False, True, False], device=device)
     bexpected = torch.logical_not(totorch(b))
-    assert (~b).dtype == dtype.boolean
+    assert (~b).dtype == DType.bool
     assert (~b).tolist() == bexpected.tolist()
     assert b.logical_not().tolist() == bexpected.tolist()
     assert (~~b).tolist() == b.tolist()
@@ -908,70 +908,70 @@ def test_matmul(device: str) -> None:
     x = Tensor.uniform(3, 4, device=device)
     y = Tensor.uniform(4, 5, device=device)
     expected = totorch(x) @ totorch(y)
-    assert_close_mag_torch(x @ y, expected, dtype.float32)
-    assert_close_mag_torch(x.matmul(y), expected, dtype.float32)
+    assert_close_mag_torch(x @ y, expected, DType.f32)
+    assert_close_mag_torch(x.matmul(y), expected, DType.f32)
     a = Tensor.uniform(2, 3, 4, device=device)
     b = Tensor.uniform(2, 4, 6, device=device)
-    assert_close_mag_torch(a @ b, totorch(a) @ totorch(b), dtype.float32)
+    assert_close_mag_torch(a @ b, totorch(a) @ totorch(b), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_mean(device: str) -> None:
     x = Tensor.uniform(2, 3, 4, device=device)
     t = totorch(x)
-    assert_close_mag_torch(x.mean(), t.mean(), dtype.float32)
-    assert_close_mag_torch(x.mean(1), t.mean(1), dtype.float32)
-    assert_close_mag_torch(x.mean(1, keepdim=True), t.mean(1, keepdim=True), dtype.float32)
-    assert_close_mag_torch(x.mean((0, 2)), t.mean((0, 2)), dtype.float32)
+    assert_close_mag_torch(x.mean(), t.mean(), DType.f32)
+    assert_close_mag_torch(x.mean(1), t.mean(1), DType.f32)
+    assert_close_mag_torch(x.mean(1, keepdim=True), t.mean(1, keepdim=True), DType.f32)
+    assert_close_mag_torch(x.mean((0, 2)), t.mean((0, 2)), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_sum(device: str) -> None:
     x = Tensor.uniform(2, 3, 4, device=device)
     t = totorch(x)
-    assert_close_mag_torch(x.sum(), t.sum(), dtype.float32)
-    assert_close_mag_torch(x.sum(1), t.sum(1), dtype.float32)
-    assert_close_mag_torch(x.sum(1, keepdim=True), t.sum(1, keepdim=True), dtype.float32)
-    assert_close_mag_torch(x.sum((0, 2)), t.sum((0, 2)), dtype.float32)
+    assert_close_mag_torch(x.sum(), t.sum(), DType.f32)
+    assert_close_mag_torch(x.sum(1), t.sum(1), DType.f32)
+    assert_close_mag_torch(x.sum(1, keepdim=True), t.sum(1, keepdim=True), DType.f32)
+    assert_close_mag_torch(x.sum((0, 2)), t.sum((0, 2)), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_prod(device: str) -> None:
     x = Tensor.uniform(2, 3, 4, low=0.5, high=1.5, device=device)
     t = totorch(x)
-    assert_close_mag_torch(x.prod(), t.prod(), dtype.float32)
-    assert_close_mag_torch(x.prod(1), t.prod(1), dtype.float32)
-    assert_close_mag_torch(x.prod(1, keepdim=True), t.prod(1, keepdim=True), dtype.float32)
+    assert_close_mag_torch(x.prod(), t.prod(), DType.f32)
+    assert_close_mag_torch(x.prod(1), t.prod(1), DType.f32)
+    assert_close_mag_torch(x.prod(1, keepdim=True), t.prod(1, keepdim=True), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_minima(device: str) -> None:
     x = Tensor.uniform(2, 3, 4, device=device)
     t = totorch(x)
-    assert_close_mag_torch(x.min(), t.min(), dtype.float32)
+    assert_close_mag_torch(x.min(), t.min(), DType.f32)
     values, indices = x.min(1)
-    assert_close_mag_torch(values, t.min(1).values, dtype.float32)
+    assert_close_mag_torch(values, t.min(1).values, DType.f32)
     assert indices.tolist() == t.min(1).indices.tolist()
     values, indices = x.min(1, keepdim=True)
-    assert_close_mag_torch(values, t.min(1, keepdim=True).values, dtype.float32)
+    assert_close_mag_torch(values, t.min(1, keepdim=True).values, DType.f32)
     assert indices.tolist() == t.min(1, keepdim=True).indices.tolist()
-    assert_close_mag_torch(x.amin(1), t.amin(1), dtype.float32)
-    assert_close_mag_torch(x.amin((0, 2), keepdim=True), t.amin((0, 2), keepdim=True), dtype.float32)
+    assert_close_mag_torch(x.amin(1), t.amin(1), DType.f32)
+    assert_close_mag_torch(x.amin((0, 2), keepdim=True), t.amin((0, 2), keepdim=True), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_maxima(device: str) -> None:
     x = Tensor.uniform(2, 3, 4, device=device)
     t = totorch(x)
-    assert_close_mag_torch(x.max(), t.max(), dtype.float32)
+    assert_close_mag_torch(x.max(), t.max(), DType.f32)
     values, indices = x.max(1)
-    assert_close_mag_torch(values, t.max(1).values, dtype.float32)
+    assert_close_mag_torch(values, t.max(1).values, DType.f32)
     assert indices.tolist() == t.max(1).indices.tolist()
     values, indices = x.max(1, keepdim=True)
-    assert_close_mag_torch(values, t.max(1, keepdim=True).values, dtype.float32)
+    assert_close_mag_torch(values, t.max(1, keepdim=True).values, DType.f32)
     assert indices.tolist() == t.max(1, keepdim=True).indices.tolist()
-    assert_close_mag_torch(x.amax(1), t.amax(1), dtype.float32)
-    assert_close_mag_torch(x.amax((0, 2), keepdim=True), t.amax((0, 2), keepdim=True), dtype.float32)
+    assert_close_mag_torch(x.amax(1), t.amax(1), DType.f32)
+    assert_close_mag_torch(x.amax((0, 2), keepdim=True), t.amax((0, 2), keepdim=True), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -979,7 +979,7 @@ def test_min(device: str) -> None:
     skip_if_op_missing_on_cuda(device, 'MIN')
     x = Tensor.uniform(2, 3, 4, device=device)
     y = Tensor.uniform(2, 3, 4, device=device)
-    assert_close_mag_torch(x.min(y), torch.minimum(totorch(x), totorch(y)), dtype.float32)
+    assert_close_mag_torch(x.min(y), torch.minimum(totorch(x), totorch(y)), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -987,14 +987,14 @@ def test_max(device: str) -> None:
     skip_if_op_missing_on_cuda(device, 'MAX')
     x = Tensor.uniform(2, 3, 4, device=device)
     y = Tensor.uniform(2, 3, 4, device=device)
-    assert_close_mag_torch(x.max(y), torch.maximum(totorch(x), totorch(y)), dtype.float32)
+    assert_close_mag_torch(x.max(y), torch.maximum(totorch(x), totorch(y)), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_argmin(device: str) -> None:
     x = Tensor.uniform(2, 3, 4, device=device)
     t = totorch(x)
-    assert x.argmin().dtype == dtype.int64
+    assert x.argmin().dtype == DType.i64
     assert x.argmin().tolist() == t.argmin().tolist()
     assert x.argmin(1).tolist() == t.argmin(1).tolist()
     assert x.argmin(1, keepdim=True).tolist() == t.argmin(1, keepdim=True).tolist()
@@ -1004,7 +1004,7 @@ def test_argmin(device: str) -> None:
 def test_argmax(device: str) -> None:
     x = Tensor.uniform(2, 3, 4, device=device)
     t = totorch(x)
-    assert x.argmax().dtype == dtype.int64
+    assert x.argmax().dtype == DType.i64
     assert x.argmax().tolist() == t.argmax().tolist()
     assert x.argmax(1).tolist() == t.argmax(1).tolist()
     assert x.argmax(1, keepdim=True).tolist() == t.argmax(1, keepdim=True).tolist()
@@ -1034,11 +1034,11 @@ def test_topk(device: str) -> None:
     t = totorch(x)
     values, indices = x.topk(2, dim=1)
     expected_values, expected_indices = torch.topk(t, 2, dim=1)
-    assert_close_mag_torch(values, expected_values, dtype.float32)
+    assert_close_mag_torch(values, expected_values, DType.f32)
     assert indices.tolist() == expected_indices.tolist()
     values, indices = x.topk(3, dim=1, largest=False)
     expected_values, expected_indices = torch.topk(t, 3, dim=1, largest=False)
-    assert_close_mag_torch(values, expected_values, dtype.float32)
+    assert_close_mag_torch(values, expected_values, DType.f32)
     assert indices.tolist() == expected_indices.tolist()
 
 
@@ -1048,13 +1048,13 @@ def test_sort(device: str) -> None:
     t = totorch(x)
     values, indices = x.sort(dim=1)
     expected_values, expected_indices = torch.sort(t, dim=1, stable=True)
-    assert_close_mag_torch(values, expected_values, dtype.float32)
+    assert_close_mag_torch(values, expected_values, DType.f32)
     assert indices.tolist() == expected_indices.tolist()
     values, indices = x.sort(dim=0, descending=True)
     expected_values, expected_indices = torch.sort(t, dim=0, descending=True, stable=True)
-    assert_close_mag_torch(values, expected_values, dtype.float32)
+    assert_close_mag_torch(values, expected_values, DType.f32)
     assert indices.tolist() == expected_indices.tolist()
-    y = Tensor([5, 3, 8, 3, 1], dtype=dtype.int32, device=device)
+    y = Tensor([5, 3, 8, 3, 1], dtype=DType.i32, device=device)
     values, indices = y.sort()
     assert values.tolist() == [1, 3, 3, 5, 8]
     assert indices.tolist() == [4, 1, 3, 0, 2]
@@ -1069,7 +1069,7 @@ def test_sort(device: str) -> None:
     big = Tensor.uniform((7, 300), low=-1.0, high=1.0, device=device)
     values, indices = big.sort(dim=1)
     expected_values, expected_indices = torch.sort(totorch(big), dim=1, stable=True)
-    assert_close_mag_torch(values, expected_values, dtype.float32)
+    assert_close_mag_torch(values, expected_values, DType.f32)
     assert indices.tolist() == expected_indices.tolist()
 
 
@@ -1086,30 +1086,30 @@ def test_argsort(device: str) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_bincount(device: str) -> None:
-    x = Tensor([0, 1, 1, 3, 2, 1, 7], dtype=dtype.int64, device=device)
+    x = Tensor([0, 1, 1, 3, 2, 1, 7], dtype=DType.i64, device=device)
     t = totorch(x)
     r = x.bincount()
-    assert r.dtype == dtype.int64
+    assert r.dtype == DType.i64
     assert r.tolist() == torch.bincount(t).tolist()
     assert x.bincount(minlength=12).tolist() == torch.bincount(t, minlength=12).tolist()
     assert x.bincount(minlength=3).tolist() == torch.bincount(t, minlength=3).tolist()
     w = Tensor([0.5, 1.0, 1.5, 2.0, -1.0, 0.25, 3.0], device=device)
     rw = x.bincount(weights=w)
-    assert rw.dtype == dtype.float32
-    assert_close_mag_torch(rw, torch.bincount(t, weights=totorch(w)).to(torch.float32), dtype.float32)
-    xi32 = Tensor([4, 4, 0], dtype=dtype.int32, device=device)
+    assert rw.dtype == DType.f32
+    assert_close_mag_torch(rw, torch.bincount(t, weights=totorch(w)).to(torch.float32), DType.f32)
+    xi32 = Tensor([4, 4, 0], dtype=DType.i32, device=device)
     assert xi32.bincount().tolist() == [1, 0, 0, 0, 2]
-    empty = Tensor.zeros((0,), dtype=dtype.int64, device=device)
+    empty = Tensor.zeros((0,), dtype=DType.i64, device=device)
     assert empty.bincount().tolist() == []
     assert empty.bincount(minlength=4).tolist() == [0, 0, 0, 0]
-    big = Tensor.uniform((5000,), low=0, high=64, dtype=dtype.int32, device=device)
+    big = Tensor.uniform((5000,), low=0, high=64, dtype=DType.i32, device=device)
     assert big.bincount().tolist() == torch.bincount(totorch(big)).tolist()
     bw = Tensor.uniform((5000,), low=-1.0, high=1.0, device=device)
-    assert_close_mag_torch(big.bincount(weights=bw), torch.bincount(totorch(big), weights=totorch(bw)).to(torch.float32), dtype.float32)
+    assert_close_mag_torch(big.bincount(weights=bw), torch.bincount(totorch(big), weights=totorch(bw)).to(torch.float32), DType.f32)
     with pytest.raises(RuntimeError):
-        Tensor([1, -1], dtype=dtype.int64, device=device).bincount()
+        Tensor([1, -1], dtype=DType.i64, device=device).bincount()
     with pytest.raises(RuntimeError):
-        Tensor([[1, 2]], dtype=dtype.int64, device=device).bincount()
+        Tensor([[1, 2]], dtype=DType.i64, device=device).bincount()
     with pytest.raises(RuntimeError):
         Tensor([1.0, 2.0], device=device).bincount()
 
@@ -1118,10 +1118,10 @@ def test_bincount(device: str) -> None:
 def test_nonzero(device: str) -> None:
     x = Tensor([[0.0, 1.5, 0.0], [-2.0, 0.0, float('nan')]], device=device)
     r = x.nonzero()
-    assert r.dtype == dtype.int64
+    assert r.dtype == DType.i64
     assert r.shape == (3, 2)
     assert r.tolist() == torch.nonzero(totorch(x)).tolist()
-    v = Tensor([0, 3, 0, 0, 7], dtype=dtype.int32, device=device)
+    v = Tensor([0, 3, 0, 0, 7], dtype=DType.i32, device=device)
     assert v.nonzero().tolist() == torch.nonzero(totorch(v)).tolist()
     b = Tensor([[True, False], [False, True]], device=device)
     assert b.nonzero().tolist() == [[0, 0], [1, 1]]
@@ -1136,7 +1136,7 @@ def test_nonzero(device: str) -> None:
     t = Tensor.arange(24, device=device).reshape(4, 6).T
     assert not t.is_contiguous
     assert t.nonzero().tolist() == torch.nonzero(totorch(t)).tolist()
-    for dt in (dtype.float16, dtype.bfloat16, dtype.int8, dtype.uint16, dtype.int64):
+    for dt in (DType.f16, DType.bf16, DType.i8, DType.u16, DType.i64):
         big = Tensor.uniform((37, 129), low=-1.0, high=1.0, device=device)
         big = (big > 0.5).cast(dt)
         assert big.nonzero().tolist() == torch.nonzero(totorch(big).to(torch.int64)).tolist()
@@ -1150,8 +1150,8 @@ def test_where(device: str) -> None:
     x = Tensor([[1.0, 2.0], [3.0, 4.0]], device=device)
     y = Tensor([[-1.0, -2.0], [-3.0, -4.0]], device=device)
     tc, tx, ty = totorch(cond), totorch(x), totorch(y)
-    assert_close_mag_torch(Tensor.where(cond, x, y), torch.where(tc, tx, ty), dtype.float32)
-    assert_close_mag_torch(Tensor.where(cond, x, 0.0), torch.where(tc, tx, torch.tensor(0.0)), dtype.float32)
+    assert_close_mag_torch(Tensor.where(cond, x, y), torch.where(tc, tx, ty), DType.f32)
+    assert_close_mag_torch(Tensor.where(cond, x, 0.0), torch.where(tc, tx, torch.tensor(0.0)), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -1159,10 +1159,10 @@ def test_clamp(device: str) -> None:
     skip_if_op_missing_on_cuda(device, 'CLAMP')
     x = Tensor(_UNARY_GENERAL, device=device)
     t = totorch(x)
-    assert_close_mag_torch(x.clamp(-1.0, 1.0), torch.clamp(t, -1.0, 1.0), dtype.float32)
+    assert_close_mag_torch(x.clamp(-1.0, 1.0), torch.clamp(t, -1.0, 1.0), DType.f32)
     lo = Tensor([-1.0] * len(_UNARY_GENERAL), device=device)
     hi = Tensor([2.0] * len(_UNARY_GENERAL), device=device)
-    assert_close_mag_torch(x.clamp(lo, hi), torch.clamp(t, totorch(lo), totorch(hi)), dtype.float32)
+    assert_close_mag_torch(x.clamp(lo, hi), torch.clamp(t, totorch(lo), totorch(hi)), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -1170,7 +1170,7 @@ def test_clamp_min(device: str) -> None:
     skip_if_op_missing_on_cuda(device, 'MAX')
     x = Tensor(_UNARY_GENERAL, device=device)
     t = totorch(x)
-    assert_close_mag_torch(x.clamp_min(-1.0), torch.clamp_min(t, -1.0), dtype.float32)
+    assert_close_mag_torch(x.clamp_min(-1.0), torch.clamp_min(t, -1.0), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -1178,38 +1178,38 @@ def test_clamp_max(device: str) -> None:
     skip_if_op_missing_on_cuda(device, 'MIN')
     x = Tensor(_UNARY_GENERAL, device=device)
     t = totorch(x)
-    assert_close_mag_torch(x.clamp_max(1.0), torch.clamp_max(t, 1.0), dtype.float32)
+    assert_close_mag_torch(x.clamp_max(1.0), torch.clamp_max(t, 1.0), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_tril(device: str) -> None:
     x = Tensor.uniform(4, 4, device=device)
     t = totorch(x)
-    assert_close_mag_torch(x.tril(), torch.tril(t), dtype.float32)
-    assert_close_mag_torch(x.tril(1), torch.tril(t, 1), dtype.float32)
-    assert_close_mag_torch(x.tril(-1), torch.tril(t, -1), dtype.float32)
+    assert_close_mag_torch(x.tril(), torch.tril(t), DType.f32)
+    assert_close_mag_torch(x.tril(1), torch.tril(t, 1), DType.f32)
+    assert_close_mag_torch(x.tril(-1), torch.tril(t, -1), DType.f32)
     y = x.clone()
     y.tril_()
-    assert_close_mag_torch(y, torch.tril(t), dtype.float32)
+    assert_close_mag_torch(y, torch.tril(t), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_triu(device: str) -> None:
     x = Tensor.uniform(4, 4, device=device)
     t = totorch(x)
-    assert_close_mag_torch(x.triu(), torch.triu(t), dtype.float32)
-    assert_close_mag_torch(x.triu(1), torch.triu(t, 1), dtype.float32)
-    assert_close_mag_torch(x.triu(-1), torch.triu(t, -1), dtype.float32)
+    assert_close_mag_torch(x.triu(), torch.triu(t), DType.f32)
+    assert_close_mag_torch(x.triu(1), torch.triu(t, 1), DType.f32)
+    assert_close_mag_torch(x.triu(-1), torch.triu(t, -1), DType.f32)
     y = x.clone()
     y.triu_()
-    assert_close_mag_torch(y, torch.triu(t), dtype.float32)
+    assert_close_mag_torch(y, torch.triu(t), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_multinomial(device: str) -> None:
     p = Tensor([[0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]], device=device)
     idx = p.multinomial(num_samples=1)
-    assert idx.dtype == dtype.int64
+    assert idx.dtype == DType.i64
     assert idx.shape == (2, 1)
     assert idx.tolist() == torch.multinomial(totorch(p), 1).tolist()
     w = Tensor([0.25, 0.25, 0.25, 0.25], device=device)
@@ -1228,45 +1228,45 @@ def test_embedding(device: str) -> None:
     w = Tensor.uniform(6, 3, device=device)
     idx = Tensor([[0, 2], [5, 1]], device=device)
     expected = torch.nn.functional.embedding(totorch(idx), totorch(w))
-    assert_close_mag_torch(w.embedding(idx), expected, dtype.float32)
+    assert_close_mag_torch(w.embedding(idx), expected, DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_cat(device: str) -> None:
     x = Tensor.uniform(2, 3, device=device)
     y = Tensor.uniform(4, 3, device=device)
-    assert_close_mag_torch(Tensor.cat([x, y], 0), torch.cat([totorch(x), totorch(y)], 0), dtype.float32)
+    assert_close_mag_torch(Tensor.cat([x, y], 0), torch.cat([totorch(x), totorch(y)], 0), DType.f32)
     z = Tensor.uniform(2, 5, device=device)
-    assert_close_mag_torch(Tensor.cat([x, z], 1), torch.cat([totorch(x), totorch(z)], 1), dtype.float32)
+    assert_close_mag_torch(Tensor.cat([x, z], 1), torch.cat([totorch(x), totorch(z)], 1), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_stack(device: str) -> None:
     x = Tensor.uniform(2, 3, device=device)
     y = Tensor.uniform(2, 3, device=device)
-    assert_close_mag_torch(Tensor.stack([x, y], 0), torch.stack([totorch(x), totorch(y)], 0), dtype.float32)
-    assert_close_mag_torch(Tensor.stack([x, y], 2), torch.stack([totorch(x), totorch(y)], 2), dtype.float32)
+    assert_close_mag_torch(Tensor.stack([x, y], 0), torch.stack([totorch(x), totorch(y)], 0), DType.f32)
+    assert_close_mag_torch(Tensor.stack([x, y], 2), torch.stack([totorch(x), totorch(y)], 2), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_hstack(device: str) -> None:
     x = Tensor.uniform(2, 3, device=device)
     y = Tensor.uniform(2, 4, device=device)
-    assert_close_mag_torch(Tensor.hstack([x, y]), torch.hstack([totorch(x), totorch(y)]), dtype.float32)
+    assert_close_mag_torch(Tensor.hstack([x, y]), torch.hstack([totorch(x), totorch(y)]), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_vstack(device: str) -> None:
     x = Tensor.uniform(2, 3, device=device)
     y = Tensor.uniform(4, 3, device=device)
-    assert_close_mag_torch(Tensor.vstack([x, y]), torch.vstack([totorch(x), totorch(y)]), dtype.float32)
+    assert_close_mag_torch(Tensor.vstack([x, y]), torch.vstack([totorch(x), totorch(y)]), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_dstack(device: str) -> None:
     x = Tensor.uniform(2, 3, device=device)
     y = Tensor.uniform(2, 3, device=device)
-    assert_close_mag_torch(Tensor.dstack([x, y]), torch.dstack([totorch(x), totorch(y)]), dtype.float32)
+    assert_close_mag_torch(Tensor.dstack([x, y]), torch.dstack([totorch(x), totorch(y)]), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -1274,9 +1274,9 @@ def test_einsum(device: str) -> None:
     a = Tensor.uniform(2, 3, device=device)
     b = Tensor.uniform(3, 4, device=device)
     ta, tb = totorch(a), totorch(b)
-    assert_close_mag_torch(Tensor.einsum('ij,jk->ik', a, b), torch.einsum('ij,jk->ik', ta, tb), dtype.float32)
-    assert_close_mag_torch(Tensor.einsum('ij->ji', a), torch.einsum('ij->ji', ta), dtype.float32)
-    assert_close_mag_torch(Tensor.einsum('ij->', a), torch.einsum('ij->', ta), dtype.float32)
+    assert_close_mag_torch(Tensor.einsum('ij,jk->ik', a, b), torch.einsum('ij,jk->ik', ta, tb), DType.f32)
+    assert_close_mag_torch(Tensor.einsum('ij->ji', a), torch.einsum('ij->ji', ta), DType.f32)
+    assert_close_mag_torch(Tensor.einsum('ij->', a), torch.einsum('ij->', ta), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -1285,34 +1285,34 @@ def test_detach(device: str) -> None:
     assert x.requires_grad
     y = x.detach()
     assert not y.requires_grad
-    assert_close_mag_torch(y, totorch(x), dtype.float32)
+    assert_close_mag_torch(y, totorch(x), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_reinterpret_view(device: str) -> None:
     x = Tensor([1.0, -2.0, 3.5, 0.0], device=device)
-    y = x.reinterpret_view(dtype.int32, 4)
-    assert y.dtype == dtype.int32
+    y = x.reinterpret_view(DType.i32, 4)
+    assert y.dtype == DType.i32
     assert y.tolist() == totorch(x).view(torch.int32).tolist()
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_scatter_outplace(device: str) -> None:
-    base = Tensor.zeros(3, 5, dtype=dtype.float32, device=device)
+    base = Tensor.zeros(3, 5, dtype=DType.f32, device=device)
     src = Tensor.arange(1.0, 11.0, device=device).reshape(2, 5)
     idx = Tensor([[0, 1, 2, 0, 0], [2, 0, 0, 1, 2]], device=device)
     expected = totorch(base).scatter(0, totorch(idx), totorch(src))
-    assert_close_mag_torch(base.scatter(0, idx, src), expected, dtype.float32)
+    assert_close_mag_torch(base.scatter(0, idx, src), expected, DType.f32)
     assert (base == 0.0).all()
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_scatter_add_outplace(device: str) -> None:
-    base = Tensor.zeros(3, 5, dtype=dtype.float32, device=device)
+    base = Tensor.zeros(3, 5, dtype=DType.f32, device=device)
     src = Tensor.arange(1.0, 11.0, device=device).reshape(2, 5)
     idx = Tensor([[0, 1, 2, 0, 0], [2, 0, 0, 1, 2]], device=device)
     expected = totorch(base).scatter_add(0, totorch(idx), totorch(src))
-    assert_close_mag_torch(base.scatter_add(0, idx, src), expected, dtype.float32)
+    assert_close_mag_torch(base.scatter_add(0, idx, src), expected, DType.f32)
     assert (base == 0.0).all()
 
 
@@ -1323,64 +1323,64 @@ def test_lerp_inplace(device: str) -> None:
     expected = torch.lerp(totorch(start), totorch(end), 0.5)
     x = start.clone()
     x.lerp_(end, 0.5)
-    assert_close_mag_torch(x, expected, dtype.float32)
+    assert_close_mag_torch(x, expected, DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_interpolate(device: str) -> None:
-    x = Tensor.arange(2 * 3 * 2 * 3, device=device).cast(dtype.float32).reshape(2, 3, 2, 3)
+    x = Tensor.arange(2 * 3 * 2 * 3, device=device).cast(DType.f32).reshape(2, 3, 2, 3)
     y = x.interpolate(scale_factor=2)
     expected = torch.nn.functional.interpolate(totorch(x), scale_factor=2, mode='nearest')
     assert y.shape == (2, 3, 4, 6)
-    assert_close_mag_torch(y, expected, dtype.float32)
+    assert_close_mag_torch(y, expected, DType.f32)
     y = x.interpolate(size=(3, 5))
     expected = torch.nn.functional.interpolate(totorch(x), size=(3, 5), mode='nearest')
     assert y.shape == (2, 3, 3, 5)
-    assert_close_mag_torch(y, expected, dtype.float32)
+    assert_close_mag_torch(y, expected, DType.f32)
     for mode in ('nearest-exact', 'bilinear', 'bicubic', 'area'):
         y = x.interpolate(size=(5, 7), mode=mode)
         expected = torch.nn.functional.interpolate(totorch(x), size=(5, 7), mode=mode)
-        assert_close_mag_torch(y, expected, dtype.float32)
+        assert_close_mag_torch(y, expected, DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_conv1d(device: str) -> None:
-    x = Tensor.arange(2 * 4 * 9, device=device).cast(dtype.float32).reshape(2, 4, 9)
-    w = Tensor.arange(6 * 2 * 3, device=device).cast(dtype.float32).reshape(6, 2, 3) * 0.1
+    x = Tensor.arange(2 * 4 * 9, device=device).cast(DType.f32).reshape(2, 4, 9)
+    w = Tensor.arange(6 * 2 * 3, device=device).cast(DType.f32).reshape(6, 2, 3) * 0.1
     b = Tensor([1.0, -1.0, 0.5, 0.25, -0.25, 2.0], device=device)
     y = x.conv1D(w, b, stride=2, padding=1, dilation=2, groups=2)
     expected = torch.nn.functional.conv1d(totorch(x), totorch(w), totorch(b), stride=2, padding=1, dilation=2, groups=2)
     assert y.shape == (2, 6, 4)
-    assert_close_mag_torch(y, expected, dtype.float32)
+    assert_close_mag_torch(y, expected, DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_conv_transpose1d(device: str) -> None:
-    x = Tensor.arange(2 * 4 * 5, device=device).cast(dtype.float32).reshape(2, 4, 5)
-    w = Tensor.arange(4 * 3 * 3, device=device).cast(dtype.float32).reshape(4, 3, 3) * 0.1
+    x = Tensor.arange(2 * 4 * 5, device=device).cast(DType.f32).reshape(2, 4, 5)
+    w = Tensor.arange(4 * 3 * 3, device=device).cast(DType.f32).reshape(4, 3, 3) * 0.1
     b = Tensor([1.0, -1.0, 0.5, 0.25, -0.25, 2.0], device=device)
     y = x.convT1D(w, b, stride=2, padding=1, output_padding=1, groups=2)
     expected = torch.nn.functional.conv_transpose1d(totorch(x), totorch(w), totorch(b), stride=2, padding=1, output_padding=1, groups=2)
     assert y.shape == (2, 6, 10)
-    assert_close_mag_torch(y, expected, dtype.float32)
+    assert_close_mag_torch(y, expected, DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_conv2d(device: str) -> None:
-    x = Tensor.arange(2 * 2 * 4 * 4, device=device).cast(dtype.float32).reshape(2, 2, 4, 4)
-    w = Tensor.arange(3 * 2 * 3 * 3, device=device).cast(dtype.float32).reshape(3, 2, 3, 3) * 0.1
+    x = Tensor.arange(2 * 2 * 4 * 4, device=device).cast(DType.f32).reshape(2, 2, 4, 4)
+    w = Tensor.arange(3 * 2 * 3 * 3, device=device).cast(DType.f32).reshape(3, 2, 3, 3) * 0.1
     b = Tensor([1.0, -1.0, 0.5], device=device)
     y = x.conv2D(w, b, stride=2, padding=1)
     expected = torch.nn.functional.conv2d(totorch(x), totorch(w), totorch(b), stride=2, padding=1)
     assert y.shape == (2, 3, 2, 2)
-    assert_close_mag_torch(y, expected, dtype.float32)
+    assert_close_mag_torch(y, expected, DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_conv_transpose2d(device: str) -> None:
-    x = Tensor.arange(2 * 2 * 3 * 3, device=device).cast(dtype.float32).reshape(2, 2, 3, 3)
-    w = Tensor.arange(2 * 3 * 3 * 3, device=device).cast(dtype.float32).reshape(2, 3, 3, 3) * 0.1
+    x = Tensor.arange(2 * 2 * 3 * 3, device=device).cast(DType.f32).reshape(2, 2, 3, 3)
+    w = Tensor.arange(2 * 3 * 3 * 3, device=device).cast(DType.f32).reshape(2, 3, 3, 3) * 0.1
     y = x.convT2D(w, stride=2, padding=1, output_padding=1)
     expected = torch.nn.functional.conv_transpose2d(totorch(x), totorch(w), stride=2, padding=1, output_padding=1)
     assert y.shape == (2, 3, 6, 6)
-    assert_close_mag_torch(y, expected, dtype.float32)
+    assert_close_mag_torch(y, expected, DType.f32)

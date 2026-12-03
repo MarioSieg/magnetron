@@ -39,7 +39,7 @@ _BINARY_OPS_INTEGER: tuple[tuple[str, Callable], ...] = (
 
 def binary_unary_op_np(
     device: str,
-    dtype: dtype.DType,
+    dtype: DType,
     op_name: str,
     avoid_zero_in_y: bool,
     mag_callback: Callable[[Tensor | np.ndarray, Tensor | np.ndarray], Tensor | np.ndarray],
@@ -69,7 +69,7 @@ def binary_unary_op_np(
 
 def binary_unary_op_torch(
     device: str,
-    dtype: dtype.DType,
+    dtype: DType,
     op: str,
     mag_callback: Callable[[Tensor | np.ndarray, Tensor | np.ndarray], Tensor | np.ndarray],
     np_callback: Callable[[Tensor | np.ndarray, Tensor | np.ndarray], Tensor | np.ndarray],
@@ -91,30 +91,30 @@ def binary_unary_op_torch(
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('dt', FLOATING_NO_FLOAT8)
 @pytest.mark.parametrize('op', _BINARY_OPS_NUMERIC)
-def test_binary_op_numeric_fp(device: str, dt: dtype.DType, op: tuple[str, Callable]) -> None:
+def test_binary_op_numeric_fp(device: str, dt: DType, op: tuple[str, Callable]) -> None:
     callback = op[1]
     binary_unary_op_torch(device, dt, op[0], callback, callback)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', dtype.integer)
+@pytest.mark.parametrize('dt', DType.integer)
 @pytest.mark.parametrize('op', _BINARY_OPS_NUMERIC)
-def test_binary_op_numeric_integers(device: str, dt: dtype.DType, op: tuple[str, Callable]) -> None:
+def test_binary_op_numeric_integers(device: str, dt: DType, op: tuple[str, Callable]) -> None:
     callback = op[1]
     binary_unary_op_np(device, dt, op[0], True, callback, callback)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', dtype.integral)
+@pytest.mark.parametrize('dt', DType.integral)
 @pytest.mark.parametrize('op', _BINARY_OPS_BITWISE_INTEGRAL)
-def test_binary_op_integral(device: str, dt: dtype.DType, op: tuple[str, Callable]) -> None:
+def test_binary_op_integral(device: str, dt: DType, op: tuple[str, Callable]) -> None:
     callback = op[1]
     binary_unary_op_np(device, dt, op[0], False, callback, callback)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', dtype.integer)
+@pytest.mark.parametrize('dt', DType.integer)
 @pytest.mark.parametrize('op', _BINARY_OPS_INTEGER)
-def test_binary_op_integer(device: str, dt: dtype.DType, op: tuple[str, Callable]) -> None:
+def test_binary_op_integer(device: str, dt: DType, op: tuple[str, Callable]) -> None:
     callback = op[1]
     binary_unary_op_np(device, dt, op[0], False, callback, callback)

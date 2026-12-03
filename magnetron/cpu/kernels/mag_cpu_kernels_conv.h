@@ -537,24 +537,6 @@ mag_conv_wgrad_pack_b_impl(mag_bfloat16_t, mag_bfloat16_to_float32)
 mag_conv_wgrad_pack_b_impl(mag_float8_e4m3fn_t, mag_float8_e4m3fn_to_float32)
 #undef mag_conv_wgrad_pack_b_impl
 
-static mag_gemm_pack_a_t *const mag_conv_lut_pack_a[4] = {
-  [MAG_DTYPE_FLOAT32] = &mag_gemm_pack_a_float,
-  [MAG_DTYPE_FLOAT16] = &mag_gemm_pack_a_mag_float16_t,
-  [MAG_DTYPE_BFLOAT16] = &mag_gemm_pack_a_mag_bfloat16_t,
-  [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_gemm_pack_a_mag_float8_e4m3fn_t
-};
-static mag_gemm_pack_b_t *const mag_conv_lut_pack_b[4] = {
-  [MAG_DTYPE_FLOAT32] = &mag_gemm_pack_b_float,
-  [MAG_DTYPE_FLOAT16] = &mag_gemm_pack_b_mag_float16_t,
-  [MAG_DTYPE_BFLOAT16] = &mag_gemm_pack_b_mag_bfloat16_t,
-  [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_gemm_pack_b_mag_float8_e4m3fn_t
-};
-static mag_gemm_store_c_t *const mag_conv_lut_store_c[4] = {
-  [MAG_DTYPE_FLOAT32] = &mag_gemm_store_c_float,
-  [MAG_DTYPE_FLOAT16] = &mag_gemm_store_c_mag_float16_t,
-  [MAG_DTYPE_BFLOAT16] = &mag_gemm_store_c_mag_bfloat16_t,
-  [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_gemm_store_c_mag_float8_e4m3fn_t
-};
 static mag_conv_ld_t *const mag_conv_lut_ld[4] = {
   [MAG_DTYPE_FLOAT32] = &mag_conv_ld_float,
   [MAG_DTYPE_FLOAT16] = &mag_conv_ld_mag_float16_t,
@@ -611,9 +593,9 @@ static MAG_HOTPROC mag_status_t mag_conv_gemm_forward(mag_error_t *err, const ma
   int32_t *od0 = (int32_t *)(blk + ap_nb + bp_nb + cc_nb);
   int32_t *oh0 = (int32_t *)((uint8_t *)od0 + tab_nb);
   int32_t *ow0 = (int32_t *)((uint8_t *)oh0 + tab_nb);
-  mag_gemm_pack_a_t *pack_a = mag_conv_lut_pack_a[dtype];
+  mag_gemm_pack_a_t *pack_a = mag_gemm_lut_pack_a[dtype];
   mag_conv_im2col_b_t *im2col = mag_conv_lut_im2col_b[dtype];
-  mag_gemm_store_c_t *store_c = mag_conv_lut_store_c[dtype];
+  mag_gemm_store_c_t *store_c = mag_gemm_lut_store_c[dtype];
   mag_conv_ld_t *ld = mag_conv_lut_ld[dtype];
   const uint8_t *xb = px;
   const uint8_t *wb = pw;
@@ -697,7 +679,7 @@ static MAG_HOTPROC mag_status_t mag_conv_gemm_wgrad(mag_error_t *err, const mag_
   int32_t *ckwd = (int32_t *)tp;
   mag_conv_wgrad_pack_a_t *pack_a = mag_conv_lut_wgrad_pack_a[dtype];
   mag_conv_wgrad_pack_b_t *pack_b = mag_conv_lut_wgrad_pack_b[dtype];
-  mag_gemm_store_c_t *store_c = mag_conv_lut_store_c[dtype];
+  mag_gemm_store_c_t *store_c = mag_gemm_lut_store_c[dtype];
   const uint8_t *xb = px;
   const uint8_t *dyb = pdy;
   uint8_t *rb = pr;
@@ -771,9 +753,9 @@ static MAG_HOTPROC mag_status_t mag_conv_gemm_transpose(mag_error_t *err, const 
   int32_t *id0 = (int32_t *)(blk + ap_nb + bp_nb + cc_nb + acc_nb);
   int32_t *ih0 = (int32_t *)((uint8_t *)id0 + tab_nb);
   int32_t *iw0 = (int32_t *)((uint8_t *)ih0 + tab_nb);
-  mag_gemm_pack_a_t *pack_a = mag_conv_lut_pack_a[dtype];
-  mag_gemm_pack_b_t *pack_b = mag_conv_lut_pack_b[dtype];
-  mag_gemm_store_c_t *store_c = mag_conv_lut_store_c[dtype];
+  mag_gemm_pack_a_t *pack_a = mag_gemm_lut_pack_a[dtype];
+  mag_gemm_pack_b_t *pack_b = mag_gemm_lut_pack_b[dtype];
+  mag_gemm_store_c_t *store_c = mag_gemm_lut_store_c[dtype];
   mag_conv_ld_t *ld = mag_conv_lut_ld[dtype];
   const uint8_t *xb = px;
   const uint8_t *wb = pw;

@@ -81,6 +81,7 @@ extern mag_status_t mag_tensor_init(
 );
 
 extern MAG_EXPORT bool mag_all_shapes_equal_and_contig(const mag_tensor_t **tensors, size_t n); /* Returns true if shapes are equal and all tensors are contigous */
+extern MAG_EXPORT bool mag_tensor_dense_perm_strides(const mag_tensor_t *t, int64_t *strides); /* If t is a non-contiguous dense permutation, computes the matching new tensor strides */
 
 #ifdef MAG_DEBUG
 extern void mag_leak_detector_enqueue(mag_tensor_t *t);

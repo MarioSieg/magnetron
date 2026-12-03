@@ -184,6 +184,7 @@ namespace mag::bindings {
       return mag_tensor_data_ptr(*self);
     }, "Raw pointer to the first element (read-only). Awaits pending async work.")
     .def_prop_ro("data_ptr_mut", [](const tensor_wrapper &self) -> uintptr_t {
+      if (!mag_tensor_is_writable(*self)) throw std::runtime_error {"tensor memory is read-only"};
       expose_raw_storage_mem(self);
       return mag_tensor_data_ptr_mut(*self);
     }, "Raw pointer to the first element (mutable). Awaits pending async work.")
@@ -192,6 +193,7 @@ namespace mag::bindings {
        return mag_tensor_data_storage_ptr(*self);
     }, "Pointer to the underlying storage block. Awaits pending async work.")
     .def_prop_ro("data_storage_ptr_mut", [](const tensor_wrapper &self) -> uintptr_t {
+      if (!mag_tensor_is_writable(*self)) throw std::runtime_error {"tensor memory is read-only"};
       expose_raw_storage_mem(self);
        return mag_tensor_data_storage_ptr_mut(*self);
     }, "Mutable pointer to the underlying storage block. Awaits pending async work.")

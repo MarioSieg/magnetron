@@ -22,8 +22,7 @@
 const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
   static const mag_type_traits_t infos[MAG_DTYPE__NUM] = {
     [MAG_DTYPE_FLOAT32] = {
-      .name = "float32",
-      .short_name = "f32",
+      .name = "f32",
       .size = sizeof(float),
       .alignment = __alignof(float),
       .min_val = (mag_scalar_t) {
@@ -36,8 +35,7 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
       },
     },
     [MAG_DTYPE_FLOAT16] = {
-      .name = "float16",
-      .short_name = "f16",
+      .name = "f16",
       .size = sizeof(mag_float16_t),
       .alignment = __alignof(mag_float16_t),
       .min_val = (mag_scalar_t) {
@@ -50,8 +48,7 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
       },
     },
     [MAG_DTYPE_BFLOAT16] = {
-      .name = "bfloat16",
-      .short_name = "bf16",
+      .name = "bf16",
       .size = sizeof(mag_bfloat16_t),
       .alignment = __alignof(mag_bfloat16_t),
       .min_val = (mag_scalar_t) {
@@ -64,8 +61,7 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
       },
     },
     [MAG_DTYPE_FLOAT8_E4M3FN] = {
-      .name = "float8_e4m3fn",
-      .short_name = "f8e4m3fn",
+      .name = "f8e4m3fn",
       .size = sizeof(mag_float8_e4m3fn_t),
       .alignment = __alignof(mag_float8_e4m3fn_t),
       .min_val = (mag_scalar_t) {
@@ -78,8 +74,7 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
       },
     },
     [MAG_DTYPE_BOOLEAN] = {
-      .name = "boolean",
-      .short_name = "b8",
+      .name = "bool",
       .size = sizeof(uint8_t),
       .alignment = __alignof(uint8_t),
       .min_val = (mag_scalar_t) {
@@ -92,8 +87,7 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
       },
     },
     [MAG_DTYPE_UINT8] = {
-      .name = "uint8",
-      .short_name = "u8",
+      .name = "u8",
       .size = sizeof(uint8_t),
       .alignment = __alignof(uint8_t),
       .min_val = (mag_scalar_t) {
@@ -106,8 +100,7 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
       },
     },
     [MAG_DTYPE_INT8] = {
-      .name = "int8",
-      .short_name = "i8",
+      .name = "i8",
       .size = sizeof(int8_t),
       .alignment = __alignof(int8_t),
       .min_val = (mag_scalar_t) {
@@ -120,8 +113,7 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
       },
     },
     [MAG_DTYPE_UINT16] = {
-      .name = "uint16",
-      .short_name = "u16",
+      .name = "u16",
       .size = sizeof(uint16_t),
       .alignment = __alignof(uint16_t),
       .min_val = (mag_scalar_t) {
@@ -134,8 +126,7 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
       },
     },
     [MAG_DTYPE_INT16] = {
-      .name = "int16",
-      .short_name = "i16",
+      .name = "i16",
       .size = sizeof(int16_t),
       .alignment = __alignof(int16_t),
       .min_val = (mag_scalar_t) {
@@ -148,8 +139,7 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
       },
     },
     [MAG_DTYPE_UINT32] = {
-      .name = "uint32",
-      .short_name = "u32",
+      .name = "u32",
       .size = sizeof(uint32_t),
       .alignment = __alignof(uint32_t),
       .min_val = (mag_scalar_t) {
@@ -162,8 +152,7 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
       },
     },
     [MAG_DTYPE_INT32] = {
-      .name = "int32",
-      .short_name = "i32",
+      .name = "i32",
       .size = sizeof(int32_t),
       .alignment = __alignof(int32_t),
       .min_val = (mag_scalar_t) {
@@ -176,8 +165,7 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
       },
     },
     [MAG_DTYPE_UINT64] = {
-      .name = "uint64",
-      .short_name = "u64",
+      .name = "u64",
       .size = sizeof(uint64_t),
       .alignment = __alignof(uint64_t),
       .min_val = (mag_scalar_t) {
@@ -190,8 +178,7 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
       },
     },
     [MAG_DTYPE_INT64] = {
-      .name = "int64",
-      .short_name = "i64",
+      .name = "i64",
       .size = sizeof(int64_t),
       .alignment = __alignof(int64_t),
       .min_val = (mag_scalar_t) {

@@ -141,12 +141,12 @@ mag_status_t mag_ctx_create(mag_error_t *err, mag_context_t **out_ctx) {
 
   /* Slab allocators */
   bool slab_ok = true;
-  slab_ok &= mag_slab_init(&ctx->tensor_slab, sizeof(mag_tensor_t), __alignof(mag_tensor_t), 0x1000);
-  slab_ok &= mag_slab_init(&ctx->storage_slab, sizeof(mag_storage_buffer_t), __alignof(mag_storage_buffer_t), 0x1000);
-  slab_ok &= mag_slab_init(&ctx->view_meta_slab, sizeof(mag_view_meta_t), __alignof(mag_view_meta_t), 0x1000);
-  slab_ok &= mag_slab_init(&ctx->au_state_slab, sizeof(mag_au_state_t), __alignof(mag_au_state_t), 0x1000);
-  slab_ok &= mag_slab_init(&ctx->au_state_op_params_slab, sizeof(mag_op_params_t), __alignof(mag_op_params_t), 0x1000);
-  slab_ok &= mag_slab_init(&ctx->cmd_params_slab, sizeof(mag_op_params_t), __alignof(mag_op_params_t), 0x400);
+  slab_ok&=mag_slab_init(&ctx->tensor_slab, sizeof(mag_tensor_t), __alignof(mag_tensor_t), 0x1000);
+  slab_ok&=mag_slab_init(&ctx->storage_slab, sizeof(mag_storage_buffer_t), __alignof(mag_storage_buffer_t), 0x1000);
+  slab_ok&=mag_slab_init(&ctx->view_meta_slab, sizeof(mag_view_meta_t), __alignof(mag_view_meta_t), 0x1000);
+  slab_ok&=mag_slab_init(&ctx->au_state_slab, sizeof(mag_au_state_t), __alignof(mag_au_state_t), 0x1000);
+  slab_ok&=mag_slab_init(&ctx->au_state_op_params_slab, sizeof(mag_op_params_t), __alignof(mag_op_params_t), 0x1000);
+  slab_ok&=mag_slab_init(&ctx->cmd_params_slab, sizeof(mag_op_params_t), __alignof(mag_op_params_t), 0x400);
   if (mag_unlikely(!slab_ok)) {
     mag_slab_destroy(&ctx->cmd_params_slab);
     mag_slab_destroy(&ctx->au_state_op_params_slab);
@@ -179,7 +179,7 @@ mag_status_t mag_ctx_create(mag_error_t *err, mag_context_t **out_ctx) {
 
   /* Seed prng once with secure system entropy */
   uint64_t global_seed = 0;
-  if (mag_unlikely(!mag_query_crypto_entropy(&global_seed, sizeof(global_seed)))) /* Fallback to weak seeding */
+  if (mag_unlikely(!mag_os_sample_crypto_entropy(&global_seed, sizeof(global_seed)))) /* Fallback to weak seeding */
     global_seed = (uint64_t)time(NULL)^mag_thread_id()^((uintptr_t)ctx>>3)^mag_cycles()^((uintptr_t)&global_seed>>3);
   mag_ctx_manual_seed(ctx, global_seed);
 
@@ -231,6 +231,7 @@ void mag_ctx_destroy(mag_context_t *ctx, bool suppress_leak_detection) { /* Dest
   mag_error_t sync_err = {0};
   if (mag_iserr(mag_ctx_sync(&sync_err, ctx))) /* Drain async queues before cleanly shutting down */
     mag_log_error("context: async device reported an error during shutdown: %s", sync_err.message);
+  mag_ctx_clear_scalar_consts(ctx); /* The context owns these, they are not leaks */
 #ifdef MAG_DEBUG
   mag_leak_detector_dump_results(ctx);  /* Provide detailed leak check info */
 #endif
@@ -365,9 +366,10 @@ mag_status_t mag_ctx_best_device(mag_error_t *err, mag_context_t *ctx, mag_backe
   return MAG_OK;
 }
 
-bool mag_ctx_tensors_alive(mag_context_t* ctx) {
-  return mag_atomic64_load(&ctx->telemetry.num_alive_tensors, MAG_MO_ACQUIRE) > 0
-    || mag_atomic64_load(&ctx->telemetry.num_alive_storages, MAG_MO_ACQUIRE) > 0;
+bool mag_ctx_tensors_alive(mag_context_t* ctx) { /* Cached scalar constants are owned by the context and do not count */
+  int64_t consts = (int64_t)mag_ctx_num_scalar_consts(ctx);
+  return mag_atomic64_load(&ctx->telemetry.num_alive_tensors, MAG_MO_ACQUIRE) > consts
+    || mag_atomic64_load(&ctx->telemetry.num_alive_storages, MAG_MO_ACQUIRE) > consts;
 }
 
 mag_dtype_t mag_ctx_default_dtype(mag_context_t *ctx) { /* TODO: maybe remove ctx here */

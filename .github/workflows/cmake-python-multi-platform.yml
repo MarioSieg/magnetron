@@ -269,7 +269,10 @@ jobs:
       - name: Run Python Tests
         shell: bash
         env:
-          ASAN_OPTIONS: detect_leaks=0:abort_on_error=1:detect_stack_use_after_return=0
+          # new_delete_type_mismatch=0: libtorch_cpu.so (oneDNN Xbyak_aarch64::util::Cpu static) does a
+          # sized delete with the wrong type at process exit on aarch64. Third-party, not fixable here;
+          # magnetron's own code is still checked for this by the C++ ASan step above.
+          ASAN_OPTIONS: detect_leaks=0:abort_on_error=1:detect_stack_use_after_return=0:new_delete_type_mismatch=0
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
           PYTHONMALLOC: malloc
           MAG_LOG_LEVEL: debug

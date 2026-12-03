@@ -28,54 +28,54 @@ print(AVAILABLE_DEVICES)
 # ! Before changing this to False, ensure that the detailed shape tests pass locally!
 SHAPE_TEST_FAST: bool = True
 
-DTYPE_TORCH_MAP: dict[dtype.DType, torch.dtype] = {
-    dtype.float32: torch.float32,
-    dtype.float16: torch.float16,
-    dtype.bfloat16: torch.bfloat16,
-    dtype.float8_e4m3fn: torch.float8_e4m3fn,
-    dtype.boolean: torch.bool,
-    dtype.uint8: torch.uint8,
-    dtype.int8: torch.int8,
-    dtype.uint16: torch.uint16,
-    dtype.int16: torch.int16,
-    dtype.uint32: torch.uint32,
-    dtype.int32: torch.int32,
-    dtype.uint64: torch.uint64,
-    dtype.int64: torch.int64,
+DTYPE_TORCH_MAP: dict[DType, torch.dtype] = {
+    DType.f32: torch.float32,
+    DType.f16: torch.float16,
+    DType.bf16: torch.bfloat16,
+    DType.f8e4m3fn: torch.float8_e4m3fn,
+    DType.bool: torch.bool,
+    DType.u8: torch.uint8,
+    DType.i8: torch.int8,
+    DType.u16: torch.uint16,
+    DType.i16: torch.int16,
+    DType.u32: torch.uint32,
+    DType.i32: torch.int32,
+    DType.u64: torch.uint64,
+    DType.i64: torch.int64,
 }
 
-NUMPY_DTYPE_MAP: dict[dtype.DType, np.dtype] = {
-    dtype.float16: np.float16,
-    dtype.float32: np.float32,
-    dtype.boolean: np.bool_,
-    dtype.uint8: np.uint8,
-    dtype.int8: np.int8,
-    dtype.uint16: np.uint16,
-    dtype.int16: np.int16,
-    dtype.uint32: np.uint32,
-    dtype.int32: np.int32,
-    dtype.uint64: np.uint64,
-    dtype.int64: np.int64,
+NUMPY_DTYPE_MAP: dict[DType, np.dtype] = {
+    DType.f16: np.float16,
+    DType.f32: np.float32,
+    DType.bool: np.bool_,
+    DType.u8: np.uint8,
+    DType.i8: np.int8,
+    DType.u16: np.uint16,
+    DType.i16: np.int16,
+    DType.u32: np.uint32,
+    DType.i32: np.int32,
+    DType.u64: np.uint64,
+    DType.i64: np.int64,
 }
 
 # Torch lacks elementwise float8 ops.
-FLOATING_NO_FLOAT8: set[dtype.DType] = dtype.floating - {dtype.float8_e4m3fn}
+FLOATING_NO_FLOAT8: set[DType] = DType.floating - {DType.f8e4m3fn}
 
-_SHIFT_BITS: dict[dtype.DType, int] = {
-    dtype.uint8: 8,
-    dtype.int8: 8,
-    dtype.uint16: 16,
-    dtype.int16: 16,
-    dtype.uint32: 32,
-    dtype.int32: 32,
-    dtype.uint64: 64,
-    dtype.int64: 64,
+_SHIFT_BITS: dict[DType, int] = {
+    DType.u8: 8,
+    DType.i8: 8,
+    DType.u16: 16,
+    DType.i16: 16,
+    DType.u32: 32,
+    DType.i32: 32,
+    DType.u64: 64,
+    DType.i64: 64,
 }
 
-_COMPARE_TOLS: dict[dtype.DType, tuple[float, float]] = {
-    dtype.float32: (1e-5, 1e-4),
-    dtype.float16: (1e-3, 1e-3),
-    dtype.bfloat16: (1.6e-2, 1e-2),
+_COMPARE_TOLS: dict[DType, tuple[float, float]] = {
+    DType.f32: (1e-5, 1e-4),
+    DType.f16: (1e-3, 1e-3),
+    DType.bf16: (1.6e-2, 1e-2),
 }
 
 
@@ -83,14 +83,14 @@ def device_spec(device: str) -> str:
     return device if ':' in device else f'{device}:0'
 
 
-def compare_tol(dt: dtype.DType) -> tuple[float, float]:
+def compare_tol(dt: DType) -> tuple[float, float]:
     return _COMPARE_TOLS.get(dt, (1e-5, 1e-5))
 
 
 def assert_close_mag_torch(
     got: Tensor | torch.Tensor,
     expected: Tensor | torch.Tensor,
-    dt: dtype.DType,
+    dt: DType,
     *,
     equal_nan: bool = True,
     rtol: float | None = None,
@@ -124,9 +124,9 @@ def round_f64_to_dtype(x: torch.Tensor, dt: torch.dtype) -> torch.Tensor:
     return bits.view(torch.float32).to(dt)
 
 
-def totorch_for_reference(obj: Tensor, dt: dtype.DType) -> torch.Tensor:
+def totorch_for_reference(obj: Tensor, dt: DType) -> torch.Tensor:
     t = totorch(obj)
-    if dt == dtype.float8_e4m3fn:
+    if dt == DType.f8e4m3fn:
         return t.float()
     return t
 
@@ -140,7 +140,7 @@ def call_reduction(tensor: Tensor, op_name: str, dim: int | None, keepdim: bool)
     return op(dim=dim, keepdim=keepdim)
 
 
-def clamp_shift_amount(y: Tensor, dt: dtype.DType) -> Tensor:
+def clamp_shift_amount(y: Tensor, dt: DType) -> Tensor:
     return y.abs() % _SHIFT_BITS[dt]
 
 
@@ -153,13 +153,13 @@ def torch_floordiv(tx: torch.Tensor, ty: torch.Tensor) -> torch.Tensor:
     return tx // ty
 
 
-def totorch_dtype(dtype: dtype.DType) -> torch.dtype:
+def totorch_dtype(dtype: DType) -> torch.dtype:
     if dtype not in DTYPE_TORCH_MAP:
         raise ValueError(f'Unsupported dtype: {dtype}')
     return DTYPE_TORCH_MAP[dtype]
 
 
-def tonumpy_dtype(dtype: dtype.DType) -> np.dtype:
+def tonumpy_dtype(dtype: DType) -> np.dtype:
     if dtype not in NUMPY_DTYPE_MAP:
         raise ValueError(f'Unsupported dtype: {dtype}')
     return NUMPY_DTYPE_MAP[dtype]
@@ -239,19 +239,16 @@ def matmul_shape_pairs(lim: int, max_total_rank: int = 6) -> Iterator[tuple[tupl
                             yield shape_A, shape_B
 
 
-_DTYPES = dtype
-
-
-def uniform_tensor(shape: tuple[int, ...], low: float = 0.0, high: float = 1.0, dtype: dtype.DType = dtype.float32, device: str = 'cpu') -> Tensor:
-    if dtype == _DTYPES.boolean:
+def uniform_tensor(shape: tuple[int, ...], low: float = 0.0, high: float = 1.0, dtype: DType = DType.f32, device: str = 'cpu') -> Tensor:
+    if dtype == DType.bool:
         return Tensor((torch.rand(shape) < 0.5).tolist(), dtype=dtype, device=device)
     if dtype.is_integer():
         return Tensor(torch.randint(int(low), int(high), shape).tolist(), dtype=dtype, device=device)
     return Tensor((torch.rand(shape, dtype=torch.float64) * (high - low) + low).tolist(), dtype=dtype, device=device)
 
 
-def random_tensor(shape: tuple[int, ...], dt: dtype.DType, device: str = 'cpu') -> Tensor:
-    if dt == dtype.boolean:
+def random_tensor(shape: tuple[int, ...], dt: DType, device: str = 'cpu') -> Tensor:
+    if dt == DType.bool:
         return uniform_tensor(shape, dtype=dt, device=device)
     lim = 100 if dt.is_integer() else 1.0
     low = 0 if dt.is_unsigned_integer() else -lim

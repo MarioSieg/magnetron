@@ -33,12 +33,12 @@ def _view(name: str, x: Tensor, tx: torch.Tensor) -> tuple[Tensor, torch.Tensor]
     raise ValueError(name)
 
 
-def _base(dt: dtype.DType, device: str, low: float, high: float) -> tuple[Tensor, torch.Tensor]:
+def _base(dt: DType, device: str, low: float, high: float) -> tuple[Tensor, torch.Tensor]:
     x = uniform_tensor(_BASE_SHAPE, low=low, high=high, dtype=dt, device=device)
     return x, totorch(x)
 
 
-def _same(r: Tensor, ref: torch.Tensor, dt: dtype.DType) -> None:
+def _same(r: Tensor, ref: torch.Tensor, dt: DType) -> None:
     assert r.shape == tuple(ref.shape)
     if dt.is_integer() or ref.dtype == torch.bool:
         assert r.tolist() == ref.tolist()
@@ -66,22 +66,22 @@ _UNARY: tuple[tuple[str, Callable], ...] = (
 @pytest.mark.parametrize('view', _VIEW_NAMES)
 @pytest.mark.parametrize('name, ref', _UNARY, ids=[c[0] for c in _UNARY])
 def test_unary_on_view(device: str, view: str, name: str, ref: Callable) -> None:
-    x, tx = _base(dtype.float32, device, 0.1, 2.0)
+    x, tx = _base(DType.f32, device, 0.1, 2.0)
     v, tv = _view(view, x, tx)
     assert not v.is_contiguous
-    _same(getattr(v, name)(), ref(tv), dtype.float32)
+    _same(getattr(v, name)(), ref(tv), DType.f32)
     xb, tb = x.clone(), tx.clone()
     vb, tvb = _view(view, xb, tb)
     getattr(vb, f'{name}_')()
     tvb.copy_(ref(tvb))
-    _same(xb, tb, dtype.float32)
+    _same(xb, tb, DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('view', _VIEW_NAMES)
-@pytest.mark.parametrize('dt', [dtype.float32, dtype.float16, dtype.int32], ids=['float32', 'float16', 'int32'])
+@pytest.mark.parametrize('dt', [DType.f32, DType.f16, DType.i32], ids=['float32', 'float16', 'int32'])
 @pytest.mark.parametrize('name, fn', [('add', lambda a, b: a + b), ('sub', lambda a, b: a - b), ('mul', lambda a, b: a * b), ('truediv', lambda a, b: a / b)], ids=['add', 'sub', 'mul', 'truediv'])
-def test_binary_on_views(device: str, view: str, dt: dtype.DType, name: str, fn: Callable) -> None:
+def test_binary_on_views(device: str, view: str, dt: DType, name: str, fn: Callable) -> None:
     low, high = (1, 50) if dt.is_integer() else (0.5, 2.0)
     x, tx = _base(dt, device, low, high)
     y, ty = _base(dt, device, low, high)
@@ -113,7 +113,7 @@ _REDUCE_DIMS = (None, 0, 1, 2, -1)
 @pytest.mark.parametrize('op', ['sum', 'mean', 'prod', 'max', 'min', 'argmax', 'argmin'])
 @pytest.mark.parametrize('keepdim', [False, True])
 def test_reduction_on_view(device: str, view: str, op: str, keepdim: bool) -> None:
-    x, tx = _base(dtype.float32, device, 0.8, 1.25)
+    x, tx = _base(DType.f32, device, 0.8, 1.25)
     v, tv = _view(view, x, tx)
     for dim in _REDUCE_DIMS:
         if dim is not None and dim >= v.rank:
@@ -129,14 +129,14 @@ def test_reduction_on_view(device: str, view: str, op: str, keepdim: bool) -> No
             assert r.shape == tuple(t.shape)
             assert r.tolist() == t.tolist()
         else:
-            assert_close_mag_torch(r, t, dtype.float32)
+            assert_close_mag_torch(r, t, DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('view', _VIEW_NAMES)
 @pytest.mark.parametrize('op', ['sum', 'max', 'min', 'argmax', 'argmin'])
 def test_integer_reduction_on_view(device: str, view: str, op: str) -> None:
-    x, tx = _base(dtype.int32, device, 0, 5)
+    x, tx = _base(DType.i32, device, 0, 5)
     v, tv = _view(view, x, tx)
     tv64 = tv.to(torch.int64)
     for dim in _REDUCE_DIMS:
@@ -154,49 +154,49 @@ def test_integer_reduction_on_view(device: str, view: str, op: str) -> None:
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('view', _VIEW_NAMES)
 def test_softmax_on_view(device: str, view: str) -> None:
-    x, tx = _base(dtype.float32, device, -3.0, 3.0)
+    x, tx = _base(DType.f32, device, -3.0, 3.0)
     v, tv = _view(view, x, tx)
     for dim in range(-v.rank, v.rank):
-        assert_close_mag_torch(v.softmax(dim), torch.softmax(tv, dim), dtype.float32)
+        assert_close_mag_torch(v.softmax(dim), torch.softmax(tv, dim), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('view', _VIEW_NAMES)
 @pytest.mark.parametrize('op', ['cusum', 'cuprod', 'cumax', 'cumin'])
 def test_cumulative_on_view(device: str, view: str, op: str) -> None:
-    x, tx = _base(dtype.float32, device, 0.8, 1.25)
+    x, tx = _base(DType.f32, device, 0.8, 1.25)
     v, tv = _view(view, x, tx)
     tname = {'cusum': 'cumsum', 'cuprod': 'cumprod', 'cumax': 'cummax', 'cumin': 'cummin'}[op]
     for dim in range(-v.rank, v.rank):
         r = getattr(v, op)(dim)
         t = getattr(tv, tname)(dim)
         if isinstance(r, tuple):
-            assert_close_mag_torch(r[0], t.values, dtype.float32)
+            assert_close_mag_torch(r[0], t.values, DType.f32)
             assert r[1].tolist() == t.indices.tolist()
         else:
-            assert_close_mag_torch(r, t, dtype.float32)
+            assert_close_mag_torch(r, t, DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('view', _VIEW_NAMES)
-@pytest.mark.parametrize('dst', [dtype.float16, dtype.bfloat16, dtype.int32, dtype.boolean], ids=['float16', 'bfloat16', 'int32', 'boolean'])
-def test_cast_on_view(device: str, view: str, dst: dtype.DType) -> None:
-    x, tx = _base(dtype.float32, device, -3.0, 3.0)
+@pytest.mark.parametrize('dst', [DType.f16, DType.bf16, DType.i32, DType.bool], ids=['float16', 'bfloat16', 'int32', 'boolean'])
+def test_cast_on_view(device: str, view: str, dst: DType) -> None:
+    x, tx = _base(DType.f32, device, -3.0, 3.0)
     v, tv = _view(view, x, tx)
     r = v.cast(dst)
     t = tv.to(totorch_dtype(dst))
     assert r.dtype == dst
     _same(r, t, dst)
-    xi, txi = _base(dtype.int32, device, -50, 50)
+    xi, txi = _base(DType.i32, device, -50, 50)
     vi, tvi = _view(view, xi, txi)
-    _same(vi.cast(dtype.float32), tvi.to(torch.float32), dtype.float32)
+    _same(vi.cast(DType.f32), tvi.to(torch.float32), DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 @pytest.mark.parametrize('view', _VIEW_NAMES)
-@pytest.mark.parametrize('dt', [dtype.float32, dtype.int64, dtype.boolean], ids=['float32', 'int64', 'boolean'])
-def test_contiguous_and_clone_of_view(device: str, view: str, dt: dtype.DType) -> None:
-    if dt == dtype.boolean:
+@pytest.mark.parametrize('dt', [DType.f32, DType.i64, DType.bool], ids=['float32', 'int64', 'boolean'])
+def test_contiguous_and_clone_of_view(device: str, view: str, dt: DType) -> None:
+    if dt == DType.bool:
         x = Tensor.bernoulli(_BASE_SHAPE, p=0.5, device=device)
         tx = totorch(x)
     else:
@@ -256,7 +256,7 @@ def _matmul_operands(name: str, device: str) -> tuple[Tensor, Tensor, torch.Tens
 def test_matmul_on_views(device: str, name: str) -> None:
     a, b, ta, tb = _matmul_operands(name, device)
     assert not (a.is_contiguous and b.is_contiguous)
-    assert_close_mag_torch(a @ b, ta @ tb, dtype.float32)
+    assert_close_mag_torch(a @ b, ta @ tb, DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -269,12 +269,12 @@ def test_matmul_transposed_rhs_backward(device: str, x_shape, w_shape) -> None:
     w.requires_grad = True
     y = x @ w.transpose(-1, -2)
     ty = tx @ tw.transpose(-1, -2)
-    assert_close_mag_torch(y, ty.detach(), dtype.float32)
-    s = random_tensor(y.shape, dtype.float32, device)
+    assert_close_mag_torch(y, ty.detach(), DType.f32)
+    s = random_tensor(y.shape, DType.f32, device)
     (y * s).sum().backward()
     (ty * totorch(s)).sum().backward()
-    assert_close_mag_torch(x.grad, tx.grad, dtype.float32)
-    assert_close_mag_torch(w.grad, tw.grad, dtype.float32)
+    assert_close_mag_torch(x.grad, tx.grad, DType.f32)
+    assert_close_mag_torch(w.grad, tw.grad, DType.f32)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
@@ -286,20 +286,20 @@ def test_expanded_stride_zero_inputs(device: str) -> None:
     tother = totorch(other)
     w = uniform_tensor((8, 3), low=-1.0, high=1.0, device=device)
     tw = totorch(w)
-    assert_close_mag_torch(e.exp(), te.exp(), dtype.float32)
-    assert_close_mag_torch(e + other, te + tother, dtype.float32)
-    assert_close_mag_torch(other * e, tother * te, dtype.float32)
+    assert_close_mag_torch(e.exp(), te.exp(), DType.f32)
+    assert_close_mag_torch(e + other, te + tother, DType.f32)
+    assert_close_mag_torch(other * e, tother * te, DType.f32)
     for dim in (None, 0, 1, 2):
         r = e.sum() if dim is None else e.sum(dim=dim)
         t = te.sum() if dim is None else te.sum(dim=dim)
-        assert_close_mag_torch(r, t, dtype.float32)
-    assert_close_mag_torch(e @ w, te @ tw, dtype.float32)
-    assert_close_mag_torch(e.contiguous(), te.contiguous(), dtype.float32)
-    assert_close_mag_torch(e.cast(dtype.float16), te.to(torch.float16), dtype.float16)
+        assert_close_mag_torch(r, t, DType.f32)
+    assert_close_mag_torch(e @ w, te @ tw, DType.f32)
+    assert_close_mag_torch(e.contiguous(), te.contiguous(), DType.f32)
+    assert_close_mag_torch(e.cast(DType.f16), te.to(torch.float16), DType.f16)
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_softmax_on_expanded_input(device: str) -> None:
     x = uniform_tensor((4, 1, 8), low=-3.0, high=3.0, device=device)
     e = x.expand(4, 6, 8)
-    assert_close_mag_torch(e.softmax(), torch.softmax(totorch(x).expand(4, 6, 8), -1), dtype.float32)
+    assert_close_mag_torch(e.softmax(), torch.softmax(totorch(x).expand(4, 6, 8), -1), DType.f32)

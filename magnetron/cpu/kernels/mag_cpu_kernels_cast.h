@@ -101,9 +101,6 @@ mag_gen_vcast_to_bool_arith(int64_t);
 #undef mag_gen_vcast_to_bool_arith
 
 mag_gen_vcast(float, float, mag_cast_fn_builtin)
-/*mag_gen_vcast(float, mag_float16_t, mag_cast_fn_float32_to_float16) - There is a SIMD fast path function for this cast below */
-mag_gen_vcast(float, mag_bfloat16_t, mag_cast_fn_float32_to_bfloat16)
-mag_gen_vcast(float, mag_float8_e4m3fn_t, mag_cast_fn_float32_to_float8_e4m3fn)
 mag_gen_vcast(float, uint8_t, mag_cast_fn_float32_to_int)
 mag_gen_vcast(float, int8_t, mag_cast_fn_float32_to_int)
 mag_gen_vcast(float, uint16_t, mag_cast_fn_float32_to_int)
@@ -113,44 +110,11 @@ mag_gen_vcast(float, int32_t, mag_cast_fn_float32_to_int)
 mag_gen_vcast(float, uint64_t, mag_cast_fn_float32_to_int)
 mag_gen_vcast(float, int64_t, mag_cast_fn_float32_to_int)
 
-/*mag_gen_vcast(mag_float16_t, float, mag_cast_fn_float16_to_float32_upcast)  - There is a SIMD fast path function for this cast below */
-mag_gen_vcast(mag_float16_t, mag_bfloat16_t, mag_cast_fn_float16_to_bfloat16)
 mag_gen_vcast(mag_float16_t, mag_float16_t, mag_cast_fn_builtin)
-mag_gen_vcast(mag_float16_t, mag_float8_e4m3fn_t, mag_cast_fn_float16_to_float8_e4m3fn)
-mag_gen_vcast(mag_float16_t, uint8_t, mag_cast_fn_float16_to_int)
-mag_gen_vcast(mag_float16_t, int8_t, mag_cast_fn_float16_to_int)
-mag_gen_vcast(mag_float16_t, uint16_t, mag_cast_fn_float16_to_int)
-mag_gen_vcast(mag_float16_t, int16_t, mag_cast_fn_float16_to_int)
-mag_gen_vcast(mag_float16_t, uint32_t, mag_cast_fn_float16_to_int)
-mag_gen_vcast(mag_float16_t, int32_t, mag_cast_fn_float16_to_int)
-mag_gen_vcast(mag_float16_t, uint64_t, mag_cast_fn_float16_to_int)
-mag_gen_vcast(mag_float16_t, int64_t, mag_cast_fn_float16_to_int)
 
-mag_gen_vcast(mag_bfloat16_t, float, mag_cast_fn_bfloat16_to_float32_upcast)
 mag_gen_vcast(mag_bfloat16_t, mag_bfloat16_t, mag_cast_fn_builtin)
-mag_gen_vcast(mag_bfloat16_t, mag_float16_t, mag_cast_fn_bfloat16_to_float16)
-mag_gen_vcast(mag_bfloat16_t, mag_float8_e4m3fn_t, mag_cast_fn_bfloat16_to_float8_e4m3fn)
-mag_gen_vcast(mag_bfloat16_t, uint8_t, mag_cast_fn_bfloat16_to_int)
-mag_gen_vcast(mag_bfloat16_t, int8_t, mag_cast_fn_bfloat16_to_int)
-mag_gen_vcast(mag_bfloat16_t, uint16_t, mag_cast_fn_bfloat16_to_int)
-mag_gen_vcast(mag_bfloat16_t, int16_t, mag_cast_fn_bfloat16_to_int)
-mag_gen_vcast(mag_bfloat16_t, uint32_t, mag_cast_fn_bfloat16_to_int)
-mag_gen_vcast(mag_bfloat16_t, int32_t, mag_cast_fn_bfloat16_to_int)
-mag_gen_vcast(mag_bfloat16_t, uint64_t, mag_cast_fn_bfloat16_to_int)
-mag_gen_vcast(mag_bfloat16_t, int64_t, mag_cast_fn_bfloat16_to_int)
 
-mag_gen_vcast(mag_float8_e4m3fn_t, float, mag_cast_fn_float8_e4m3fn_to_float32_upcast)
-mag_gen_vcast(mag_float8_e4m3fn_t, mag_bfloat16_t, mag_cast_fn_float8_e4m3fn_to_bfloat16)
-mag_gen_vcast(mag_float8_e4m3fn_t, mag_float16_t, mag_cast_fn_float8_e4m3fn_to_float16)
 mag_gen_vcast(mag_float8_e4m3fn_t, mag_float8_e4m3fn_t, mag_cast_fn_builtin)
-mag_gen_vcast(mag_float8_e4m3fn_t, uint8_t, mag_cast_fn_float8_e4m3fn_to_int)
-mag_gen_vcast(mag_float8_e4m3fn_t, int8_t, mag_cast_fn_float8_e4m3fn_to_int)
-mag_gen_vcast(mag_float8_e4m3fn_t, uint16_t, mag_cast_fn_float8_e4m3fn_to_int)
-mag_gen_vcast(mag_float8_e4m3fn_t, int16_t, mag_cast_fn_float8_e4m3fn_to_int)
-mag_gen_vcast(mag_float8_e4m3fn_t, uint32_t, mag_cast_fn_float8_e4m3fn_to_int)
-mag_gen_vcast(mag_float8_e4m3fn_t, int32_t, mag_cast_fn_float8_e4m3fn_to_int)
-mag_gen_vcast(mag_float8_e4m3fn_t, uint64_t, mag_cast_fn_float8_e4m3fn_to_int)
-mag_gen_vcast(mag_float8_e4m3fn_t, int64_t, mag_cast_fn_float8_e4m3fn_to_int)
 
 mag_gen_vcast(uint8_t, float, mag_cast_fn_builtin)
 mag_gen_vcast(uint8_t, mag_float16_t, mag_cast_fn_float32_to_float16)
@@ -258,73 +222,76 @@ mag_gen_vcast(int64_t, int64_t, mag_cast_fn_builtin)
 
 #undef mag_gen_vcast
 
-/* SIMD fast paths */
+static MAG_AINLINE mag_vf32_t mag_vcast_ld_f32(const float *p) { return mag_vf32_loadu(p); }
+static MAG_AINLINE void mag_vcast_st_f32(float *p, mag_vf32_t v) { mag_vf32_storeu(p, v); }
 
-static void MAG_HOTPROC mag_vcast_float_to_mag_float16_t(int64_t numel, void *restrict xo, const void *restrict xx) {
-  mag_float16_t *o = xo;
-  const float *x = xx;
-  int64_t i=0;
-#ifdef __ARM_NEON
-  for (; i+3 < numel; i += 4) {
-    float32x4_t v = vld1q_f32(x+i);
-    vst1_f16((__fp16 *)o+i, vcvt_f16_f32(v));
-  }
-#elif defined(__F16C__)
-#ifdef __AVX512F__
-  for (; i+15 < numel; i += 16) {
-    __m512 xv = _mm512_loadu_ps(x+i);
-    __m256i yv = _mm512_cvtps_ph(xv, _MM_FROUND_TO_NEAREST_INT);
-    _mm256_storeu_si256((__m256i *)(o+i), yv);
-  }
-#endif
-  for (; i+7 < numel; i += 8) {
-    __m256 xv = _mm256_loadu_ps(x+i);
-    __m128i yv = _mm256_cvtps_ph(xv, _MM_FROUND_TO_NEAREST_INT);
-    _mm_storeu_si128((__m128i *)(o+i), yv);
-  }
-  for (; i+3 < numel; i += 4) {
-    __m128 xv = _mm_loadu_ps(x+i);
-    __m128i yv = _mm_cvtps_ph(xv, _MM_FROUND_TO_NEAREST_INT);
-    _mm_storel_epi64((__m128i *)(o+i), yv);
-  }
-#endif
-  for (; i < numel; ++i) /* Scalar drain loop */
-    o[i] = mag_float32_to_float16(x[i]);
-}
+static MAG_AINLINE void mag_vcast_st_bf16(mag_bfloat16_t *p, mag_vf32_t v) { mag_vf32_storeu_bf16(p, v); }
 
-static void MAG_HOTPROC mag_vcast_mag_float16_t_to_float(int64_t numel, void *restrict xo, const void *restrict xx) {
-  float *o = xo;
-  const mag_float16_t *x = xx;
-  int64_t i=0;
-#ifdef __ARM_NEON
-  for (; i+3 < numel; i += 4) {
-    float16x4_t v = vld1_f16((const __fp16 *)x+i);
-    vst1q_f32(o+i, vcvt_f32_f16(v));
+#define mag_gen_vcast_simd(TSrc, TDst, LOAD, STORE, F) \
+  static void MAG_HOTPROC mag_vcast_##TSrc##_to_##TDst(int64_t numel, void *restrict dst, const void *restrict src) { \
+    TDst *restrict o = (TDst *)dst; \
+    const TSrc *restrict x = (const TSrc *)src; \
+    int64_t i=0; \
+    for (; i+MAG_VF32_LANES <= numel; i += MAG_VF32_LANES) \
+      STORE(o+i, LOAD(x+i)); \
+    for (; i < numel; ++i) \
+      o[i] = F(TDst, x[i]); \
   }
-#elif defined(__F16C__)
-#ifdef __AVX512F__
-  for (; i+15 < numel; i += 16) {
-    __m256i xv = _mm256_loadu_si256((const __m256i *)(x+i));
-    __m512 yv = _mm512_cvtph_ps(xv);
-    _mm512_storeu_ps(o+i, yv);
-  }
-#endif
-  for (; i+7 < numel; i += 8) {
-    __m128i xv = _mm_loadu_si128((const __m128i *)(x+i));
-    __m256 yv = _mm256_cvtph_ps(xv);
-    _mm256_storeu_ps(o+i, yv);
-  }
-  for (; i+3 < numel; i += 4) {
-    __m128i xv = _mm_loadl_epi64((const __m128i *)(x+i));
-    __m128 yv = _mm_cvtph_ps(xv);
-    _mm_storeu_ps(o+i, yv);
-  }
-#endif
-  for (; i < numel; ++i) /* Scalar drain loop */
-    o[i] = mag_float16_to_float32(x[i]);
-}
 
-/* Src -> Dst */
+mag_gen_vcast_simd(float, mag_float16_t, mag_vcast_ld_f32, mag_vf32_storeu_f16, mag_cast_fn_float32_to_float16)
+mag_gen_vcast_simd(float, mag_bfloat16_t, mag_vcast_ld_f32, mag_vcast_st_bf16, mag_cast_fn_float32_to_bfloat16)
+mag_gen_vcast_simd(float, mag_float8_e4m3fn_t, mag_vcast_ld_f32, mag_vf32_storeu_float8_e4m3fn, mag_cast_fn_float32_to_float8_e4m3fn)
+mag_gen_vcast_simd(mag_float16_t, float, mag_vf32_loadu_f16, mag_vcast_st_f32, mag_cast_fn_float16_to_float32_upcast)
+mag_gen_vcast_simd(mag_float16_t, mag_bfloat16_t, mag_vf32_loadu_f16, mag_vcast_st_bf16, mag_cast_fn_float16_to_bfloat16)
+mag_gen_vcast_simd(mag_float16_t, mag_float8_e4m3fn_t, mag_vf32_loadu_f16, mag_vf32_storeu_float8_e4m3fn, mag_cast_fn_float16_to_float8_e4m3fn)
+mag_gen_vcast_simd(mag_bfloat16_t, float, mag_vf32_loadu_bf16, mag_vcast_st_f32, mag_cast_fn_bfloat16_to_float32_upcast)
+mag_gen_vcast_simd(mag_bfloat16_t, mag_float16_t, mag_vf32_loadu_bf16, mag_vf32_storeu_f16, mag_cast_fn_bfloat16_to_float16)
+mag_gen_vcast_simd(mag_bfloat16_t, mag_float8_e4m3fn_t, mag_vf32_loadu_bf16, mag_vf32_storeu_float8_e4m3fn, mag_cast_fn_bfloat16_to_float8_e4m3fn)
+mag_gen_vcast_simd(mag_float8_e4m3fn_t, float, mag_vf32_loadu_float8_e4m3fn, mag_vcast_st_f32, mag_cast_fn_float8_e4m3fn_to_float32_upcast)
+mag_gen_vcast_simd(mag_float8_e4m3fn_t, mag_float16_t, mag_vf32_loadu_float8_e4m3fn, mag_vf32_storeu_f16, mag_cast_fn_float8_e4m3fn_to_float16)
+mag_gen_vcast_simd(mag_float8_e4m3fn_t, mag_bfloat16_t, mag_vf32_loadu_float8_e4m3fn, mag_vcast_st_bf16, mag_cast_fn_float8_e4m3fn_to_bfloat16)
+
+#undef mag_gen_vcast_simd
+
+#define mag_gen_vcast_via_f32(TSrc, TDst, LOAD) \
+  static void MAG_HOTPROC mag_vcast_##TSrc##_to_##TDst(int64_t numel, void *restrict dst, const void *restrict src) { \
+    TDst *restrict o = (TDst *)dst; \
+    const TSrc *restrict x = (const TSrc *)src; \
+    mag_alignas(64) float buf[512]; \
+    for (int64_t i=0; i < numel; i += 512) { \
+      int64_t n = mag_vmin(numel-i, 512), j=0; \
+      for (; j+MAG_VF32_LANES <= n; j += MAG_VF32_LANES) \
+        mag_vf32_storeu(buf+j, LOAD(x+i+j)); \
+      for (; j < n; ++j) \
+        buf[j] = mag_cast_fn_##TSrc##_to_f32(x[i+j]); \
+      mag_vcast_float_to_##TDst(n, o+i, buf); \
+    } \
+  }
+
+#define mag_cast_fn_mag_float16_t_to_f32(x) mag_float16_to_float32(x)
+#define mag_cast_fn_mag_bfloat16_t_to_f32(x) mag_bfloat16_to_float32(x)
+#define mag_cast_fn_mag_float8_e4m3fn_t_to_f32(x) mag_float8_e4m3fn_to_float32(x)
+
+#define mag_gen_vcast_via_f32_all(TSrc, LOAD) \
+  mag_gen_vcast_via_f32(TSrc, uint8_t, LOAD) \
+  mag_gen_vcast_via_f32(TSrc, int8_t, LOAD) \
+  mag_gen_vcast_via_f32(TSrc, uint16_t, LOAD) \
+  mag_gen_vcast_via_f32(TSrc, int16_t, LOAD) \
+  mag_gen_vcast_via_f32(TSrc, uint32_t, LOAD) \
+  mag_gen_vcast_via_f32(TSrc, int32_t, LOAD) \
+  mag_gen_vcast_via_f32(TSrc, uint64_t, LOAD) \
+  mag_gen_vcast_via_f32(TSrc, int64_t, LOAD)
+
+mag_gen_vcast_via_f32_all(mag_float16_t, mag_vf32_loadu_f16)
+mag_gen_vcast_via_f32_all(mag_bfloat16_t, mag_vf32_loadu_bf16)
+mag_gen_vcast_via_f32_all(mag_float8_e4m3fn_t, mag_vf32_loadu_float8_e4m3fn)
+
+#undef mag_gen_vcast_via_f32_all
+#undef mag_cast_fn_mag_float16_t_to_f32
+#undef mag_cast_fn_mag_bfloat16_t_to_f32
+#undef mag_cast_fn_mag_float8_e4m3fn_t_to_f32
+#undef mag_gen_vcast_via_f32
+
 static mag_vcast_fn_t *const mag_cast_table_2D[MAG_DTYPE__NUM][MAG_DTYPE__NUM] = {
   [MAG_DTYPE_FLOAT32] = {
     [MAG_DTYPE_FLOAT32] = mag_vcast_float_to_float,

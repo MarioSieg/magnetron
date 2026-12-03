@@ -61,20 +61,20 @@ _UNARY_OPS: tuple[UnaryOpTestCase, ...] = (
 )
 
 
-_UNARY_TOLS: dict[dtype.DType, tuple[float, float]] = {
-    dtype.float32: (1e-5, 1e-5),
-    dtype.float16: (1e-3, 1e-5),
-    dtype.bfloat16: (1.6e-2, 1e-5),
+_UNARY_TOLS: dict[DType, tuple[float, float]] = {
+    DType.f32: (1e-5, 1e-5),
+    DType.f16: (1e-3, 1e-5),
+    DType.bf16: (1.6e-2, 1e-5),
 }
 
 
-def _unary_tol(device: str, dt: dtype.DType, op_name: str) -> tuple[float, float]:
+def _unary_tol(device: str, dt: DType, op_name: str) -> tuple[float, float]:
     return _UNARY_TOLS[dt]
 
 
 def unary_op(
     device: str,
-    dtype: dtype.DType,
+    dtype: DType,
     rank_min: int,
     op_name: str,
     mag_callback: Callable[[Tensor | torch.Tensor], Tensor | torch.Tensor],
@@ -93,9 +93,9 @@ def unary_op(
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dtype', dtype.floating - {dtype.float8_e4m3fn})
+@pytest.mark.parametrize('dtype', DType.floating - {DType.f8e4m3fn})
 @pytest.mark.parametrize('op', _UNARY_OPS)
-def test_unary_op(device: str, dtype: dtype.DType, op: UnaryOpTestCase) -> None:
+def test_unary_op(device: str, dtype: DType, op: UnaryOpTestCase) -> None:
     name = op.name
     if op.torch_callback is not None:
         torch_op = op.torch_callback
@@ -111,8 +111,8 @@ def test_unary_op(device: str, dtype: dtype.DType, op: UnaryOpTestCase) -> None:
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', dtype.integer)
-def test_unary_abs_integer(device: str, dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', DType.integer)
+def test_unary_abs_integer(device: str, dt: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         x = random_tensor(shape, dt=dt, device=device)
         r = x.clone().abs()
@@ -122,11 +122,11 @@ def test_unary_abs_integer(device: str, dt: dtype.DType) -> None:
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', dtype.integral)
-def test_unary_logical_not_integral(device: str, dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', DType.integral)
+def test_unary_logical_not_integral(device: str, dt: DType) -> None:
     def test(shape: tuple[int, ...]) -> None:
         x = random_tensor(shape, dt=dt, device=device)
-        expected = np.logical_not(tonumpy(x)) if dt == dtype.boolean else np.bitwise_not(tonumpy(x))
+        expected = np.logical_not(tonumpy(x)) if dt == DType.bool else np.bitwise_not(tonumpy(x))
         np.testing.assert_array_equal(tonumpy(~x), expected)
         np.testing.assert_array_equal(tonumpy(x.logical_not()), expected)
         y = x.clone()
@@ -137,8 +137,8 @@ def test_unary_logical_not_integral(device: str, dt: dtype.DType) -> None:
 
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
-@pytest.mark.parametrize('dt', [dtype.float32, dtype.float16, dtype.bfloat16], ids=['float32', 'float16', 'bfloat16'])
-def test_unary_round_ties_to_even(device: str, dt: dtype.DType) -> None:
+@pytest.mark.parametrize('dt', [DType.f32, DType.f16, DType.bf16], ids=['float32', 'float16', 'bfloat16'])
+def test_unary_round_ties_to_even(device: str, dt: DType) -> None:
     ties = [0.5, 1.5, 2.5, 3.5, -0.5, -1.5, -2.5, -3.5, 0.0, -0.0, 4.5, 1024.5, -1024.5]
     x = Tensor(ties, dtype=dt, device=device)
     torch.testing.assert_close(totorch(x.round()), totorch(x).round(), rtol=0, atol=0)

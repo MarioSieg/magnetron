@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass
 from . import __version__ as _mag_version, __snapshot_version__ as _snap_version
 from ._magnetron_bindings import (
     Tensor,
-    dtype as _dtype,
+    DType,
     SnapshotStreamReader as _SnapshotStreamReader,
     SnapshotStreamWriter as _SnapshotStreamWriter,
     _SNAPSHOT_TBLOB_ALIGN as _TBLOB_ALIGN,
@@ -27,7 +27,7 @@ from ._magnetron_bindings import (
 __all__ = ['SnapshotWriter', 'deserialize']
 
 # We serialize dtypes via the C enums ordinals, as names might change in the future
-_DTYPE_BY_ID: dict[int, Any] = {dt.ordinal: dt for dt in _dtype.all}
+_DTYPE_BY_ID: dict[int, Any] = {dt.ordinal: dt for dt in DType.all}
 
 
 def _align_up(x: int, a: int) -> int:
@@ -266,6 +266,14 @@ class SnapshotWriter:
         else:
             self.close()
         return False
+
+
+def serialize(file_path: str | Path, tensors: dict[str, Tensor], metadata: dict[str, Any] | None = None) -> None:
+    with SnapshotWriter(file_path, metadata) as snap:
+        for k, v in tensors.items():
+            snap.declare(k, v.shape, v.dtype)
+        for k, v in tensors.items():
+            snap.write(k, v)
 
 
 def deserialize(file_path: str | Path, mmap: bool = True) -> tuple[dict[str, Tensor], dict[str, Any]]:
