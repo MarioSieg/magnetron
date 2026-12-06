@@ -151,8 +151,9 @@ def test_random_factories_advance_generator_like_torch(factory: str, dt: DType) 
     inplace = f'{factory}_'
     c = Tensor.zeros((256,), dtype=DType.bool if factory == 'bernoulli' else dt)
     d = Tensor.zeros((256,), dtype=DType.bool if factory == 'bernoulli' else dt)
-    getattr(c, inplace)()
-    getattr(d, inplace)()
+    bounds = {'low': 0, 'high': 1 << 30} if factory == 'uniform' and dt.is_integer() else {}  # integer ranges are [low, high), the default [0, 1) is all zeros
+    getattr(c, inplace)(**bounds)
+    getattr(d, inplace)(**bounds)
     assert c.tolist() != d.tolist()
 
 

@@ -230,6 +230,43 @@ def test_cross_entropy_batched_rank3(device: str) -> None:
     _assert_grad(logits, tlogits)
 
 
+@pytest.mark.parametrize('device', AVAILABLE_DEVICES)
+@pytest.mark.parametrize('idx_dtype', [DType.i64, DType.i32, DType.u32])
+@pytest.mark.parametrize('shape', [(8, 10), (1, 4), (3, 4, 5)])
+def test_cross_entropy_class_index_targets(device: str, idx_dtype: DType, shape: tuple[int, ...]) -> None:
+    logits = uniform_tensor(shape, low=-4.0, high=4.0, device=device)
+    tlogits = _leaf_like(logits)
+    logits.requires_grad = True
+    c = shape[-1]
+    ttargets = torch.randint(0, c, shape[:-1])
+    targets = Tensor(ttargets.tolist(), dtype=idx_dtype, device=device)
+    loss = nn.CrossEntropyLoss()(logits, targets)
+    ref = F.cross_entropy(tlogits.reshape(-1, c), ttargets.reshape(-1))
+    assert loss.shape == ()
+    assert_close_mag_torch(loss, ref.detach(), DType.f32)
+    loss.backward()
+    ref.backward()
+    _assert_grad(logits, tlogits)
+
+
+def test_cross_entropy_integer_one_hot_matches_index_targets() -> None:
+    logits = Tensor.uniform(6, 5, low=-4.0, high=4.0)
+    idx = Tensor([0, 4, 2, 1, 3, 0], dtype=DType.i64)
+    a = nn.CrossEntropyLoss()(logits, idx)
+    b = nn.CrossEntropyLoss()(logits, idx.one_hot(5))
+    assert abs(a.item() - b.item()) < 1e-5
+
+
+def test_cross_entropy_rejects_mismatched_targets() -> None:
+    logits = Tensor.uniform(4, 5)
+    with pytest.raises(ValueError, match='do not match'):
+        nn.CrossEntropyLoss()(logits, Tensor([0, 1, 2], dtype=DType.i64))
+    with pytest.raises(ValueError, match='do not match'):
+        nn.CrossEntropyLoss()(logits, Tensor.uniform(4, 6))
+    with pytest.raises(TypeError, match='integer dtype'):
+        nn.CrossEntropyLoss()(logits, Tensor.uniform(4))
+
+
 _ACTIVATIONS: tuple[tuple[str, Callable[[], nn.Module], Callable[[torch.Tensor], torch.Tensor]], ...] = (
     ('Softmax', lambda: nn.Softmax(), lambda t: torch.softmax(t, -1)),
     ('Sigmoid', lambda: nn.Sigmoid(), torch.sigmoid),
