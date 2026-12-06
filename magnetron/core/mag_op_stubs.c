@@ -3007,6 +3007,20 @@ mag_status_t mag_uniform_(mag_error_t *err, mag_tensor_t *tensor, mag_scalar_t l
   } else {
     return mag_set_error(err, MAG_ERR_PARAM, "uniform_: unsupported scalar type for low/high.");
   }
+  if (mag_tensor_is_integer_typed(tensor)) {
+    if (mag_scalar_is_int64(low)) {
+      high = mag_scalar_from_int64(mag_scalar_as_int64(high)-1);
+    } else if (mag_scalar_is_uint64(low)) {
+      high = mag_scalar_from_uint64(mag_scalar_as_uint64(high)-1);
+    } else {
+      double lo = ceil(mag_scalar_as_float64(low));
+      double hi = ceil(mag_scalar_as_float64(high))-1.0;
+      if (mag_unlikely(hi < lo))
+        return mag_set_error(err, MAG_ERR_PARAM, "uniform_: no integer lies in [%f, %f).", mag_scalar_as_float64(low), mag_scalar_as_float64(high));
+      low = mag_scalar_from_int64(mag_sat_cvt_f642i64(lo));
+      high = mag_scalar_from_int64(mag_sat_cvt_f642i64(hi));
+    }
+  }
   mag_op_params_t params = {
     .uniform = {.low = low, .high = high}
   };

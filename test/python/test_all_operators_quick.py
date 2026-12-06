@@ -107,7 +107,7 @@ def test_zeros(device: str) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_zeros_like(device: str) -> None:
-    x = Tensor.uniform(2, 4, fill_value=3.141592, device=device)
+    x = Tensor.uniform(2, 4, low=1.0, high=2.0, device=device)
     y = Tensor.zeros_like(x)
     assert x.shape == y.shape
     assert x.rank == y.rank
@@ -144,7 +144,7 @@ def test_ones_like(device: str) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_uniform(device: str) -> None:
-    x = Tensor.uniform(2, 4, low=-10.0, hi=13.0, device=device)
+    x = Tensor.uniform(2, 4, low=-10.0, high=13.0, device=device)
     assert x.shape == (2, 4)
     assert x.numel == 2 * 4
     assert x.rank == 2
@@ -153,8 +153,8 @@ def test_uniform(device: str) -> None:
 
 @pytest.mark.parametrize('device', AVAILABLE_DEVICES)
 def test_uniform_like(device: str) -> None:
-    x = Tensor.uniform(2, 4, low=-10.0, hi=13.0, device=device)
-    y = Tensor.uniform_like(x, low=-10.0, hi=13.0)
+    x = Tensor.uniform(2, 4, low=-10.0, high=13.0, device=device)
+    y = Tensor.uniform_like(x, low=-10.0, high=13.0)
     assert x.shape == y.shape
     assert x.rank == y.rank
     assert x.strides == y.strides

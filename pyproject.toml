@@ -6,7 +6,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "magnetron"
-version = "0.2.4"
+version = "0.2.5"
 description = "A compact and fast machine learning runtime."
 requires-python = ">=3.10"
 readme = "README.md"

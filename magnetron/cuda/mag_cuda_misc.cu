@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <type_traits>
 
 namespace mag {
@@ -2299,6 +2300,54 @@ namespace mag {
     return MAG_OK;
   }
 
+  template <typename T, typename F>
+  __device__ __forceinline__ static void atomic_update_subword(T *p, F &&f) {
+    static_assert(sizeof(T) == 1 || sizeof(T) == 2);
+    using bits_t = std::conditional_t<sizeof(T) == 1, uint8_t, uint16_t>;
+    auto addr = reinterpret_cast<uintptr_t>(p);
+    auto *word = reinterpret_cast<unsigned int *>(addr & ~static_cast<uintptr_t>(3));
+    unsigned int shift = static_cast<unsigned int>(addr & 3)*8;
+    unsigned int mask = static_cast<unsigned int>((1u<<(sizeof(T)*8)) - 1u)<<shift;
+    unsigned int old = *word, assumed;
+    do {
+      assumed = old;
+      auto cur_bits = static_cast<bits_t>((assumed & mask)>>shift);
+      T cur;
+      memcpy(&cur, &cur_bits, sizeof(T));
+      T next = f(cur);
+      bits_t next_bits;
+      memcpy(&next_bits, &next, sizeof(T));
+      old = atomicCAS(word, assumed, (assumed & ~mask) | (static_cast<unsigned int>(next_bits)<<shift));
+    } while (assumed != old);
+  }
+
+  template <typename T>
+  __device__ __forceinline__ static void atomic_accum_float(T *p, float v) {
+    if constexpr (std::is_same_v<T, float>) atomicAdd(p, v);
+    else if constexpr (std::is_same_v<T, half>) atomicAdd(p, __float2half(v));
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800
+    else if constexpr (std::is_same_v<T, __nv_bfloat16>) atomicAdd(p, __float2bfloat16(v));
+#endif
+    else atomic_update_subword(p, [v](T cur) { return static_cast<T>(static_cast<float>(cur) + v); });
+  }
+
+  template <typename T>
+  __device__ __forceinline__ static void atomic_accum_int(T *p, int64_t v) {
+    if constexpr (sizeof(T) == 8) atomicAdd(reinterpret_cast<unsigned long long *>(p), static_cast<unsigned long long>(v)); /* two's complement: same bits for signed */
+    else if constexpr (sizeof(T) == 4) atomicAdd(reinterpret_cast<unsigned int *>(p), static_cast<unsigned int>(v));
+    else atomic_update_subword(p, [v](T cur) { return static_cast<T>(static_cast<int64_t>(cur) + v); });
+  }
+
+  template <typename T, bool is_int>
+  __device__ __forceinline__ static void atomic_accum(T *p, T x, double alpha) {
+    if constexpr (is_int) atomic_accum_int(p, static_cast<int64_t>(x)*static_cast<int64_t>(alpha));
+    else atomic_accum_float(p, static_cast<float>(x)*static_cast<float>(alpha));
+  }
+
+  static unsigned misc_grid_for(int64_t n) {
+    return static_cast<unsigned>(std::min((n + MISC_BLOCK_SIZE - 1)/MISC_BLOCK_SIZE, static_cast<int64_t>(std::numeric_limits<int>::max())));
+  }
+
   template <typename T, bool is_int>
   __global__ static void index_add_kernel(
     int64_t total,
@@ -2314,7 +2363,9 @@ namespace mag {
     double alpha,
     index_fault *fault
   ) {
-    for (int64_t flat=0; flat < total; ++flat) {
+    int64_t flat = static_cast<int64_t>(blockDim.x)*static_cast<int64_t>(blockIdx.x) + threadIdx.x;
+    int64_t step = static_cast<int64_t>(blockDim.x)*static_cast<int64_t>(gridDim.x);
+    for (; flat < total; flat += step) {
       int64_t tmp = flat;
       int64_t sc[MAG_MAX_DIMS];
       for (int64_t d = R-1; d >= 0; --d) {
@@ -2322,122 +2373,50 @@ namespace mag {
         tmp /= source.meta.coords.shape[d];
       }
       int64_t j = sc[axis];
-      int64_t idx_off = j*index.meta.coords.strides[0];
-      int64_t g = bi[idx_off];
+      int64_t g = bi[j*index.meta.coords.strides[0]];
       if (!wrap_index(fault, MAG_OP_INDEX_ADD, g, self_ax)) continue;
       int64_t src_off = 0;
       for (int64_t d=0; d < R; ++d) src_off += sc[d]*source.meta.coords.strides[d];
       sc[axis] = g;
       int64_t dst_off = 0;
       for (int64_t d=0; d < R; ++d) dst_off += sc[d]*self.meta.coords.strides[d];
-      if (is_int) {
-        auto cur = static_cast<int64_t>(bs[dst_off]);
-        auto add = static_cast<int64_t>(bx[src_off])*static_cast<int64_t>(alpha);
-        bs[dst_off] = static_cast<T>(cur + add);
-      } else {
-        auto cur = static_cast<float>(bs[dst_off]);
-        auto add = static_cast<float>(bx[src_off])*static_cast<float>(alpha);
-        bs[dst_off] = static_cast<T>(cur + add);
-      }
+      atomic_accum<T, is_int>(bs + dst_off, bx[src_off], alpha); /* duplicate indices hit the same slot from many threads */
     }
   }
 
-  static mag_status_t launch_index_add(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
+  template <typename T, bool is_int>
+  static void launch_index_add_typed(const mag_command_t &cmd, cudaStream_t stream) {
     mag_tensor_t *self = cmd.out[0];
     const mag_tensor_t *source = cmd.in[1];
     const mag_tensor_t *index = cmd.in[2];
     int64_t axis = cmd.params->index_add.dim;
-    double alpha = cmd.params->index_add.alpha;
     if (axis < 0) axis += self->meta.coords.rank;
-    int64_t R = self->meta.coords.rank;
     int64_t total = source->meta.numel;
-    int64_t self_ax = self->meta.coords.shape[axis];
-    index_fault *fault = index_fault_of(self);
+    if (total <= 0) return;
+    index_add_kernel<T, is_int><<<misc_grid_for(total), MISC_BLOCK_SIZE, 0, stream>>>(
+      total, self->meta.coords.rank, axis, self->meta.coords.shape[axis],
+      reinterpret_cast<T *>(mag_tensor_data_ptr_mut(self)),
+      reinterpret_cast<const T *>(mag_tensor_data_ptr(source)),
+      reinterpret_cast<const int64_t *>(mag_tensor_data_ptr(index)),
+      *self, *source, *index, cmd.params->index_add.alpha, index_fault_of(self)
+    );
+  }
+
+  static mag_status_t launch_index_add(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
+    mag_tensor_t *self = cmd.out[0];
     switch (self->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: index_add_kernel<float, false><<<1, 1, 0, stream>>>(
-        total, R, axis, self_ax,
-        reinterpret_cast<float *>(mag_tensor_data_ptr_mut(self)),
-        reinterpret_cast<const float *>(mag_tensor_data_ptr(source)),
-        reinterpret_cast<const int64_t *>(mag_tensor_data_ptr(index)),
-        *self, *source, *index, alpha, fault
-      ); break;
-      case MAG_DTYPE_FLOAT16: index_add_kernel<half, false><<<1, 1, 0, stream>>>(
-        total, R, axis, self_ax,
-        reinterpret_cast<half *>(mag_tensor_data_ptr_mut(self)),
-        reinterpret_cast<const half *>(mag_tensor_data_ptr(source)),
-        reinterpret_cast<const int64_t *>(mag_tensor_data_ptr(index)),
-        *self, *source, *index, alpha, fault
-      ); break;
-      case MAG_DTYPE_BFLOAT16: index_add_kernel<__nv_bfloat16, false><<<1, 1, 0, stream>>>(
-        total, R, axis, self_ax,
-        reinterpret_cast<__nv_bfloat16 *>(mag_tensor_data_ptr_mut(self)),
-        reinterpret_cast<const __nv_bfloat16 *>(mag_tensor_data_ptr(source)),
-        reinterpret_cast<const int64_t *>(mag_tensor_data_ptr(index)),
-        *self, *source, *index, alpha, fault
-      ); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: index_add_kernel<__nv_fp8_e4m3, false><<<1, 1, 0, stream>>>(
-        total, R, axis, self_ax,
-        reinterpret_cast<__nv_fp8_e4m3 *>(mag_tensor_data_ptr_mut(self)),
-        reinterpret_cast<const __nv_fp8_e4m3 *>(mag_tensor_data_ptr(source)),
-        reinterpret_cast<const int64_t *>(mag_tensor_data_ptr(index)),
-        *self, *source, *index, alpha, fault
-      ); break;
-      case MAG_DTYPE_UINT8: index_add_kernel<uint8_t, true><<<1, 1, 0, stream>>>(
-        total, R, axis, self_ax,
-        reinterpret_cast<uint8_t *>(mag_tensor_data_ptr_mut(self)),
-        reinterpret_cast<const uint8_t *>(mag_tensor_data_ptr(source)),
-        reinterpret_cast<const int64_t *>(mag_tensor_data_ptr(index)),
-        *self, *source, *index, alpha, fault
-      ); break;
-      case MAG_DTYPE_INT8: index_add_kernel<int8_t, true><<<1, 1, 0, stream>>>(
-        total, R, axis, self_ax,
-        reinterpret_cast<int8_t *>(mag_tensor_data_ptr_mut(self)),
-        reinterpret_cast<const int8_t *>(mag_tensor_data_ptr(source)),
-        reinterpret_cast<const int64_t *>(mag_tensor_data_ptr(index)),
-        *self, *source, *index, alpha, fault
-      ); break;
-      case MAG_DTYPE_UINT16: index_add_kernel<uint16_t, true><<<1, 1, 0, stream>>>(
-        total, R, axis, self_ax,
-        reinterpret_cast<uint16_t *>(mag_tensor_data_ptr_mut(self)),
-        reinterpret_cast<const uint16_t *>(mag_tensor_data_ptr(source)),
-        reinterpret_cast<const int64_t *>(mag_tensor_data_ptr(index)),
-        *self, *source, *index, alpha, fault
-      ); break;
-      case MAG_DTYPE_INT16: index_add_kernel<int16_t, true><<<1, 1, 0, stream>>>(
-        total, R, axis, self_ax,
-        reinterpret_cast<int16_t *>(mag_tensor_data_ptr_mut(self)),
-        reinterpret_cast<const int16_t *>(mag_tensor_data_ptr(source)),
-        reinterpret_cast<const int64_t *>(mag_tensor_data_ptr(index)),
-        *self, *source, *index, alpha, fault
-      ); break;
-      case MAG_DTYPE_UINT32: index_add_kernel<uint32_t, true><<<1, 1, 0, stream>>>(
-        total, R, axis, self_ax,
-        reinterpret_cast<uint32_t *>(mag_tensor_data_ptr_mut(self)),
-        reinterpret_cast<const uint32_t *>(mag_tensor_data_ptr(source)),
-        reinterpret_cast<const int64_t *>(mag_tensor_data_ptr(index)),
-        *self, *source, *index, alpha, fault
-      ); break;
-      case MAG_DTYPE_INT32: index_add_kernel<int32_t, true><<<1, 1, 0, stream>>>(
-        total, R, axis, self_ax,
-        reinterpret_cast<int32_t *>(mag_tensor_data_ptr_mut(self)),
-        reinterpret_cast<const int32_t *>(mag_tensor_data_ptr(source)),
-        reinterpret_cast<const int64_t *>(mag_tensor_data_ptr(index)),
-        *self, *source, *index, alpha, fault
-      ); break;
-      case MAG_DTYPE_UINT64: index_add_kernel<uint64_t, true><<<1, 1, 0, stream>>>(
-        total, R, axis, self_ax,
-        reinterpret_cast<uint64_t *>(mag_tensor_data_ptr_mut(self)),
-        reinterpret_cast<const uint64_t *>(mag_tensor_data_ptr(source)),
-        reinterpret_cast<const int64_t *>(mag_tensor_data_ptr(index)),
-        *self, *source, *index, alpha, fault
-      ); break;
-      case MAG_DTYPE_INT64: index_add_kernel<int64_t, true><<<1, 1, 0, stream>>>(
-        total, R, axis, self_ax,
-        reinterpret_cast<int64_t *>(mag_tensor_data_ptr_mut(self)),
-        reinterpret_cast<const int64_t *>(mag_tensor_data_ptr(source)),
-        reinterpret_cast<const int64_t *>(mag_tensor_data_ptr(index)),
-        *self, *source, *index, alpha, fault
-      ); break;
+      case MAG_DTYPE_FLOAT32: launch_index_add_typed<float, false>(cmd, stream); break;
+      case MAG_DTYPE_FLOAT16: launch_index_add_typed<half, false>(cmd, stream); break;
+      case MAG_DTYPE_BFLOAT16: launch_index_add_typed<__nv_bfloat16, false>(cmd, stream); break;
+      case MAG_DTYPE_FLOAT8_E4M3FN: launch_index_add_typed<__nv_fp8_e4m3, false>(cmd, stream); break;
+      case MAG_DTYPE_UINT8: launch_index_add_typed<uint8_t, true>(cmd, stream); break;
+      case MAG_DTYPE_INT8: launch_index_add_typed<int8_t, true>(cmd, stream); break;
+      case MAG_DTYPE_UINT16: launch_index_add_typed<uint16_t, true>(cmd, stream); break;
+      case MAG_DTYPE_INT16: launch_index_add_typed<int16_t, true>(cmd, stream); break;
+      case MAG_DTYPE_UINT32: launch_index_add_typed<uint32_t, true>(cmd, stream); break;
+      case MAG_DTYPE_INT32: launch_index_add_typed<int32_t, true>(cmd, stream); break;
+      case MAG_DTYPE_UINT64: launch_index_add_typed<uint64_t, true>(cmd, stream); break;
+      case MAG_DTYPE_INT64: launch_index_add_typed<int64_t, true>(cmd, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: index_add_: unsupported dtype: %s.", mag_type_trait(self->meta.dtype)->name);
     }
     return MAG_OK;
@@ -2523,11 +2502,10 @@ namespace mag {
 
   template <typename T, bool is_int>
   __global__ static void scatter_add_kernel(
-    int64_t num_rows,
+    int64_t total,
     int64_t rank,
     int64_t axis,
     int64_t self_ax,
-    int64_t s_axis,
     T *__restrict__ bs,
     const T *__restrict__ bx,
     const int64_t *__restrict__ bi,
@@ -2536,32 +2514,21 @@ namespace mag {
     mag_tensor_t index,
     index_fault *fault
   ) {
-    int64_t row = static_cast<int64_t>(blockDim.x)*static_cast<int64_t>(blockIdx.x) + threadIdx.x;
+    int64_t flat = static_cast<int64_t>(blockDim.x)*static_cast<int64_t>(blockIdx.x) + threadIdx.x;
     int64_t step = static_cast<int64_t>(blockDim.x)*static_cast<int64_t>(gridDim.x);
-    int64_t ist = index.meta.coords.strides[axis];
-    int64_t xst = src.meta.coords.strides[axis];
-    int64_t rst = self.meta.coords.strides[axis];
-    for (; row < num_rows; row += step) {
-      int64_t c[MAG_MAX_DIMS];
-      int64_t rem = row;
-      for (int64_t d = rank-1; d >= 0; --d) { if (d == axis) continue; c[d] = rem % index.meta.coords.shape[d]; rem /= index.meta.coords.shape[d]; }
-      int64_t idx_row = 0, src_row = 0, dst_row = 0;
-      for (int64_t d=0; d < rank; ++d) { if (d == axis) continue; idx_row += c[d]*index.meta.coords.strides[d]; src_row += c[d]*src.meta.coords.strides[d]; dst_row += c[d]*self.meta.coords.strides[d]; }
-      for (int64_t j=0; j < s_axis; ++j) {
-        int64_t g = bi[idx_row + j*ist];
-        if (!wrap_index(fault, MAG_OP_SCATTER_ADD, g, self_ax)) continue;
-        int64_t dst_off = dst_row + g*rst;
-        int64_t src_off = src_row + j*xst;
-        if (is_int) {
-          auto cur = static_cast<int64_t>(bs[dst_off]);
-          auto add = static_cast<int64_t>(bx[src_off]);
-          bs[dst_off] = static_cast<T>(cur + add);
-        } else {
-          auto cur = static_cast<float>(bs[dst_off]);
-          auto add = static_cast<float>(bx[src_off]);
-          bs[dst_off] = static_cast<T>(cur + add);
-        }
+    for (; flat < total; flat += step) {
+      int64_t rem = flat;
+      int64_t idx_off = 0, src_off = 0, dst_off = 0;
+      for (int64_t d = rank-1; d >= 0; --d) {
+        int64_t c = rem % index.meta.coords.shape[d];
+        rem /= index.meta.coords.shape[d];
+        idx_off += c*index.meta.coords.strides[d];
+        src_off += c*src.meta.coords.strides[d];
+        if (d != axis) dst_off += c*self.meta.coords.strides[d];
       }
+      int64_t g = bi[idx_off];
+      if (!wrap_index(fault, MAG_OP_SCATTER_ADD, g, self_ax)) continue;
+      atomic_accum<T, is_int>(bs + dst_off + g*self.meta.coords.strides[axis], bx[src_off], 1.0); /* duplicate indices collide */
     }
   }
 
@@ -2572,15 +2539,10 @@ namespace mag {
     const mag_tensor_t *index = cmd.in[2];
     int64_t axis = cmd.params->scatter.dim;
     if (axis < 0) axis += self->meta.coords.rank;
-    int64_t rank = index->meta.coords.rank;
     int64_t total = index->meta.numel;
     if (total <= 0) return;
-    int64_t s_axis = index->meta.coords.shape[axis];
-    int64_t self_ax = self->meta.coords.shape[axis];
-    int64_t num_rows = total/s_axis;
-    int64_t blocks = (num_rows + MISC_BLOCK_SIZE - 1)/MISC_BLOCK_SIZE;
-    scatter_add_kernel<T, is_int><<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(
-      num_rows, rank, axis, self_ax, s_axis,
+    scatter_add_kernel<T, is_int><<<misc_grid_for(total), MISC_BLOCK_SIZE, 0, stream>>>(
+      total, index->meta.coords.rank, axis, self->meta.coords.shape[axis],
       reinterpret_cast<T *>(mag_tensor_data_ptr_mut(self)),
       reinterpret_cast<const T *>(mag_tensor_data_ptr(src)),
       reinterpret_cast<const int64_t *>(mag_tensor_data_ptr(index)),

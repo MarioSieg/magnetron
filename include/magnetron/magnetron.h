@@ -38,7 +38,7 @@ extern "C" {
 #define mag_ver_major(v) ((v)/10000u)
 #define mag_ver_minor(v) (((v)/100u)%100u)
 #define mag_ver_patch(v) ((v)%100u)
-#define MAG_VERSION mag_ver_encode(0, 2, 4)
+#define MAG_VERSION mag_ver_encode(0, 2, 5)
 #define MAG_SNAPSHOT_VERSION mag_ver_encode(0, 3, 0)
 
 typedef enum mag_log_level_t {
@@ -857,7 +857,7 @@ extern MAG_EXPORT mag_status_t mag_ones_like(
  * @param rank Number of dimensions in @p shape.
  * @param shape Dimension sizes, @p rank entries.
  * @param min Lower bound.
- * @param max Upper bound; same scalar type as @p min and greater than it.
+ * @param max Upper bound; same scalar type as @p min and greater than it. Exclusive for integer dtypes ([min, max)).
  * @param device Device the tensor is allocated on.
  * @return MAG_OK on success, an error status otherwise.
  */
@@ -880,7 +880,7 @@ extern MAG_EXPORT mag_status_t mag_uniform(
  * @param out_result Receives the result tensor; the caller owns one reference.
  * @param like Tensor whose shape, dtype, and device are reused.
  * @param min Lower bound.
- * @param max Upper bound; same scalar type as @p min and greater than it.
+ * @param max Upper bound; same scalar type as @p min and greater than it. Exclusive for integer dtypes ([min, max)).
  * @return MAG_OK on success, an error status otherwise.
  */
 extern MAG_EXPORT mag_status_t mag_uniform_like(
@@ -1279,7 +1279,7 @@ extern MAG_EXPORT mag_status_t mag_masked_fill_(mag_error_t *err, mag_tensor_t *
  * @param err Error output; set when the call fails.
  * @param tensor Numeric tensor to fill.
  * @param low Lower bound.
- * @param high Upper bound; same scalar type as @p low and greater than it.
+ * @param high Upper bound; same scalar type as @p low and greater than it. Exclusive for integer dtypes ([low, high)).
  * @return MAG_OK on success, an error status otherwise.
  */
 extern MAG_EXPORT mag_status_t mag_uniform_(mag_error_t *err, mag_tensor_t *tensor, mag_scalar_t low, mag_scalar_t high);

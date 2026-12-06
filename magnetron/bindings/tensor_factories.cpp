@@ -86,8 +86,34 @@ namespace mag::bindings {
     throw_if_error(mag_tensor_set_requires_grad(&err, t, true), err);
   }
 
+  static void check_kwargs(const char *fn, const nb::kwargs &kwargs, std::initializer_list<std::string_view> allowed) {
+    for (auto&& [key_h, _] : kwargs) {
+      Py_ssize_t len = 0;
+      const char *s = PyUnicode_AsUTF8AndSize(key_h.ptr(), &len);
+      if (!s) throw nb::python_error();
+      std::string_view key {s, static_cast<size_t>(len)};
+      if (std::find(allowed.begin(), allowed.end(), key) != allowed.end()) continue;
+      std::ostringstream oss;
+      oss << fn << "() got an unexpected keyword argument '" << key << "'. Accepted keyword arguments:";
+      for (std::string_view a : allowed) oss << ' ' << a;
+      throw nb::type_error(oss.str().c_str());
+    }
+  }
+
+  [[nodiscard]] static fixed_dim_vec shape_from_args_or_kw(const char *fn, const nb::args &args, const nb::kwargs &kwargs) {
+    if (!kwargs.contains(intern_key(shape)))
+      return parse_shape_from_args(args);
+    if (!args.empty()) {
+      std::ostringstream oss;
+      oss << fn << "() got shape both positionally and as keyword argument 'shape'";
+      throw nb::type_error(oss.str().c_str());
+    }
+    return parse_shape_from_args(nb::cast<nb::args>(nb::make_tuple(kwargs[intern_key(shape)])));
+  }
+
    // Create a tensor from a Python scalar, list or Numpy/Pytorch CPU tensor.
   [[nodiscard]] static tensor_wrapper tensor_from_data(nb::handle handle, nb::kwargs &kwargs) {
+    check_kwargs("Tensor", kwargs, {"dtype", "requires_grad", "device", "copy", "is_writeable"});
     dtype_wrapper dtype = kwargs.contains(intern_key(dtype)) ? nb::cast<dtype_wrapper>(kwargs[intern_key(dtype)]) : dtype_wrapper{MAG_DTYPE__NUM};
     bool requires_grad = kw_requires_grad_or(kwargs, false);
     std::optional<mag_device_id_t> device_id = kw_device_id_or_default(kwargs);
@@ -387,6 +413,7 @@ namespace mag::bindings {
     );
     cls.attr("empty") = nb::cpp_function(
       [](nb::args args, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("empty", kwargs, {"shape", "dtype", "device", "requires_grad"});
         mag_context_t *ctx = get_ctx();
         dtype_wrapper dt {mag_ctx_default_dtype(ctx)};
         bool requires_grad = false;
@@ -396,7 +423,7 @@ namespace mag::bindings {
           requires_grad = nb::cast<bool>(kwargs[intern_key(requires_grad)]);
         std::optional<mag_device_id_t> device_id = kw_device_id_or_default(kwargs);
         if (!device_id) throw std::runtime_error {"Invalid device id"};
-        fixed_dim_vec shape = parse_shape_from_args(args);
+        fixed_dim_vec shape = shape_from_args_or_kw("empty", args, kwargs);
         tensor_wrapper out = shape.empty() ? call_op(mag_empty_scalar, ctx, dt.v, *device_id) : call_op(mag_empty, ctx, dt.v, static_cast<int64_t>(shape.size()), shape.data(), *device_id);
         maybe_set_requires_grad(ctx, *out, requires_grad);
         return out;
@@ -405,6 +432,7 @@ namespace mag::bindings {
     );
     cls.attr("empty_like") = nb::cpp_function(
       [](const tensor_wrapper &like, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("empty_like", kwargs, {"requires_grad"});
         tensor_wrapper out = call_op(mag_empty_like, *like);
         mag_context_t *ctx = get_ctx();
         bool requires_grad = kw_requires_grad_or(kwargs, false);
@@ -415,6 +443,7 @@ namespace mag::bindings {
     );
     cls.attr("scalar") = nb::cpp_function(
       [](nb::handle value, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("scalar", kwargs, {"dtype", "device", "requires_grad"});
         dtype_wrapper dt = kw_dtype_or(kwargs, deduce_dtype_from_py_scalar(value));
         bool requires_grad = kw_requires_grad_or(kwargs, false);
         std::optional<mag_device_id_t> device_id = kw_device_id_or_default(kwargs);
@@ -429,6 +458,7 @@ namespace mag::bindings {
     );
     cls.attr("full") = nb::cpp_function(
       [](nb::args args, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("full", kwargs, {"shape", "fill_value", "dtype", "device", "requires_grad"});
         mag_context_t *ctx = get_ctx();
         if (!kwargs.contains(intern_key(fill_value)))
           throw nb::type_error("full() missing keyword argument 'fill_value'");
@@ -437,7 +467,7 @@ namespace mag::bindings {
         bool requires_grad = kw_requires_grad_or(kwargs, false);
         std::optional<mag_device_id_t> device_id = kw_device_id_or_default(kwargs);
         if (!device_id) throw std::runtime_error {"Invalid device id"};
-        fixed_dim_vec shape = parse_shape_from_args(args);
+        fixed_dim_vec shape = shape_from_args_or_kw("full", args, kwargs);
         validate_shape(shape);
         mag_scalar_t s = scalar_from_py_number(fill_value);
         tensor_wrapper out = call_op(mag_full, ctx, dt.v, static_cast<int64_t>(shape.size()), shape.data(), s, *device_id);
@@ -448,6 +478,7 @@ namespace mag::bindings {
     );
     cls.attr("full_like") = nb::cpp_function(
       [](const tensor_wrapper &like, nb::handle fill_value, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("full_like", kwargs, {"requires_grad"});
         mag_scalar_t fill_val = scalar_from_py_number(fill_value);
         tensor_wrapper out = call_op(mag_full_like, *like, fill_val);
         mag_context_t *ctx = get_ctx();
@@ -459,12 +490,13 @@ namespace mag::bindings {
     );
     cls.attr("zeros") = nb::cpp_function(
       [](nb::args args, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("zeros", kwargs, {"shape", "dtype", "device", "requires_grad"});
         mag_context_t *ctx = get_ctx();
         dtype_wrapper dt = kw_dtype_or(kwargs, {mag_ctx_default_dtype(ctx)});
         bool requires_grad = kw_requires_grad_or(kwargs, false);
         std::optional<mag_device_id_t> device_id = kw_device_id_or_default(kwargs);
         if (!device_id) throw std::runtime_error {"Invalid device id"};
-        fixed_dim_vec shape = parse_shape_from_args(args);
+        fixed_dim_vec shape = shape_from_args_or_kw("zeros", args, kwargs);
         validate_shape(shape);
         tensor_wrapper out = call_op(mag_zeros, ctx, dt.v, static_cast<int64_t>(shape.size()), shape.data(), *device_id);
         maybe_set_requires_grad(ctx, *out, requires_grad);
@@ -474,6 +506,7 @@ namespace mag::bindings {
     );
     cls.attr("zeros_like") = nb::cpp_function(
       [](const tensor_wrapper &like, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("zeros_like", kwargs, {"requires_grad"});
         tensor_wrapper out = call_op(mag_zeros_like, *like);
         mag_context_t *ctx = get_ctx();
         bool requires_grad = kw_requires_grad_or(kwargs, false);
@@ -484,12 +517,13 @@ namespace mag::bindings {
     );
     cls.attr("ones") = nb::cpp_function(
       [](nb::args args, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("ones", kwargs, {"shape", "dtype", "device", "requires_grad"});
         mag_context_t *ctx = get_ctx();
         dtype_wrapper dt = kw_dtype_or(kwargs, {mag_ctx_default_dtype(ctx)});
         bool requires_grad = kw_requires_grad_or(kwargs, false);
         std::optional<mag_device_id_t> device_id = kw_device_id_or_default(kwargs);
         if (!device_id) throw std::runtime_error {"Invalid device id"};
-        fixed_dim_vec shape = parse_shape_from_args(args);
+        fixed_dim_vec shape = shape_from_args_or_kw("ones", args, kwargs);
         validate_shape(shape);
         tensor_wrapper out = call_op(mag_ones, ctx, dt.v, static_cast<int64_t>(shape.size()), shape.data(), *device_id);
         maybe_set_requires_grad(ctx, *out, requires_grad);
@@ -499,6 +533,7 @@ namespace mag::bindings {
     );
     cls.attr("ones_like") = nb::cpp_function(
       [](const tensor_wrapper &like, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("ones_like", kwargs, {"requires_grad"});
         tensor_wrapper out = call_op(mag_ones_like, *like);
         mag_context_t *ctx = get_ctx();
         bool requires_grad = kw_requires_grad_or(kwargs, false);
@@ -509,6 +544,7 @@ namespace mag::bindings {
     );
     cls.attr("uniform") = nb::cpp_function(
       [](nb::args args, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("uniform", kwargs, {"shape", "low", "high", "dtype", "device", "requires_grad"});
         mag_context_t *ctx = get_ctx();
         dtype_wrapper dt = kw_dtype_or(kwargs, {mag_ctx_default_dtype(ctx)});
         bool requires_grad = kw_requires_grad_or(kwargs, false);
@@ -516,16 +552,17 @@ namespace mag::bindings {
         if (!device_id) throw std::runtime_error {"Invalid device id"};
         mag_scalar_t low = kwargs.contains(intern_key(low)) ? scalar_from_py_number(kwargs[intern_key(low)]) : mag_scalar_from_float64(0.0);
         mag_scalar_t high = kwargs.contains(intern_key(high)) ? scalar_from_py_number(kwargs[intern_key(high)]) : mag_scalar_from_float64(1.0);
-        fixed_dim_vec shape = parse_shape_from_args(args);
+        fixed_dim_vec shape = shape_from_args_or_kw("uniform", args, kwargs);
         validate_shape(shape);
         tensor_wrapper out = call_op(mag_uniform, ctx, dt.v, static_cast<int64_t>(shape.size()), shape.data(), low, high, *device_id);
         maybe_set_requires_grad(ctx, *out, requires_grad);
         return out;
       },
-      "Tensor of shape with values from uniform(low, high). Kwargs: dtype, low, high, requires_grad."
+      "Tensor of shape with values from uniform(low, high). Integer dtypes sample the half-open range [low, high), like torch.randint. Args: shape (ints, a sequence, or shape=...). Kwargs: dtype, low, high, device, requires_grad."
     );
     cls.attr("uniform_like") = nb::cpp_function(
       [](const tensor_wrapper &like, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("uniform_like", kwargs, {"low", "high", "requires_grad"});
         mag_scalar_t low = kwargs.contains(intern_key(low)) ? scalar_from_py_number(kwargs[intern_key(low)]) : mag_scalar_from_float64(0.0);
         mag_scalar_t high = kwargs.contains(intern_key(high)) ? scalar_from_py_number(kwargs[intern_key(high)]) : mag_scalar_from_float64(1.0);
         tensor_wrapper out = call_op(mag_uniform_like, *like, low, high);
@@ -534,10 +571,11 @@ namespace mag::bindings {
         maybe_set_requires_grad(ctx, *out, requires_grad);
         return out;
       },
-      "Like input, filled with uniform(low, high). Kwargs: low, high, requires_grad."
+      "Like input, filled with uniform(low, high); [low, high) for integer dtypes. Kwargs: low, high, requires_grad."
     );
     cls.attr("normal") = nb::cpp_function(
       [](nb::args args, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("normal", kwargs, {"shape", "mean", "std", "dtype", "device", "requires_grad"});
         mag_context_t *ctx = get_ctx();
         dtype_wrapper dt = kw_dtype_or(kwargs, {mag_ctx_default_dtype(ctx)});
         bool requires_grad = kw_requires_grad_or(kwargs, false);
@@ -545,7 +583,7 @@ namespace mag::bindings {
         if (!device_id) throw std::runtime_error {"Invalid device id"};
         mag_scalar_t mean = kwargs.contains(intern_key(mean)) ? scalar_from_py_number(kwargs[intern_key(mean)]) : mag_scalar_from_float64(0.0);
         mag_scalar_t std = kwargs.contains(intern_key(std)) ? scalar_from_py_number(kwargs[intern_key(std)]) : mag_scalar_from_float64(1.0);
-        fixed_dim_vec shape = parse_shape_from_args(args);
+        fixed_dim_vec shape = shape_from_args_or_kw("normal", args, kwargs);
         validate_shape(shape);
         tensor_wrapper out = call_op(mag_normal, ctx, dt.v, static_cast<int64_t>(shape.size()), shape.data(), mean, std, *device_id);
         maybe_set_requires_grad(ctx, *out, requires_grad);
@@ -555,6 +593,7 @@ namespace mag::bindings {
     );
     cls.attr("normal_like") = nb::cpp_function(
       [](const tensor_wrapper &like, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("normal_like", kwargs, {"mean", "std", "requires_grad"});
         mag_scalar_t mean = kwargs.contains(intern_key(mean)) ? scalar_from_py_number(kwargs[intern_key(mean)]) : mag_scalar_from_float64(0.0);
         mag_scalar_t std = kwargs.contains(intern_key(std)) ? scalar_from_py_number(kwargs[intern_key(std)]) : mag_scalar_from_float64(1.0);
         tensor_wrapper out = call_op(mag_normal_like, *like, mean, std);
@@ -567,11 +606,12 @@ namespace mag::bindings {
     );
     cls.attr("bernoulli") = nb::cpp_function(
       [](nb::args args, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("bernoulli", kwargs, {"shape", "p", "device", "requires_grad"});
         auto p = kwargs.contains(intern_key(p)) ? nb::cast<double>(kwargs[intern_key(p)]) : 0.5;
         bool requires_grad = kw_requires_grad_or(kwargs, false);
         std::optional<mag_device_id_t> device_id = kw_device_id_or_default(kwargs);
         if (!device_id) throw std::runtime_error {"Invalid device id"};
-        fixed_dim_vec shape = parse_shape_from_args(args);
+        fixed_dim_vec shape = shape_from_args_or_kw("bernoulli", args, kwargs);
         validate_shape(shape);
         mag_context_t *ctx = get_ctx();
         tensor_wrapper out = call_op(mag_bernoulli, ctx, static_cast<int64_t>(shape.size()), shape.data(), p, *device_id);
@@ -582,6 +622,7 @@ namespace mag::bindings {
     );
     cls.attr("bernoulli_like") = nb::cpp_function(
       [](const tensor_wrapper &like, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("bernoulli_like", kwargs, {"p"});
         double p = kwargs.contains(intern_key(p)) ? nb::cast<double>(kwargs[intern_key(p)]) : 0.5;
         return call_op(mag_bernoulli_like, *like, p);
       },
@@ -589,6 +630,7 @@ namespace mag::bindings {
     );
     cls.attr("arange") = nb::cpp_function(
       [](nb::args args, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("arange", kwargs, {"start", "stop", "end", "step", "dtype", "device", "requires_grad"});
         nb::handle start_h{};
         nb::handle stop_h{};
         nb::handle step_h{};
@@ -635,6 +677,7 @@ namespace mag::bindings {
     );
     cls.attr("linspace") = nb::cpp_function(
       [](nb::args args, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("linspace", kwargs, {"start", "end", "stop", "steps", "dtype", "device", "requires_grad"});
         if (args.size() > 3) {
           std::ostringstream oss;
           oss << "linspace() takes at most 3 positional args, got " << args.size();
@@ -677,6 +720,7 @@ namespace mag::bindings {
     );
     cls.attr("eye") = nb::cpp_function(
       [](nb::args args, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("eye", kwargs, {"n", "m", "dtype", "device", "requires_grad"});
         if (args.size() > 2) {
           std::ostringstream oss;
           oss << "eye() takes 1 or 2 positional args, got " << args.size();
@@ -702,6 +746,7 @@ namespace mag::bindings {
     );
     cls.attr("meshgrid") = nb::cpp_function(
       [](nb::args args, nb::kwargs kwargs) -> nb::tuple {
+        check_kwargs("meshgrid", kwargs, {"tensors", "indexing"});
         std::string indexing = "ij";
         if (kwargs.contains(intern_key(indexing)))
           indexing = nb::cast<std::string>(kwargs[intern_key(indexing)]);
@@ -765,6 +810,7 @@ namespace mag::bindings {
     );
     cls.attr("rand_perm") = nb::cpp_function(
       [](int64_t n, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("rand_perm", kwargs, {"dtype", "device", "requires_grad"});
         dtype_wrapper dt = kw_dtype_or(kwargs, dtype_wrapper{MAG_DTYPE_INT64});
         bool requires_grad = kw_requires_grad_or(kwargs, false);
         std::optional<mag_device_id_t> device_id = kw_device_id_or_default(kwargs);
@@ -777,6 +823,7 @@ namespace mag::bindings {
       "Random permutation of [0, n). Kwargs: dtype, requires_grad."
     );
     cls.attr("load_image") = nb::cpp_function([](const std::string &path, nb::kwargs kwargs) -> tensor_wrapper {
+        check_kwargs("load_image", kwargs, {"channels", "resize_to", "device"});
         std::string channels = "RGB";
         uint32_t rw = 0, rh = 0;
         if (kwargs.contains(intern_key(channels)))
@@ -826,6 +873,7 @@ namespace mag::bindings {
     );
     cls.def(
      "strided_view", [](const tensor_wrapper &base, nb::handle shape_h, nb::handle strides_h, nb::kwargs kwargs) -> tensor_wrapper {
+       check_kwargs("strided_view", kwargs, {"offset", "storage_offset"});
        auto shape_seq = nb::cast<nb::sequence>(shape_h);
        auto strides_seq = nb::cast<nb::sequence>(strides_h);
        if (nb::len(shape_seq) != nb::len(strides_seq))

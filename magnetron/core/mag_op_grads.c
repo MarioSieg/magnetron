@@ -346,7 +346,7 @@ static bool mag_strided_view_backward_fast(
   for (int64_t k=0; k < rank; ++k) {
     int64_t match=-1;
     for (int64_t m=0; m < rank; ++m) {
-      if ((used&(1ull<m)) || bc->shape[m] != vshape[k]) continue;
+      if ((used&(1ull<<m)) || bc->shape[m] != vshape[k]) continue;
       if (vshape[k] != 1 && vstride[k] != bstride[m]) continue;
       match = m;
       break;
@@ -358,6 +358,26 @@ static bool mag_strided_view_backward_fast(
   int64_t inv[MAG_MAX_DIMS];
   for (int64_t k=0; k < rank; ++k) inv[perm[k]] = k;
   *out_grad = mag__contiguous(s, mag__permute(s, mag__contiguous(s, grad), inv, rank));
+  return true;
+}
+
+static bool mag_strided_view_is_disjoint(int64_t rank, const int64_t *vshape, const int64_t *vstride) {
+  int64_t dims[MAG_MAX_DIMS];
+  int64_t n=0;
+  for (int64_t k=0; k < rank; ++k) {
+    if (vshape[k] <= 1) continue;
+    if (vstride[k] <= 0) return false;
+    int64_t j=n++;
+    for (; j > 0 && vstride[dims[j-1]] > vstride[k]; --j)
+      dims[j] = dims[j-1];
+    dims[j] = k;
+  }
+  int64_t ex=1;
+  for (int64_t j=0; j < n; ++j) {
+    int64_t k = dims[j];
+    if (vstride[k] < ex) return false;
+    ex += vstride[k]*(vshape[k]-1);
+  }
   return true;
 }
 
@@ -378,6 +398,13 @@ mag_status_t mag_op_backward_strided_view(mag_error_t *err, mag_au_state_t *node
   if (mag_strided_view_backward_fast(&s, base, node->grad, rank, vshape, vstride, voffset, storel, &fast))
     return mag_imm_finalize(&s, grads, fast);
   mag_tensor_t *flat = mag__zeros(&s, ctx, node->grad->meta.dtype, 1, &storel, dev);
+  if (mag_strided_view_is_disjoint(rank, vshape, vstride)) { /* Each grad element owns its slot: a parallel strided copy, no index tensor or scatter. */
+    mag_tensor_t *dst = mag__strided_view(&s, flat, rank, vshape, vstride, voffset);
+    mag_tensor_t *src = mag__contiguous(&s, node->grad);
+    if (mag_imm_ok(&s) && dst && src) mag_imm_check(&s, mag_copy_(s.err_sink, dst, src));
+    mag_tensor_t *gx = mag__strided_view(&s, flat, base->meta.coords.rank, base->meta.coords.shape, base->meta.coords.strides, base->meta.storage_offset);
+    return mag_imm_finalize(&s, grads, mag__contiguous(&s, gx));
+  }
   mag_tensor_t *idx = mag__full(&s, ctx, MAG_DTYPE_INT64, rank, vshape, mag_scalar_from_int64(voffset), dev);
   size_t mark = mag_imm_mark(&s);
   for (int64_t k=0; k < rank && mag_imm_ok(&s); ++k) {
