@@ -57,6 +57,23 @@ static MAG_CUDA_DEVICE inline int64_t mag_reduce_plan_to_offset(const mag_reduce
   return off;
 }
 
+static MAG_CUDA_DEVICE inline int64_t mag_reduce_plan_red_offset(const mag_reduce_plan_t *plan, int64_t base, int64_t ri, int64_t nd) {
+  int64_t off = base;
+  for (int64_t k=nd-1; k >= 0; --k) {
+    int64_t sz = plan->red_sizes[k];
+    int64_t idx = ri % sz;
+    ri /= sz;
+    off += idx*plan->red_strides[k];
+  }
+  return off;
+}
+
+static MAG_CUDA_DEVICE inline int64_t mag_reduce_plan_row_len(const mag_reduce_plan_t *plan) {
+  if (plan->nk <= 0) return 0;
+  int64_t ax = plan->keep_axes[plan->nk-1];
+  return plan->in_strides[ax] == 1 ? plan->in_shape[ax] : 0;
+}
+
 #ifdef __cplusplus
 }
 #endif

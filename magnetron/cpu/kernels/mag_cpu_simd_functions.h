@@ -700,3 +700,14 @@ static MAG_AINLINE mag_vf32_t mag_vf32_floordiv(mag_vf32_t x, mag_vf32_t y) {
   return mag_vf32_blend(mag_vf32_cmpeq(div, mag_vf32_zero()), zero, fl);
 }
 #endif
+
+#define mag_vf32_fold4(VOP, VLOAD, p, i, n, a0, a1, a2, a3) do { \
+  for (; (i)+(MAG_VF32_LANES<<2) <= (n); (i) += (MAG_VF32_LANES<<2)) { \
+    a0 = VOP(a0, VLOAD((p)+(i))); \
+    a1 = VOP(a1, VLOAD((p)+(i)+MAG_VF32_LANES)); \
+    a2 = VOP(a2, VLOAD((p)+(i)+2*MAG_VF32_LANES)); \
+    a3 = VOP(a3, VLOAD((p)+(i)+3*MAG_VF32_LANES)); \
+  } \
+  for (; (i)+MAG_VF32_LANES <= (n); (i) += MAG_VF32_LANES) a0 = VOP(a0, VLOAD((p)+(i))); \
+} while (0)
+#define mag_vf32_tree4(VOP, a0, a1, a2, a3) VOP(VOP(a0, a1), VOP(a2, a3))
