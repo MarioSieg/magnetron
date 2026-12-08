@@ -277,7 +277,7 @@ static int mag_discrete_sample_pair_cmp(const void *a, const void *b) {
   return A->score < B->score ? 1 : A->score > B->score ? -1 : 0;
 }
 
-#define mag_gen_stub_multinomial(T, TF, CVT) \
+#define mag_gen_stub_multinomial(T, TF) \
   static mag_status_t MAG_HOTPROC mag_multinomial_##TF(mag_error_t *err,const mag_kernel_payload_t *payload) { \
     (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
@@ -301,7 +301,7 @@ static int mag_discrete_sample_pair_cmp(const void *a, const void *b) {
       float sumw = .0f; \
       int64_t nnz = 0; \
       for (int64_t i=0; i < K; ++i) { \
-        float wi = CVT(w[i]); \
+        float wi = mag_dt(to_f32, TF)(w[i]); \
         if (!isfinite(wi) || wi <= .0f) wi = .0f; \
         sumw += wi; \
         if (wi > .0f) ++nnz; \
@@ -318,7 +318,7 @@ static int mag_discrete_sample_pair_cmp(const void *a, const void *b) {
         double acc = 0.0; \
         int64_t last = 0; \
         for (int64_t i=0; i < K; ++i) { \
-          float wi = CVT(w[i]); \
+          float wi = mag_dt(to_f32, TF)(w[i]); \
           if (isfinite(wi) && wi > .0f) { acc += wi; last = i; } \
           cdf[i] = acc; \
         } \
@@ -345,7 +345,7 @@ static int mag_discrete_sample_pair_cmp(const void *a, const void *b) {
         for (int64_t i0=0; i0 < K; ) { \
           int64_t cnt = 0; \
           for (; i0 < K && cnt < 256; ++i0) { \
-            float wi = CVT(w[i0]); \
+            float wi = mag_dt(to_f32, TF)(w[i0]); \
             if (mag_unlikely(!isfinite(wi) || wi <= .0f)) continue; \
             bw[cnt] = wi; bu[cnt] = mag_philox4x32_next_float32(rng); bi[cnt] = i0; ++cnt; \
           } \
@@ -373,7 +373,7 @@ static int mag_discrete_sample_pair_cmp(const void *a, const void *b) {
         return mag_set_error(err, MAG_ERR_OOM, "multinomial: failed to allocate scratch buffer for %" PRIi64 " entries.", (int64_t)nnz); \
       int64_t m=0; \
       for (int64_t i=0; i < K; ++i) { \
-        float wi = CVT(w[i]); \
+        float wi = mag_dt(to_f32, TF)(w[i]); \
         if (mag_unlikely(!isfinite(wi) || wi <= .0f)) continue; \
         float u = mag_philox4x32_next_float32(rng); \
         float g = -logf(-logf(u)); \
@@ -389,9 +389,6 @@ static int mag_discrete_sample_pair_cmp(const void *a, const void *b) {
     return MAG_OK; \
   }
 
-mag_gen_stub_multinomial(float, float32, mag_cvt_nop)
-mag_gen_stub_multinomial(mag_float16_t, float16, mag_float16_to_float32)
-mag_gen_stub_multinomial(mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32)
-mag_gen_stub_multinomial(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32)
+MAG_DTYPES_FLOAT(mag_gen_stub_multinomial)
 
 #undef mag_gen_stub_multinomial

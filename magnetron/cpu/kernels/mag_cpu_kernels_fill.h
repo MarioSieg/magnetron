@@ -9,10 +9,7 @@
 ** +---------------------------------------------------------------------+
 */
 
-#define mag_G(x) (x)                    /* Get scalar value */
-#define mag_G_underlying(x) (x.bits)    /* Get underlying storage scalar */
-
-#define mag_gen_stub_fill(T, TF, G, UT, CVT) \
+#define mag_gen_stub_fill(T, TF, UT, CVT) \
   static MAG_HOTPROC mag_status_t mag_fill_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
@@ -42,22 +39,22 @@
     return MAG_OK; \
   }
 
-mag_gen_stub_fill(float, float32, mag_G, float64, mag_cvt_nop)
-mag_gen_stub_fill(mag_float16_t, float16, mag_G_underlying, float64, mag_float32_to_float16)
-mag_gen_stub_fill(mag_bfloat16_t, bfloat16, mag_G_underlying, float64, mag_float32_to_bfloat16)
-mag_gen_stub_fill(mag_float8_e4m3fn_t, float8_e4m3fn, mag_G_underlying, float64, mag_float32_to_float8_e4m3fn)
-mag_gen_stub_fill(uint8_t, uint8, mag_G, uint64, mag_cvt_nop)
-mag_gen_stub_fill(int8_t, int8, mag_G, int64, mag_cvt_nop)
-mag_gen_stub_fill(uint16_t, uint16, mag_G, uint64, mag_cvt_nop)
-mag_gen_stub_fill(int16_t, int16, mag_G, int64, mag_cvt_nop)
-mag_gen_stub_fill(uint32_t, uint32, mag_G, uint64, mag_cvt_nop)
-mag_gen_stub_fill(int32_t, int32, mag_G, int64, mag_cvt_nop)
-mag_gen_stub_fill(uint64_t, uint64, mag_G, uint64, mag_cvt_nop)
-mag_gen_stub_fill(int64_t, int64, mag_G, int64, mag_cvt_nop)
+mag_gen_stub_fill(float, float32, float64, mag_cvt_nop)
+mag_gen_stub_fill(mag_float16_t, float16, float64, mag_float32_to_float16)
+mag_gen_stub_fill(mag_bfloat16_t, bfloat16, float64, mag_float32_to_bfloat16)
+mag_gen_stub_fill(mag_float8_e4m3fn_t, float8_e4m3fn, float64, mag_float32_to_float8_e4m3fn)
+mag_gen_stub_fill(uint8_t, uint8, uint64, mag_cvt_nop)
+mag_gen_stub_fill(int8_t, int8, int64, mag_cvt_nop)
+mag_gen_stub_fill(uint16_t, uint16, uint64, mag_cvt_nop)
+mag_gen_stub_fill(int16_t, int16, int64, mag_cvt_nop)
+mag_gen_stub_fill(uint32_t, uint32, uint64, mag_cvt_nop)
+mag_gen_stub_fill(int32_t, int32, int64, mag_cvt_nop)
+mag_gen_stub_fill(uint64_t, uint64, uint64, mag_cvt_nop)
+mag_gen_stub_fill(int64_t, int64, int64, mag_cvt_nop)
 
 #undef mag_gen_stub_fill
 
-#define mag_gen_stub_masked_fill(T, TF, G, UT, CVT) \
+#define mag_gen_stub_masked_fill(T, TF, UT, CVT) \
   static MAG_HOTPROC mag_status_t mag_masked_fill_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     (void)err; \
     const mag_tensor_t *x = payload->cmd->in[0]; \
@@ -116,18 +113,18 @@ mag_gen_stub_fill(int64_t, int64, mag_G, int64, mag_cvt_nop)
     return MAG_OK; \
   }
 
-mag_gen_stub_masked_fill(float, float32, mag_G, float64, mag_cvt_nop)
-mag_gen_stub_masked_fill(mag_float16_t, float16, mag_G_underlying, float64, mag_float32_to_float16)
-mag_gen_stub_masked_fill(mag_bfloat16_t, bfloat16, mag_G_underlying, float64, mag_float32_to_bfloat16)
-mag_gen_stub_masked_fill(mag_float8_e4m3fn_t, float8_e4m3fn, mag_G_underlying, float64, mag_float32_to_float8_e4m3fn)
-mag_gen_stub_masked_fill(uint8_t, uint8, mag_G, uint64, mag_cvt_int32_to_int64)
-mag_gen_stub_masked_fill(int8_t, int8, mag_G, int64, mag_cvt_int32_to_int64)
-mag_gen_stub_masked_fill(uint16_t, uint16, mag_G, uint64, mag_cvt_int32_to_int64)
-mag_gen_stub_masked_fill(int16_t, int16, mag_G, int64, mag_cvt_int32_to_int64)
-mag_gen_stub_masked_fill(uint32_t, uint32, mag_G, uint64, mag_cvt_int32_to_int64)
-mag_gen_stub_masked_fill(int32_t, int32, mag_G, int64, mag_cvt_int32_to_int64)
-mag_gen_stub_masked_fill(uint64_t, uint64, mag_G, uint64, mag_cvt_nop)
-mag_gen_stub_masked_fill(int64_t, int64, mag_G, int64, mag_cvt_nop)
+mag_gen_stub_masked_fill(float, float32, float64, mag_cvt_nop)
+mag_gen_stub_masked_fill(mag_float16_t, float16, float64, mag_float32_to_float16)
+mag_gen_stub_masked_fill(mag_bfloat16_t, bfloat16, float64, mag_float32_to_bfloat16)
+mag_gen_stub_masked_fill(mag_float8_e4m3fn_t, float8_e4m3fn, float64, mag_float32_to_float8_e4m3fn)
+mag_gen_stub_masked_fill(uint8_t, uint8, uint64, mag_cvt_int32_to_int64)
+mag_gen_stub_masked_fill(int8_t, int8, int64, mag_cvt_int32_to_int64)
+mag_gen_stub_masked_fill(uint16_t, uint16, uint64, mag_cvt_int32_to_int64)
+mag_gen_stub_masked_fill(int16_t, int16, int64, mag_cvt_int32_to_int64)
+mag_gen_stub_masked_fill(uint32_t, uint32, uint64, mag_cvt_int32_to_int64)
+mag_gen_stub_masked_fill(int32_t, int32, int64, mag_cvt_int32_to_int64)
+mag_gen_stub_masked_fill(uint64_t, uint64, uint64, mag_cvt_nop)
+mag_gen_stub_masked_fill(int64_t, int64, int64, mag_cvt_nop)
 
 #undef mag_gen_stub_masked_fill
 
@@ -190,7 +187,7 @@ mag_gen_stub_arange(int64_t, int64, int64_t, mag_scalar_as_int64, uint64_t, mag_
 
 #undef mag_gen_stub_arange
 
-#define mag_gen_stub_eye(T, TF, ONE, ZERO) \
+#define mag_gen_stub_eye(T, TF) \
   static MAG_HOTPROC mag_status_t mag_eye_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
@@ -209,7 +206,7 @@ mag_gen_stub_arange(int64_t, int64, int64_t, mag_scalar_as_int64, uint64_t, mag_
         int64_t row = i / cols; \
         int64_t col = i - row*cols; \
         mag_bnd_chk(br+i, r->storage->base, r->storage->size); \
-        br[i] = row == col ? (ONE) : (ZERO); \
+        br[i] = row == col ? (mag_dt(one, TF)) : (mag_dt(zero, TF)); \
       } \
       return MAG_OK; \
     } \
@@ -220,23 +217,12 @@ mag_gen_stub_arange(int64_t, int64, int64_t, mag_scalar_as_int64, uint64_t, mag_
       int64_t row = i / cols; \
       int64_t col = i - row*cols; \
       mag_bnd_chk(br+ri, r->storage->base, r->storage->size); \
-      br[ri] = row == col ? (ONE) : (ZERO); \
+      br[ri] = row == col ? (mag_dt(one, TF)) : (mag_dt(zero, TF)); \
     } \
     return MAG_OK; \
   }
 
-mag_gen_stub_eye(float, float32, 1.f, 0.f)
-mag_gen_stub_eye(mag_float16_t, float16, MAG_FLOAT16_ONE, MAG_FLOAT16_ZERO)
-mag_gen_stub_eye(mag_bfloat16_t, bfloat16, MAG_BFLOAT16_ONE, MAG_BFLOAT16_ZERO)
-mag_gen_stub_eye(mag_float8_e4m3fn_t, float8_e4m3fn, MAG_FLOAT8_E4M3FN_ONE, MAG_FLOAT8_E4M3FN_ZERO)
-mag_gen_stub_eye(uint8_t, uint8, 1, 0)
-mag_gen_stub_eye(int8_t, int8, 1, 0)
-mag_gen_stub_eye(uint16_t, uint16, 1, 0)
-mag_gen_stub_eye(int16_t, int16, 1, 0)
-mag_gen_stub_eye(uint32_t, uint32, 1, 0)
-mag_gen_stub_eye(int32_t, int32, 1, 0)
-mag_gen_stub_eye(uint64_t, uint64, 1, 0)
-mag_gen_stub_eye(int64_t, int64, 1, 0)
+MAG_DTYPES_NUMERIC(mag_gen_stub_eye)
 
 #undef mag_gen_stub_eye
 
@@ -279,5 +265,3 @@ static MAG_HOTPROC mag_status_t mag_one_hot_int64(mag_error_t *err, const mag_ke
   return MAG_OK;
 }
 
-#undef mag_G
-#undef mag_G_underlying

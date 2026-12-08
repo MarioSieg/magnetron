@@ -89,14 +89,9 @@ static void MAG_HOTPROC mag_vcast_mag_float8_e4m3fn_t_to_boolean(int64_t numel, 
 }
 
 
-mag_gen_vcast_to_bool_arith(uint8_t);
-mag_gen_vcast_to_bool_arith(int8_t);
-mag_gen_vcast_to_bool_arith(uint16_t);
-mag_gen_vcast_to_bool_arith(int16_t);
-mag_gen_vcast_to_bool_arith(uint32_t);
-mag_gen_vcast_to_bool_arith(int32_t);
-mag_gen_vcast_to_bool_arith(uint64_t);
-mag_gen_vcast_to_bool_arith(int64_t);
+#define mag_gen_vcast_to_bool_int_(T, TF) mag_gen_vcast_to_bool_arith(T)
+MAG_DTYPES_INT(mag_gen_vcast_to_bool_int_)
+#undef mag_gen_vcast_to_bool_int_
 
 #undef mag_gen_vcast_to_bool_arith
 
@@ -116,109 +111,22 @@ mag_gen_vcast(mag_bfloat16_t, mag_bfloat16_t, mag_cast_fn_builtin)
 
 mag_gen_vcast(mag_float8_e4m3fn_t, mag_float8_e4m3fn_t, mag_cast_fn_builtin)
 
-mag_gen_vcast(uint8_t, float, mag_cast_fn_builtin)
-mag_gen_vcast(uint8_t, mag_float16_t, mag_cast_fn_float32_to_float16)
-mag_gen_vcast(uint8_t, mag_bfloat16_t, mag_cast_fn_float32_to_bfloat16)
-mag_gen_vcast(uint8_t, mag_float8_e4m3fn_t, mag_cast_fn_float32_to_float8_e4m3fn)
-mag_gen_vcast(uint8_t, uint8_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint8_t, int8_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint8_t, uint16_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint8_t, int16_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint8_t, uint32_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint8_t, int32_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint8_t, uint64_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint8_t, int64_t, mag_cast_fn_builtin)
-
-mag_gen_vcast(int8_t, float, mag_cast_fn_builtin)
-mag_gen_vcast(int8_t, mag_float16_t, mag_cast_fn_float32_to_float16)
-mag_gen_vcast(int8_t, mag_bfloat16_t, mag_cast_fn_float32_to_bfloat16)
-mag_gen_vcast(int8_t, mag_float8_e4m3fn_t, mag_cast_fn_float32_to_float8_e4m3fn)
-mag_gen_vcast(int8_t, uint8_t, mag_cast_fn_builtin)
-mag_gen_vcast(int8_t, int8_t, mag_cast_fn_builtin)
-mag_gen_vcast(int8_t, uint16_t, mag_cast_fn_builtin)
-mag_gen_vcast(int8_t, int16_t, mag_cast_fn_builtin)
-mag_gen_vcast(int8_t, uint32_t, mag_cast_fn_builtin)
-mag_gen_vcast(int8_t, int32_t, mag_cast_fn_builtin)
-mag_gen_vcast(int8_t, uint64_t, mag_cast_fn_builtin)
-mag_gen_vcast(int8_t, int64_t, mag_cast_fn_builtin)
-
-mag_gen_vcast(uint16_t, float, mag_cast_fn_builtin)
-mag_gen_vcast(uint16_t, mag_float16_t, mag_cast_fn_float32_to_float16)
-mag_gen_vcast(uint16_t, mag_bfloat16_t, mag_cast_fn_float32_to_bfloat16)
-mag_gen_vcast(uint16_t, mag_float8_e4m3fn_t, mag_cast_fn_float32_to_float8_e4m3fn)
-mag_gen_vcast(uint16_t, uint8_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint16_t, int8_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint16_t, uint16_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint16_t, int16_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint16_t, uint32_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint16_t, int32_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint16_t, uint64_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint16_t, int64_t, mag_cast_fn_builtin)
-
-mag_gen_vcast(int16_t, float, mag_cast_fn_builtin)
-mag_gen_vcast(int16_t, mag_float16_t, mag_cast_fn_float32_to_float16)
-mag_gen_vcast(int16_t, mag_bfloat16_t, mag_cast_fn_float32_to_bfloat16)
-mag_gen_vcast(int16_t, mag_float8_e4m3fn_t, mag_cast_fn_float32_to_float8_e4m3fn)
-mag_gen_vcast(int16_t, uint8_t, mag_cast_fn_builtin)
-mag_gen_vcast(int16_t, int8_t, mag_cast_fn_builtin)
-mag_gen_vcast(int16_t, uint16_t, mag_cast_fn_builtin)
-mag_gen_vcast(int16_t, int16_t, mag_cast_fn_builtin)
-mag_gen_vcast(int16_t, uint32_t, mag_cast_fn_builtin)
-mag_gen_vcast(int16_t, int32_t, mag_cast_fn_builtin)
-mag_gen_vcast(int16_t, uint64_t, mag_cast_fn_builtin)
-mag_gen_vcast(int16_t, int64_t, mag_cast_fn_builtin)
-
-mag_gen_vcast(uint32_t, float, mag_cast_fn_builtin)
-mag_gen_vcast(uint32_t, mag_float16_t, mag_cast_fn_float32_to_float16)
-mag_gen_vcast(uint32_t, mag_bfloat16_t, mag_cast_fn_float32_to_bfloat16)
-mag_gen_vcast(uint32_t, mag_float8_e4m3fn_t, mag_cast_fn_float32_to_float8_e4m3fn)
-mag_gen_vcast(uint32_t, uint8_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint32_t, int8_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint32_t, uint16_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint32_t, int16_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint32_t, uint32_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint32_t, int32_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint32_t, uint64_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint32_t, int64_t, mag_cast_fn_builtin)
-
-mag_gen_vcast(int32_t, float, mag_cast_fn_builtin)
-mag_gen_vcast(int32_t, mag_float16_t, mag_cast_fn_float32_to_float16)
-mag_gen_vcast(int32_t, mag_bfloat16_t, mag_cast_fn_float32_to_bfloat16)
-mag_gen_vcast(int32_t, mag_float8_e4m3fn_t, mag_cast_fn_float32_to_float8_e4m3fn)
-mag_gen_vcast(int32_t, uint8_t, mag_cast_fn_builtin)
-mag_gen_vcast(int32_t, int8_t, mag_cast_fn_builtin)
-mag_gen_vcast(int32_t, uint16_t, mag_cast_fn_builtin)
-mag_gen_vcast(int32_t, int16_t, mag_cast_fn_builtin)
-mag_gen_vcast(int32_t, uint32_t, mag_cast_fn_builtin)
-mag_gen_vcast(int32_t, int32_t, mag_cast_fn_builtin)
-mag_gen_vcast(int32_t, uint64_t, mag_cast_fn_builtin)
-mag_gen_vcast(int32_t, int64_t, mag_cast_fn_builtin)
-
-mag_gen_vcast(uint64_t, float, mag_cast_fn_builtin)
-mag_gen_vcast(uint64_t, mag_float16_t, mag_cast_fn_float32_to_float16)
-mag_gen_vcast(uint64_t, mag_bfloat16_t, mag_cast_fn_float32_to_bfloat16)
-mag_gen_vcast(uint64_t, mag_float8_e4m3fn_t, mag_cast_fn_float32_to_float8_e4m3fn)
-mag_gen_vcast(uint64_t, uint8_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint64_t, int8_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint64_t, uint16_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint64_t, int16_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint64_t, uint32_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint64_t, int32_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint64_t, uint64_t, mag_cast_fn_builtin)
-mag_gen_vcast(uint64_t, int64_t, mag_cast_fn_builtin)
-
-mag_gen_vcast(int64_t, float, mag_cast_fn_builtin)
-mag_gen_vcast(int64_t, mag_float16_t, mag_cast_fn_float32_to_float16)
-mag_gen_vcast(int64_t, mag_bfloat16_t, mag_cast_fn_float32_to_bfloat16)
-mag_gen_vcast(int64_t, mag_float8_e4m3fn_t, mag_cast_fn_float32_to_float8_e4m3fn)
-mag_gen_vcast(int64_t, uint8_t, mag_cast_fn_builtin)
-mag_gen_vcast(int64_t, int8_t, mag_cast_fn_builtin)
-mag_gen_vcast(int64_t, uint16_t, mag_cast_fn_builtin)
-mag_gen_vcast(int64_t, int16_t, mag_cast_fn_builtin)
-mag_gen_vcast(int64_t, uint32_t, mag_cast_fn_builtin)
-mag_gen_vcast(int64_t, int32_t, mag_cast_fn_builtin)
-mag_gen_vcast(int64_t, uint64_t, mag_cast_fn_builtin)
-mag_gen_vcast(int64_t, int64_t, mag_cast_fn_builtin)
+/* Integer source: every destination. Written out because a list cannot be nested in itself. */
+#define mag_gen_vcast_from_int_(TSrc, TF) \
+  mag_gen_vcast(TSrc, float, mag_cast_fn_builtin) \
+  mag_gen_vcast(TSrc, mag_float16_t, mag_cast_fn_float32_to_float16) \
+  mag_gen_vcast(TSrc, mag_bfloat16_t, mag_cast_fn_float32_to_bfloat16) \
+  mag_gen_vcast(TSrc, mag_float8_e4m3fn_t, mag_cast_fn_float32_to_float8_e4m3fn) \
+  mag_gen_vcast(TSrc, uint8_t, mag_cast_fn_builtin) \
+  mag_gen_vcast(TSrc, int8_t, mag_cast_fn_builtin) \
+  mag_gen_vcast(TSrc, uint16_t, mag_cast_fn_builtin) \
+  mag_gen_vcast(TSrc, int16_t, mag_cast_fn_builtin) \
+  mag_gen_vcast(TSrc, uint32_t, mag_cast_fn_builtin) \
+  mag_gen_vcast(TSrc, int32_t, mag_cast_fn_builtin) \
+  mag_gen_vcast(TSrc, uint64_t, mag_cast_fn_builtin) \
+  mag_gen_vcast(TSrc, int64_t, mag_cast_fn_builtin)
+MAG_DTYPES_INT(mag_gen_vcast_from_int_)
+#undef mag_gen_vcast_from_int_
 
 #undef mag_gen_vcast
 
@@ -292,202 +200,31 @@ mag_gen_vcast_via_f32_all(mag_float8_e4m3fn_t, mag_vf32_loadu_float8_e4m3fn)
 #undef mag_cast_fn_mag_float8_e4m3fn_t_to_f32
 #undef mag_gen_vcast_via_f32
 
+/* Cast table: [src][dst] -> mag_vcast_<src>_to_<dst>. The destination row is written out because a list cannot be nested in itself. */
+#define mag_cast_row_(TSrc) \
+  [MAG_DTYPE_FLOAT32] = mag_vcast_##TSrc##_to_float, \
+  [MAG_DTYPE_FLOAT16] = mag_vcast_##TSrc##_to_mag_float16_t, \
+  [MAG_DTYPE_BFLOAT16] = mag_vcast_##TSrc##_to_mag_bfloat16_t, \
+  [MAG_DTYPE_FLOAT8_E4M3FN] = mag_vcast_##TSrc##_to_mag_float8_e4m3fn_t, \
+  [MAG_DTYPE_BOOLEAN] = mag_vcast_##TSrc##_to_boolean, \
+  [MAG_DTYPE_UINT8] = mag_vcast_##TSrc##_to_uint8_t, \
+  [MAG_DTYPE_INT8] = mag_vcast_##TSrc##_to_int8_t, \
+  [MAG_DTYPE_UINT16] = mag_vcast_##TSrc##_to_uint16_t, \
+  [MAG_DTYPE_INT16] = mag_vcast_##TSrc##_to_int16_t, \
+  [MAG_DTYPE_UINT32] = mag_vcast_##TSrc##_to_uint32_t, \
+  [MAG_DTYPE_INT32] = mag_vcast_##TSrc##_to_int32_t, \
+  [MAG_DTYPE_UINT64] = mag_vcast_##TSrc##_to_uint64_t, \
+  [MAG_DTYPE_INT64] = mag_vcast_##TSrc##_to_int64_t,
+#define mag_cast_row_dt_(T, TF) [mag_dt(enum, TF)] = { mag_cast_row_(T) },
+
 static mag_vcast_fn_t *const mag_cast_table_2D[MAG_DTYPE__NUM][MAG_DTYPE__NUM] = {
-  [MAG_DTYPE_FLOAT32] = {
-    [MAG_DTYPE_FLOAT32] = mag_vcast_float_to_float,
-    [MAG_DTYPE_FLOAT16] = mag_vcast_float_to_mag_float16_t,
-    [MAG_DTYPE_BFLOAT16] = mag_vcast_float_to_mag_bfloat16_t,
-    [MAG_DTYPE_FLOAT8_E4M3FN] = mag_vcast_float_to_mag_float8_e4m3fn_t,
-    [MAG_DTYPE_BOOLEAN] = mag_vcast_float_to_boolean,
-    [MAG_DTYPE_UINT8] = mag_vcast_float_to_uint8_t,
-    [MAG_DTYPE_INT8] = mag_vcast_float_to_int8_t,
-    [MAG_DTYPE_UINT16] = mag_vcast_float_to_uint16_t,
-    [MAG_DTYPE_INT16] = mag_vcast_float_to_int16_t,
-    [MAG_DTYPE_UINT32] = mag_vcast_float_to_uint32_t,
-    [MAG_DTYPE_INT32] = mag_vcast_float_to_int32_t,
-    [MAG_DTYPE_UINT64] = mag_vcast_float_to_uint64_t,
-    [MAG_DTYPE_INT64] = mag_vcast_float_to_int64_t,
-  },
-  [MAG_DTYPE_FLOAT16] = {
-    [MAG_DTYPE_FLOAT32] = mag_vcast_mag_float16_t_to_float,
-    [MAG_DTYPE_FLOAT16] = mag_vcast_mag_float16_t_to_mag_float16_t,
-    [MAG_DTYPE_BFLOAT16] = mag_vcast_mag_float16_t_to_mag_bfloat16_t,
-    [MAG_DTYPE_FLOAT8_E4M3FN] = mag_vcast_mag_float16_t_to_mag_float8_e4m3fn_t,
-    [MAG_DTYPE_BOOLEAN] = mag_vcast_mag_float16_t_to_boolean,
-    [MAG_DTYPE_UINT8] = mag_vcast_mag_float16_t_to_uint8_t,
-    [MAG_DTYPE_INT8] = mag_vcast_mag_float16_t_to_int8_t,
-    [MAG_DTYPE_UINT16] = mag_vcast_mag_float16_t_to_uint16_t,
-    [MAG_DTYPE_INT16] = mag_vcast_mag_float16_t_to_int16_t,
-    [MAG_DTYPE_UINT32] = mag_vcast_mag_float16_t_to_uint32_t,
-    [MAG_DTYPE_INT32] = mag_vcast_mag_float16_t_to_int32_t,
-    [MAG_DTYPE_UINT64] = mag_vcast_mag_float16_t_to_uint64_t,
-    [MAG_DTYPE_INT64] = mag_vcast_mag_float16_t_to_int64_t,
-  },
-  [MAG_DTYPE_BFLOAT16] = {
-    [MAG_DTYPE_FLOAT32] = mag_vcast_mag_bfloat16_t_to_float,
-    [MAG_DTYPE_FLOAT16] = mag_vcast_mag_bfloat16_t_to_mag_float16_t,
-    [MAG_DTYPE_BFLOAT16] = mag_vcast_mag_bfloat16_t_to_mag_bfloat16_t,
-    [MAG_DTYPE_FLOAT8_E4M3FN] = mag_vcast_mag_bfloat16_t_to_mag_float8_e4m3fn_t,
-    [MAG_DTYPE_BOOLEAN] = mag_vcast_mag_bfloat16_t_to_boolean,
-    [MAG_DTYPE_UINT8] = mag_vcast_mag_bfloat16_t_to_uint8_t,
-    [MAG_DTYPE_INT8] = mag_vcast_mag_bfloat16_t_to_int8_t,
-    [MAG_DTYPE_UINT16] = mag_vcast_mag_bfloat16_t_to_uint16_t,
-    [MAG_DTYPE_INT16] = mag_vcast_mag_bfloat16_t_to_int16_t,
-    [MAG_DTYPE_UINT32] = mag_vcast_mag_bfloat16_t_to_uint32_t,
-    [MAG_DTYPE_INT32] = mag_vcast_mag_bfloat16_t_to_int32_t,
-    [MAG_DTYPE_UINT64] = mag_vcast_mag_bfloat16_t_to_uint64_t,
-    [MAG_DTYPE_INT64] = mag_vcast_mag_bfloat16_t_to_int64_t,
-  },
-  [MAG_DTYPE_FLOAT8_E4M3FN] = {
-    [MAG_DTYPE_FLOAT32] = mag_vcast_mag_float8_e4m3fn_t_to_float,
-    [MAG_DTYPE_FLOAT16] = mag_vcast_mag_float8_e4m3fn_t_to_mag_float16_t,
-    [MAG_DTYPE_BFLOAT16] = mag_vcast_mag_float8_e4m3fn_t_to_mag_bfloat16_t,
-    [MAG_DTYPE_BOOLEAN] = mag_vcast_mag_float8_e4m3fn_t_to_boolean,
-    [MAG_DTYPE_UINT8] = mag_vcast_mag_float8_e4m3fn_t_to_uint8_t,
-    [MAG_DTYPE_INT8] = mag_vcast_mag_float8_e4m3fn_t_to_int8_t,
-    [MAG_DTYPE_UINT16] = mag_vcast_mag_float8_e4m3fn_t_to_uint16_t,
-    [MAG_DTYPE_INT16] = mag_vcast_mag_float8_e4m3fn_t_to_int16_t,
-    [MAG_DTYPE_UINT32] = mag_vcast_mag_float8_e4m3fn_t_to_uint32_t,
-    [MAG_DTYPE_INT32] = mag_vcast_mag_float8_e4m3fn_t_to_int32_t,
-    [MAG_DTYPE_UINT64] = mag_vcast_mag_float8_e4m3fn_t_to_uint64_t,
-    [MAG_DTYPE_INT64] = mag_vcast_mag_float8_e4m3fn_t_to_int64_t,
-  },
-  [MAG_DTYPE_BOOLEAN] = {
-    [MAG_DTYPE_FLOAT32] = mag_vcast_uint8_t_to_float,
-    [MAG_DTYPE_FLOAT16] = mag_vcast_uint8_t_to_mag_float16_t,
-    [MAG_DTYPE_BFLOAT16] = mag_vcast_uint8_t_to_mag_bfloat16_t,
-    [MAG_DTYPE_FLOAT8_E4M3FN] = mag_vcast_uint8_t_to_mag_float8_e4m3fn_t,
-    [MAG_DTYPE_BOOLEAN] = mag_vcast_uint8_t_to_boolean,
-    [MAG_DTYPE_UINT8] = mag_vcast_uint8_t_to_uint8_t,
-    [MAG_DTYPE_INT8] = mag_vcast_uint8_t_to_int8_t,
-    [MAG_DTYPE_UINT16] = mag_vcast_uint8_t_to_uint16_t,
-    [MAG_DTYPE_INT16] = mag_vcast_uint8_t_to_int16_t,
-    [MAG_DTYPE_UINT32] = mag_vcast_uint8_t_to_uint32_t,
-    [MAG_DTYPE_INT32] = mag_vcast_uint8_t_to_int32_t,
-    [MAG_DTYPE_UINT64] = mag_vcast_uint8_t_to_uint64_t,
-    [MAG_DTYPE_INT64] = mag_vcast_uint8_t_to_int64_t,
-  },
-  [MAG_DTYPE_UINT8] = {
-    [MAG_DTYPE_FLOAT32] = mag_vcast_uint8_t_to_float,
-    [MAG_DTYPE_FLOAT16] = mag_vcast_uint8_t_to_mag_float16_t,
-    [MAG_DTYPE_BFLOAT16] = mag_vcast_uint8_t_to_mag_bfloat16_t,
-    [MAG_DTYPE_FLOAT8_E4M3FN] = mag_vcast_uint8_t_to_mag_float8_e4m3fn_t,
-    [MAG_DTYPE_BOOLEAN] = mag_vcast_uint8_t_to_boolean,
-    [MAG_DTYPE_UINT8] = mag_vcast_uint8_t_to_uint8_t,
-    [MAG_DTYPE_INT8] = mag_vcast_uint8_t_to_int8_t,
-    [MAG_DTYPE_UINT16] = mag_vcast_uint8_t_to_uint16_t,
-    [MAG_DTYPE_INT16] = mag_vcast_uint8_t_to_int16_t,
-    [MAG_DTYPE_UINT32] = mag_vcast_uint8_t_to_uint32_t,
-    [MAG_DTYPE_INT32] = mag_vcast_uint8_t_to_int32_t,
-    [MAG_DTYPE_UINT64] = mag_vcast_uint8_t_to_uint64_t,
-    [MAG_DTYPE_INT64] = mag_vcast_uint8_t_to_int64_t,
-  },
-  [MAG_DTYPE_INT8] = {
-    [MAG_DTYPE_FLOAT32] = mag_vcast_int8_t_to_float,
-    [MAG_DTYPE_FLOAT16] = mag_vcast_int8_t_to_mag_float16_t,
-    [MAG_DTYPE_BFLOAT16] = mag_vcast_int8_t_to_mag_bfloat16_t,
-    [MAG_DTYPE_FLOAT8_E4M3FN] = mag_vcast_int8_t_to_mag_float8_e4m3fn_t,
-    [MAG_DTYPE_BOOLEAN] = mag_vcast_int8_t_to_boolean,
-    [MAG_DTYPE_UINT8] = mag_vcast_int8_t_to_uint8_t,
-    [MAG_DTYPE_INT8] = mag_vcast_int8_t_to_int8_t,
-    [MAG_DTYPE_UINT16] = mag_vcast_int8_t_to_uint16_t,
-    [MAG_DTYPE_INT16] = mag_vcast_int8_t_to_int16_t,
-    [MAG_DTYPE_UINT32] = mag_vcast_int8_t_to_uint32_t,
-    [MAG_DTYPE_INT32] = mag_vcast_int8_t_to_int32_t,
-    [MAG_DTYPE_UINT64] = mag_vcast_int8_t_to_uint64_t,
-    [MAG_DTYPE_INT64] = mag_vcast_int8_t_to_int64_t,
-  },
-  [MAG_DTYPE_UINT16] = {
-    [MAG_DTYPE_FLOAT32] = mag_vcast_uint16_t_to_float,
-    [MAG_DTYPE_FLOAT16] = mag_vcast_uint16_t_to_mag_float16_t,
-    [MAG_DTYPE_BFLOAT16] = mag_vcast_uint16_t_to_mag_bfloat16_t,
-    [MAG_DTYPE_FLOAT8_E4M3FN] = mag_vcast_uint16_t_to_mag_float8_e4m3fn_t,
-    [MAG_DTYPE_BOOLEAN] = mag_vcast_uint16_t_to_boolean,
-    [MAG_DTYPE_UINT8] = mag_vcast_uint16_t_to_uint8_t,
-    [MAG_DTYPE_INT8] = mag_vcast_uint16_t_to_int8_t,
-    [MAG_DTYPE_UINT16] = mag_vcast_uint16_t_to_uint16_t,
-    [MAG_DTYPE_INT16] = mag_vcast_uint16_t_to_int16_t,
-    [MAG_DTYPE_UINT32] = mag_vcast_uint16_t_to_uint32_t,
-    [MAG_DTYPE_INT32] = mag_vcast_uint16_t_to_int32_t,
-    [MAG_DTYPE_UINT64] = mag_vcast_uint16_t_to_uint64_t,
-    [MAG_DTYPE_INT64] = mag_vcast_uint16_t_to_int64_t,
-  },
-  [MAG_DTYPE_INT16] = {
-    [MAG_DTYPE_FLOAT32] = mag_vcast_int16_t_to_float,
-    [MAG_DTYPE_FLOAT16] = mag_vcast_int16_t_to_mag_float16_t,
-    [MAG_DTYPE_BFLOAT16] = mag_vcast_int16_t_to_mag_bfloat16_t,
-    [MAG_DTYPE_FLOAT8_E4M3FN] = mag_vcast_int16_t_to_mag_float8_e4m3fn_t,
-    [MAG_DTYPE_BOOLEAN] = mag_vcast_int16_t_to_boolean,
-    [MAG_DTYPE_UINT8] = mag_vcast_int16_t_to_uint8_t,
-    [MAG_DTYPE_INT8] = mag_vcast_int16_t_to_int8_t,
-    [MAG_DTYPE_UINT16] = mag_vcast_int16_t_to_uint16_t,
-    [MAG_DTYPE_INT16] = mag_vcast_int16_t_to_int16_t,
-    [MAG_DTYPE_UINT32] = mag_vcast_int16_t_to_uint32_t,
-    [MAG_DTYPE_INT32] = mag_vcast_int16_t_to_int32_t,
-    [MAG_DTYPE_UINT64] = mag_vcast_int16_t_to_uint64_t,
-    [MAG_DTYPE_INT64] = mag_vcast_int16_t_to_int64_t,
-  },
-  [MAG_DTYPE_UINT32] = {
-    [MAG_DTYPE_FLOAT32] = mag_vcast_uint32_t_to_float,
-    [MAG_DTYPE_FLOAT16] = mag_vcast_uint32_t_to_mag_float16_t,
-    [MAG_DTYPE_BFLOAT16] = mag_vcast_uint32_t_to_mag_bfloat16_t,
-    [MAG_DTYPE_FLOAT8_E4M3FN] = mag_vcast_uint32_t_to_mag_float8_e4m3fn_t,
-    [MAG_DTYPE_BOOLEAN] = mag_vcast_uint32_t_to_boolean,
-    [MAG_DTYPE_UINT8] = mag_vcast_uint32_t_to_uint8_t,
-    [MAG_DTYPE_INT8] = mag_vcast_uint32_t_to_int8_t,
-    [MAG_DTYPE_UINT16] = mag_vcast_uint32_t_to_uint16_t,
-    [MAG_DTYPE_INT16] = mag_vcast_uint32_t_to_int16_t,
-    [MAG_DTYPE_UINT32] = mag_vcast_uint32_t_to_uint32_t,
-    [MAG_DTYPE_INT32] = mag_vcast_uint32_t_to_int32_t,
-    [MAG_DTYPE_UINT64] = mag_vcast_uint32_t_to_uint64_t,
-    [MAG_DTYPE_INT64] = mag_vcast_uint32_t_to_int64_t,
-  },
-  [MAG_DTYPE_INT32] = {
-    [MAG_DTYPE_FLOAT32] = mag_vcast_int32_t_to_float,
-    [MAG_DTYPE_FLOAT16] = mag_vcast_int32_t_to_mag_float16_t,
-    [MAG_DTYPE_BFLOAT16] = mag_vcast_int32_t_to_mag_bfloat16_t,
-    [MAG_DTYPE_FLOAT8_E4M3FN] = mag_vcast_int32_t_to_mag_float8_e4m3fn_t,
-    [MAG_DTYPE_BOOLEAN] = mag_vcast_int32_t_to_boolean,
-    [MAG_DTYPE_UINT8] = mag_vcast_int32_t_to_uint8_t,
-    [MAG_DTYPE_INT8] = mag_vcast_int32_t_to_int8_t,
-    [MAG_DTYPE_UINT16] = mag_vcast_int32_t_to_uint16_t,
-    [MAG_DTYPE_INT16] = mag_vcast_int32_t_to_int16_t,
-    [MAG_DTYPE_UINT32] = mag_vcast_int32_t_to_uint32_t,
-    [MAG_DTYPE_INT32] = mag_vcast_int32_t_to_int32_t,
-    [MAG_DTYPE_UINT64] = mag_vcast_int32_t_to_uint64_t,
-    [MAG_DTYPE_INT64] = mag_vcast_int32_t_to_int64_t,
-  },
-  [MAG_DTYPE_UINT64] = {
-    [MAG_DTYPE_FLOAT32] = mag_vcast_uint64_t_to_float,
-    [MAG_DTYPE_FLOAT16] = mag_vcast_uint64_t_to_mag_float16_t,
-    [MAG_DTYPE_BFLOAT16] = mag_vcast_uint64_t_to_mag_bfloat16_t,
-    [MAG_DTYPE_FLOAT8_E4M3FN] = mag_vcast_uint64_t_to_mag_float8_e4m3fn_t,
-    [MAG_DTYPE_BOOLEAN] = mag_vcast_uint64_t_to_boolean,
-    [MAG_DTYPE_UINT8] = mag_vcast_uint64_t_to_uint8_t,
-    [MAG_DTYPE_INT8] = mag_vcast_uint64_t_to_int8_t,
-    [MAG_DTYPE_UINT16] = mag_vcast_uint64_t_to_uint16_t,
-    [MAG_DTYPE_INT16] = mag_vcast_uint64_t_to_int16_t,
-    [MAG_DTYPE_UINT32] = mag_vcast_uint64_t_to_uint32_t,
-    [MAG_DTYPE_INT32] = mag_vcast_uint64_t_to_int32_t,
-    [MAG_DTYPE_UINT64] = mag_vcast_uint64_t_to_uint64_t,
-    [MAG_DTYPE_INT64] = mag_vcast_uint64_t_to_int64_t,
-  },
-  [MAG_DTYPE_INT64] = {
-    [MAG_DTYPE_FLOAT32] = mag_vcast_int64_t_to_float,
-    [MAG_DTYPE_FLOAT16] = mag_vcast_int64_t_to_mag_float16_t,
-    [MAG_DTYPE_BFLOAT16] = mag_vcast_int64_t_to_mag_bfloat16_t,
-    [MAG_DTYPE_FLOAT8_E4M3FN] = mag_vcast_int64_t_to_mag_float8_e4m3fn_t,
-    [MAG_DTYPE_BOOLEAN] = mag_vcast_int64_t_to_boolean,
-    [MAG_DTYPE_UINT8] = mag_vcast_int64_t_to_uint8_t,
-    [MAG_DTYPE_INT8] = mag_vcast_int64_t_to_int8_t,
-    [MAG_DTYPE_UINT16] = mag_vcast_int64_t_to_uint16_t,
-    [MAG_DTYPE_INT16] = mag_vcast_int64_t_to_int16_t,
-    [MAG_DTYPE_UINT32] = mag_vcast_int64_t_to_uint32_t,
-    [MAG_DTYPE_INT32] = mag_vcast_int64_t_to_int32_t,
-    [MAG_DTYPE_UINT64] = mag_vcast_int64_t_to_uint64_t,
-    [MAG_DTYPE_INT64] = mag_vcast_int64_t_to_int64_t,
-  },
+  MAG_DTYPES_FLOAT(mag_cast_row_dt_)
+  [MAG_DTYPE_BOOLEAN] = { mag_cast_row_(uint8_t) }, /* bool is stored as uint8 */
+  MAG_DTYPES_INT(mag_cast_row_dt_)
 };
+
+#undef mag_cast_row_dt_
+#undef mag_cast_row_
 
 static MAG_HOTPROC mag_status_t mag_cast_generic(mag_error_t *err, const mag_kernel_payload_t *payload) {
   mag_tensor_t *r = payload->cmd->out[0];

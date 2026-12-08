@@ -572,24 +572,17 @@ mag_cpu_impl_reduce_prod_hfp(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3
 #undef mag_final_id
 #undef mag_final_mean
 
-#define mag_red_gen_part_int(T, OT, TF, TMAX, TMIN) \
-  static OT MAG_HOTPROC mag_red_part_sum_##TF(const T *p, int64_t n) { uint64_t s = 0; for (int64_t i=0; i < n; ++i) s += (uint64_t)(OT)p[i]; return (OT)s; } \
-  static OT MAG_HOTPROC mag_red_part_prod_##TF(const T *p, int64_t n) { \
+#define mag_red_gen_part_int(T, TF) \
+  static mag_dt(wide, TF) MAG_HOTPROC mag_red_part_sum_##TF(const T *p, int64_t n) { uint64_t s = 0; for (int64_t i=0; i < n; ++i) s += (uint64_t)(mag_dt(wide, TF))p[i]; return (mag_dt(wide, TF))s; } \
+  static mag_dt(wide, TF) MAG_HOTPROC mag_red_part_prod_##TF(const T *p, int64_t n) { \
     uint64_t a0 = 1, a1 = 1, a2 = 1, a3 = 1; int64_t i = 0; \
-    for (; i+4 <= n; i += 4) { a0 *= (uint64_t)(OT)p[i]; a1 *= (uint64_t)(OT)p[i+1]; a2 *= (uint64_t)(OT)p[i+2]; a3 *= (uint64_t)(OT)p[i+3]; } \
-    for (; i < n; ++i) a0 *= (uint64_t)(OT)p[i]; \
-    return (OT)(a0*a1*a2*a3); \
+    for (; i+4 <= n; i += 4) { a0 *= (uint64_t)(mag_dt(wide, TF))p[i]; a1 *= (uint64_t)(mag_dt(wide, TF))p[i+1]; a2 *= (uint64_t)(mag_dt(wide, TF))p[i+2]; a3 *= (uint64_t)(mag_dt(wide, TF))p[i+3]; } \
+    for (; i < n; ++i) a0 *= (uint64_t)(mag_dt(wide, TF))p[i]; \
+    return (mag_dt(wide, TF))(a0*a1*a2*a3); \
   } \
-  static T MAG_HOTPROC mag_red_part_minima_##TF(const T *p, int64_t n) { T m = TMAX; for (int64_t i=0; i < n; ++i) m = p[i] < m ? p[i] : m; return m; } \
-  static T MAG_HOTPROC mag_red_part_maxima_##TF(const T *p, int64_t n) { T m = TMIN; for (int64_t i=0; i < n; ++i) m = p[i] > m ? p[i] : m; return m; }
-mag_red_gen_part_int(uint8_t, uint64_t, uint8, UINT8_MAX, 0)
-mag_red_gen_part_int(int8_t, int64_t, int8, INT8_MAX, INT8_MIN)
-mag_red_gen_part_int(uint16_t, uint64_t, uint16, UINT16_MAX, 0)
-mag_red_gen_part_int(int16_t, int64_t, int16, INT16_MAX, INT16_MIN)
-mag_red_gen_part_int(uint32_t, uint64_t, uint32, UINT32_MAX, 0)
-mag_red_gen_part_int(int32_t, int64_t, int32, INT32_MAX, INT32_MIN)
-mag_red_gen_part_int(uint64_t, uint64_t, uint64, UINT64_MAX, 0)
-mag_red_gen_part_int(int64_t, int64_t, int64, INT64_MAX, INT64_MIN)
+  static T MAG_HOTPROC mag_red_part_minima_##TF(const T *p, int64_t n) { T m = mag_dt(max, TF); for (int64_t i=0; i < n; ++i) m = p[i] < m ? p[i] : m; return m; } \
+  static T MAG_HOTPROC mag_red_part_maxima_##TF(const T *p, int64_t n) { T m = mag_dt(min, TF); for (int64_t i=0; i < n; ++i) m = p[i] > m ? p[i] : m; return m; }
+MAG_DTYPES_INT(mag_red_gen_part_int)
 #undef mag_red_gen_part_int
 #define mag_red_icomb_sum(a, b) ((a) + (b))
 #define mag_red_icomb_prod(a, b) ((a) * (b))
@@ -597,41 +590,22 @@ mag_red_gen_part_int(int64_t, int64_t, int64, INT64_MAX, INT64_MIN)
 #define mag_red_icomb_maxima(a, b) ((a) > (b) ? (a) : (b))
 #define mag_red_ifull(T, ACC, FUNC, TF) mag_red_full_try(T, ACC, mag_red_part_##FUNC##_##TF, mag_red_icomb_##FUNC, br[0] = acc_;)
 
-mag_cpu_impl_reduce_axes(uint8_t, uint64_t, uint8, sum, uint64_t, 0, acc += (uint64_t)bx[roff];, *o = acc; , mag_red_ifull(uint8_t, uint64_t, sum, uint8))
-mag_cpu_impl_reduce_axes(int8_t, int64_t, int8, sum, int64_t, 0, acc += (int64_t)bx[roff];, *o = acc; , mag_red_ifull(int8_t, int64_t, sum, int8))
-mag_cpu_impl_reduce_axes(uint16_t, uint64_t, uint16, sum, uint64_t, 0, acc += (uint64_t)bx[roff];, *o = acc; , mag_red_ifull(uint16_t, uint64_t, sum, uint16))
-mag_cpu_impl_reduce_axes(int16_t, int64_t, int16, sum, int64_t, 0, acc += (int64_t)bx[roff];, *o = acc; , mag_red_ifull(int16_t, int64_t, sum, int16))
-mag_cpu_impl_reduce_axes(uint32_t, uint64_t, uint32, sum, uint64_t, 0, acc += (uint64_t)bx[roff];, *o = acc; , mag_red_ifull(uint32_t, uint64_t, sum, uint32))
-mag_cpu_impl_reduce_axes(int32_t, int64_t, int32, sum, int64_t, 0, acc += (int64_t)bx[roff];, *o = acc; , mag_red_ifull(int32_t, int64_t, sum, int32))
-mag_cpu_impl_reduce_axes(uint64_t, uint64_t, uint64, sum, uint64_t, 0, acc += (uint64_t)bx[roff];, *o = acc; , mag_red_ifull(uint64_t, uint64_t, sum, uint64))
-mag_cpu_impl_reduce_axes(int64_t, int64_t, int64, sum, int64_t, 0, acc += (int64_t)bx[roff];, *o = acc; , mag_red_ifull(int64_t, int64_t, sum, int64))
+/* Integer axis reductions. W is the 64-bit accumulator with the signedness of T. */
+#define mag_red_int_sum_(T, TF, W) mag_cpu_impl_reduce_axes(T, W, TF, sum, W, 0, acc += (W)bx[roff];, *o = acc; , mag_red_ifull(T, W, sum, TF))
+#define mag_red_int_prod_(T, TF, W) mag_cpu_impl_reduce_axes(T, W, TF, prod, W, 1, acc = (W)((uint64_t)acc*(uint64_t)(W)bx[roff]);, *o = acc; , mag_red_ifull(T, W, prod, TF))
+#define mag_red_int_minima_(T, TF) mag_cpu_impl_reduce_axes(T, T, TF, minima, T, mag_dt(max, TF), acc = mag_vmin(acc, bx[roff]);, *o = acc; , mag_red_ifull(T, T, minima, TF))
+#define mag_red_int_maxima_(T, TF) mag_cpu_impl_reduce_axes(T, T, TF, maxima, T, mag_dt(min, TF), acc = mag_vmax(acc, bx[roff]);, *o = acc; , mag_red_ifull(T, T, maxima, TF))
+#define mag_red_int_wide_(T, TF, GEN) GEN(T, TF, mag_dt(wide, TF))
+MAG_DTYPES_INT(mag_red_int_wide_, mag_red_int_sum_)
+MAG_DTYPES_INT(mag_red_int_wide_, mag_red_int_prod_)
+MAG_DTYPES_INT(mag_red_int_minima_)
+MAG_DTYPES_INT(mag_red_int_maxima_)
 
-mag_cpu_impl_reduce_axes(uint8_t, uint64_t, uint8, prod, uint64_t, 1, acc *= (uint64_t)bx[roff];, *o = acc; , mag_red_ifull(uint8_t, uint64_t, prod, uint8))
-mag_cpu_impl_reduce_axes(int8_t, int64_t, int8, prod, int64_t, 1, acc = (int64_t)((uint64_t)acc*(uint64_t)(int64_t)bx[roff]);, *o = acc; , mag_red_ifull(int8_t, int64_t, prod, int8))
-mag_cpu_impl_reduce_axes(uint16_t, uint64_t, uint16, prod, uint64_t, 1, acc *= (uint64_t)bx[roff];, *o = acc; , mag_red_ifull(uint16_t, uint64_t, prod, uint16))
-mag_cpu_impl_reduce_axes(int16_t, int64_t, int16, prod, int64_t, 1, acc = (int64_t)((uint64_t)acc*(uint64_t)(int64_t)bx[roff]);, *o = acc; , mag_red_ifull(int16_t, int64_t, prod, int16))
-mag_cpu_impl_reduce_axes(uint32_t, uint64_t, uint32, prod, uint64_t, 1, acc *= (uint64_t)bx[roff];, *o = acc; , mag_red_ifull(uint32_t, uint64_t, prod, uint32))
-mag_cpu_impl_reduce_axes(int32_t, int64_t, int32, prod, int64_t, 1, acc = (int64_t)((uint64_t)acc*(uint64_t)(int64_t)bx[roff]);, *o = acc; , mag_red_ifull(int32_t, int64_t, prod, int32))
-mag_cpu_impl_reduce_axes(uint64_t, uint64_t, uint64, prod, uint64_t, 1, acc *= (uint64_t)bx[roff];, *o = acc; , mag_red_ifull(uint64_t, uint64_t, prod, uint64))
-mag_cpu_impl_reduce_axes(int64_t, int64_t, int64, prod, int64_t, 1, acc = (int64_t)((uint64_t)acc*(uint64_t)(int64_t)bx[roff]);, *o = acc; , mag_red_ifull(int64_t, int64_t, prod, int64))
-
-mag_cpu_impl_reduce_axes(uint8_t, uint8_t, uint8, minima, uint8_t, UINT8_MAX, acc = mag_vmin(acc, bx[roff]);, *o = acc; , mag_red_ifull(uint8_t, uint8_t, minima, uint8))
-mag_cpu_impl_reduce_axes(int8_t, int8_t, int8, minima, int8_t, INT8_MAX, acc = mag_vmin(acc, bx[roff]);, *o = acc; , mag_red_ifull(int8_t, int8_t, minima, int8))
-mag_cpu_impl_reduce_axes(uint16_t, uint16_t, uint16, minima, uint16_t, UINT16_MAX, acc = mag_vmin(acc, bx[roff]);, *o = acc; , mag_red_ifull(uint16_t, uint16_t, minima, uint16))
-mag_cpu_impl_reduce_axes(int16_t, int16_t, int16, minima, int16_t, INT16_MAX, acc = mag_vmin(acc, bx[roff]);, *o = acc; , mag_red_ifull(int16_t, int16_t, minima, int16))
-mag_cpu_impl_reduce_axes(uint32_t, uint32_t, uint32, minima, uint32_t, UINT32_MAX, acc = mag_vmin(acc, bx[roff]);, *o = acc; , mag_red_ifull(uint32_t, uint32_t, minima, uint32))
-mag_cpu_impl_reduce_axes(int32_t, int32_t, int32, minima, int32_t, INT32_MAX, acc = mag_vmin(acc, bx[roff]);, *o = acc; , mag_red_ifull(int32_t, int32_t, minima, int32))
-mag_cpu_impl_reduce_axes(uint64_t, uint64_t, uint64, minima, uint64_t, UINT64_MAX, acc = mag_vmin(acc, bx[roff]);, *o = acc; , mag_red_ifull(uint64_t, uint64_t, minima, uint64))
-mag_cpu_impl_reduce_axes(int64_t, int64_t, int64, minima, int64_t, INT64_MAX, acc = mag_vmin(acc, bx[roff]);, *o = acc; , mag_red_ifull(int64_t, int64_t, minima, int64))
-
-mag_cpu_impl_reduce_axes(uint8_t, uint8_t, uint8, maxima, uint8_t, 0, acc = mag_vmax(acc, bx[roff]);, *o = acc; , mag_red_ifull(uint8_t, uint8_t, maxima, uint8))
-mag_cpu_impl_reduce_axes(int8_t, int8_t, int8, maxima, int8_t, INT8_MIN, acc = mag_vmax(acc, bx[roff]);, *o = acc; , mag_red_ifull(int8_t, int8_t, maxima, int8))
-mag_cpu_impl_reduce_axes(uint16_t, uint16_t, uint16, maxima, uint16_t, 0, acc = mag_vmax(acc, bx[roff]);, *o = acc; , mag_red_ifull(uint16_t, uint16_t, maxima, uint16))
-mag_cpu_impl_reduce_axes(int16_t, int16_t, int16, maxima, int16_t, INT16_MIN, acc = mag_vmax(acc, bx[roff]);, *o = acc; , mag_red_ifull(int16_t, int16_t, maxima, int16))
-mag_cpu_impl_reduce_axes(uint32_t, uint32_t, uint32, maxima, uint32_t, 0, acc = mag_vmax(acc, bx[roff]);, *o = acc; , mag_red_ifull(uint32_t, uint32_t, maxima, uint32))
-mag_cpu_impl_reduce_axes(int32_t, int32_t, int32, maxima, int32_t, INT32_MIN, acc = mag_vmax(acc, bx[roff]);, *o = acc; , mag_red_ifull(int32_t, int32_t, maxima, int32))
-mag_cpu_impl_reduce_axes(uint64_t, uint64_t, uint64, maxima, uint64_t, 0, acc = mag_vmax(acc, bx[roff]);, *o = acc; , mag_red_ifull(uint64_t, uint64_t, maxima, uint64))
-mag_cpu_impl_reduce_axes(int64_t, int64_t, int64, maxima, int64_t, INT64_MIN, acc = mag_vmax(acc, bx[roff]);, *o = acc; , mag_red_ifull(int64_t, int64_t, maxima, int64))
+#undef mag_red_int_sum_
+#undef mag_red_int_prod_
+#undef mag_red_int_minima_
+#undef mag_red_int_maxima_
+#undef mag_red_int_wide_
 
 typedef struct mag_argmax_acc_f32_t {
   float val;
@@ -865,14 +839,7 @@ mag_cpu_impl_argext_hfp(mag_float8_e4m3fn_t, float8_e4m3fn, argmin, mag_float8_e
     { *o = acc.idx; }, \
   )
 
-mag_cpu_impl_argminmax_int(uint8_t,  uint8);
-mag_cpu_impl_argminmax_int(int8_t,   int8);
-mag_cpu_impl_argminmax_int(uint16_t, uint16);
-mag_cpu_impl_argminmax_int(int16_t,  int16);
-mag_cpu_impl_argminmax_int(uint32_t, uint32);
-mag_cpu_impl_argminmax_int(int32_t,  int32);
-mag_cpu_impl_argminmax_int(uint64_t, uint64);
-mag_cpu_impl_argminmax_int(int64_t,  int64);
+MAG_DTYPES_INT(mag_cpu_impl_argminmax_int)
 
 #undef mag_cpu_impl_argminmax_int
 #undef mag_argkey_int
@@ -943,14 +910,7 @@ mag_impl_logical_reduce_pair(float, float32, mag_unpack_nop);
 mag_impl_logical_reduce_pair(mag_float16_t, float16, mag_unpack_h16);
 mag_impl_logical_reduce_pair(mag_bfloat16_t, bfloat16, mag_unpack_h16);
 mag_impl_logical_reduce_pair(mag_float8_e4m3fn_t, float8_e4m3fn, mag_unpack_f8);
-mag_impl_logical_reduce_pair(uint8_t, uint8, mag_unpack_nop);
-mag_impl_logical_reduce_pair(int8_t, int8, mag_unpack_nop);
-mag_impl_logical_reduce_pair(uint16_t, uint16, mag_unpack_nop);
-mag_impl_logical_reduce_pair(int16_t, int16, mag_unpack_nop);
-mag_impl_logical_reduce_pair(uint32_t, uint32, mag_unpack_nop);
-mag_impl_logical_reduce_pair(int32_t, int32, mag_unpack_nop);
-mag_impl_logical_reduce_pair(uint64_t, uint64, mag_unpack_nop);
-mag_impl_logical_reduce_pair(int64_t, int64, mag_unpack_nop);
+MAG_DTYPES_INT(mag_impl_logical_reduce_pair, mag_unpack_nop)
 
 #undef mag_unpack_nop
 #undef mag_unpack_h16

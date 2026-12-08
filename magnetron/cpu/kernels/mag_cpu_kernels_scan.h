@@ -160,16 +160,11 @@ mag_gen_stub_cusum(float, float, float32, mag_cvt_nop, double, 0.0, mag_cvt_nop)
 mag_gen_stub_cusum(mag_float16_t, mag_float16_t, float16, mag_float16_to_float32, float, 0.0f, mag_float32_to_float16)
 mag_gen_stub_cusum(mag_bfloat16_t, mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, float, 0.0f, mag_float32_to_bfloat16)
 mag_gen_stub_cusum(mag_float8_e4m3fn_t, mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, float, 0.0f, mag_float32_to_float8_e4m3fn)
-mag_gen_stub_cusum(uint8_t, int64_t, uint8, mag_cvt_nop, uint64_t, 0, mag_cvt_nop)
-mag_gen_stub_cusum(int8_t, int64_t, int8, mag_cvt_nop, int64_t, 0, mag_cvt_nop)
-mag_gen_stub_cusum(uint16_t, int64_t, uint16, mag_cvt_nop, uint64_t, 0, mag_cvt_nop)
-mag_gen_stub_cusum(int16_t, int64_t, int16, mag_cvt_nop, int64_t, 0, mag_cvt_nop)
-mag_gen_stub_cusum(uint32_t, int64_t, uint32, mag_cvt_nop, uint64_t, 0, mag_cvt_nop)
-mag_gen_stub_cusum(int32_t, int64_t, int32, mag_cvt_nop, int64_t, 0, mag_cvt_nop)
-mag_gen_stub_cusum(uint64_t, int64_t, uint64, mag_cvt_nop, uint64_t, 0, mag_cvt_nop)
-mag_gen_stub_cusum(int64_t, int64_t, int64, mag_cvt_nop, int64_t, 0, mag_cvt_nop)
+#define mag_gen_stub_cusum_int_(T, TF) mag_gen_stub_cusum(T, int64_t, TF, mag_cvt_nop, mag_dt(wide, TF), 0, mag_cvt_nop)
+MAG_DTYPES_INT(mag_gen_stub_cusum_int_)
 
 #undef mag_gen_stub_cusum
+#undef mag_gen_stub_cusum_int_
 
 #define mag_gen_stub_cuprod(T, OT, TF, CVT, ACC_T, ONE, FROM_ACC) \
   static MAG_HOTPROC mag_status_t mag_cuprod_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
@@ -206,16 +201,11 @@ mag_gen_stub_cuprod(float, float, float32, mag_cvt_nop, double, 1.0, mag_cvt_nop
 mag_gen_stub_cuprod(mag_float16_t, mag_float16_t, float16, mag_float16_to_float32, float, 1.0f, mag_float32_to_float16)
 mag_gen_stub_cuprod(mag_bfloat16_t, mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, float, 1.0f, mag_float32_to_bfloat16)
 mag_gen_stub_cuprod(mag_float8_e4m3fn_t, mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, float, 1.0f, mag_float32_to_float8_e4m3fn)
-mag_gen_stub_cuprod(uint8_t, int64_t, uint8, mag_cvt_nop, uint64_t, 1, mag_cvt_nop)
-mag_gen_stub_cuprod(int8_t, int64_t, int8, mag_cvt_nop, int64_t, 1, mag_cvt_nop)
-mag_gen_stub_cuprod(uint16_t, int64_t, uint16, mag_cvt_nop, uint64_t, 1, mag_cvt_nop)
-mag_gen_stub_cuprod(int16_t, int64_t, int16, mag_cvt_nop, int64_t, 1, mag_cvt_nop)
-mag_gen_stub_cuprod(uint32_t, int64_t, uint32, mag_cvt_nop, uint64_t, 1, mag_cvt_nop)
-mag_gen_stub_cuprod(int32_t, int64_t, int32, mag_cvt_nop, int64_t, 1, mag_cvt_nop)
-mag_gen_stub_cuprod(uint64_t, int64_t, uint64, mag_cvt_nop, uint64_t, 1, mag_cvt_nop)
-mag_gen_stub_cuprod(int64_t, int64_t, int64, mag_cvt_nop, int64_t, 1, mag_cvt_nop)
+#define mag_gen_stub_cuprod_int_(T, TF) mag_gen_stub_cuprod(T, int64_t, TF, mag_cvt_nop, mag_dt(wide, TF), 1, mag_cvt_nop)
+MAG_DTYPES_INT(mag_gen_stub_cuprod_int_)
 
 #undef mag_gen_stub_cuprod
+#undef mag_gen_stub_cuprod_int_
 
 #define mag_gen_stub_cuext(T, TF, CVT, NAME, IS_MAX) \
   static MAG_HOTPROC mag_status_t mag_##NAME##_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
@@ -261,33 +251,15 @@ mag_gen_stub_cuprod(int64_t, int64_t, int64, mag_cvt_nop, int64_t, 1, mag_cvt_no
     return MAG_OK; \
   }
 
-mag_gen_stub_cuext(float, float32, mag_cvt_nop, cumax, true)
-mag_gen_stub_cuext(mag_float16_t, float16, mag_float16_to_float32, cumax, true)
-mag_gen_stub_cuext(mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, cumax, true)
-mag_gen_stub_cuext(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, cumax, true)
-mag_gen_stub_cuext(uint8_t, uint8, mag_cvt_nop, cumax, true)
-mag_gen_stub_cuext(int8_t, int8, mag_cvt_nop, cumax, true)
-mag_gen_stub_cuext(uint16_t, uint16, mag_cvt_nop, cumax, true)
-mag_gen_stub_cuext(int16_t, int16, mag_cvt_nop, cumax, true)
-mag_gen_stub_cuext(uint32_t, uint32, mag_cvt_nop, cumax, true)
-mag_gen_stub_cuext(int32_t, int32, mag_cvt_nop, cumax, true)
-mag_gen_stub_cuext(uint64_t, uint64, mag_cvt_nop, cumax, true)
-mag_gen_stub_cuext(int64_t, int64, mag_cvt_nop, cumax, true)
+#define mag_gen_stub_cuext_f_(T, TF, NAME, IS_MAX) mag_gen_stub_cuext(T, TF, mag_dt(to_f32, TF), NAME, IS_MAX)
+MAG_DTYPES_FLOAT(mag_gen_stub_cuext_f_, cumax, true)
+MAG_DTYPES_INT(mag_gen_stub_cuext, mag_cvt_nop, cumax, true)
 
-mag_gen_stub_cuext(float, float32, mag_cvt_nop, cumin, false)
-mag_gen_stub_cuext(mag_float16_t, float16, mag_float16_to_float32, cumin, false)
-mag_gen_stub_cuext(mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, cumin, false)
-mag_gen_stub_cuext(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, cumin, false)
-mag_gen_stub_cuext(uint8_t, uint8, mag_cvt_nop, cumin, false)
-mag_gen_stub_cuext(int8_t, int8, mag_cvt_nop, cumin, false)
-mag_gen_stub_cuext(uint16_t, uint16, mag_cvt_nop, cumin, false)
-mag_gen_stub_cuext(int16_t, int16, mag_cvt_nop, cumin, false)
-mag_gen_stub_cuext(uint32_t, uint32, mag_cvt_nop, cumin, false)
-mag_gen_stub_cuext(int32_t, int32, mag_cvt_nop, cumin, false)
-mag_gen_stub_cuext(uint64_t, uint64, mag_cvt_nop, cumin, false)
-mag_gen_stub_cuext(int64_t, int64, mag_cvt_nop, cumin, false)
+MAG_DTYPES_FLOAT(mag_gen_stub_cuext_f_, cumin, false)
+MAG_DTYPES_INT(mag_gen_stub_cuext, mag_cvt_nop, cumin, false)
 
 #undef mag_gen_stub_cuext
+#undef mag_gen_stub_cuext_f_
 #undef mag_scan_outer_offsets2
 #undef mag_scan_outer_offsets
 #undef mag_scan_dim_setup

@@ -404,17 +404,11 @@ static MAG_AINLINE mag_vf32_t mag_vec_floordiv_f32(mag_vf32_t x, mag_vf32_t y) {
     return MAG_OK; \
   }
 
-#define mag_gen_float_bin_scalar(name) \
-  mag_gen_bin_scalar(float,float32,name,f32) \
-  mag_gen_bin_scalar(mag_float16_t,float16,name,f16) \
-  mag_gen_bin_scalar(mag_bfloat16_t,bfloat16,name,bf16) \
-  mag_gen_bin_scalar(mag_float8_e4m3fn_t,float8_e4m3fn,name,f8_e4m3fn)
+#define mag_gen_bin_scalar_dt_(T, TF, name) mag_dt_call(mag_gen_bin_scalar, T, TF, name, mag_dt(sfx, TF))
+#define mag_gen_float_bin_scalar(name) MAG_DTYPES_FLOAT(mag_gen_bin_scalar_dt_, name)
 
-#define mag_gen_float_bin_simd(name) \
-  mag_gen_bin_simd(float,float32,f32,mag_vf32_loadu_f32,mag_vf32_storeu_f32,name) \
-  mag_gen_bin_simd(mag_float16_t,float16,f16,mag_vf32_loadu_f16,mag_vf32_storeu_f16,name) \
-  mag_gen_bin_simd(mag_bfloat16_t,bfloat16,bf16,mag_vf32_loadu_bf16,mag_vf32_storeu_bf16,name) \
-  mag_gen_bin_simd(mag_float8_e4m3fn_t,float8_e4m3fn,f8_e4m3fn,mag_vf32_loadu_float8_e4m3fn,mag_vf32_storeu_float8_e4m3fn,name)
+#define mag_gen_bin_simd_dt_(T, TF, name) mag_dt_call(mag_gen_bin_simd, T, TF, mag_dt(sfx, TF), mag_dt(vld, TF), mag_dt(vst, TF), name)
+#define mag_gen_float_bin_simd(name) MAG_DTYPES_FLOAT(mag_gen_bin_simd_dt_, name)
 
 mag_gen_float_bin_simd(add)
 mag_gen_float_bin_simd(sub)
@@ -432,15 +426,7 @@ mag_gen_float_bin_simd(min)
 mag_gen_float_bin_simd(max)
 mag_gen_float_bin_simd(swiglu)
 
-#define mag_gen_int_bin_common(name) \
-  mag_gen_bin_scalar(uint8_t,uint8,name,int) \
-  mag_gen_bin_scalar(int8_t,int8,name,int) \
-  mag_gen_bin_scalar(uint16_t,uint16,name,int) \
-  mag_gen_bin_scalar(int16_t,int16,name,int) \
-  mag_gen_bin_scalar(uint32_t,uint32,name,int) \
-  mag_gen_bin_scalar(int32_t,int32,name,int) \
-  mag_gen_bin_scalar(uint64_t,uint64,name,int) \
-  mag_gen_bin_scalar(int64_t,int64,name,int)
+#define mag_gen_int_bin_common(name) MAG_DTYPES_INT(mag_gen_bin_scalar, name, int)
 
 mag_gen_int_bin_common(add)
 mag_gen_int_bin_common(sub)
@@ -451,15 +437,8 @@ mag_gen_int_bin_common(xor)
 mag_gen_int_bin_common(min)
 mag_gen_int_bin_common(max)
 
-#define mag_gen_int_signed_unsigned(name) \
-  mag_gen_bin_scalar(uint8_t,uint8,name,u) \
-  mag_gen_bin_scalar(int8_t,int8,name,i) \
-  mag_gen_bin_scalar(uint16_t,uint16,name,u) \
-  mag_gen_bin_scalar(int16_t,int16,name,i) \
-  mag_gen_bin_scalar(uint32_t,uint32,name,u) \
-  mag_gen_bin_scalar(int32_t,int32,name,i) \
-  mag_gen_bin_scalar(uint64_t,uint64,name,u) \
-  mag_gen_bin_scalar(int64_t,int64,name,i)
+#define mag_gen_bin_scalar_sign_(T, TF, name) mag_dt_call(mag_gen_bin_scalar, T, TF, name, mag_dt(sign, TF))
+#define mag_gen_int_signed_unsigned(name) MAG_DTYPES_INT(mag_gen_bin_scalar_sign_, name)
 
 mag_gen_int_signed_unsigned(div)
 mag_gen_int_signed_unsigned(floordiv)
@@ -510,15 +489,8 @@ mag_gen_int_signed_unsigned(pow)
     return MAG_OK; \
   }
 
-#define mag_gen_shift_all(name) \
-  mag_gen_shift(uint8_t,uint8,name,u) \
-  mag_gen_shift(int8_t,int8,name,i) \
-  mag_gen_shift(uint16_t,uint16,name,u) \
-  mag_gen_shift(int16_t,int16,name,i) \
-  mag_gen_shift(uint32_t,uint32,name,u) \
-  mag_gen_shift(int32_t,int32,name,i) \
-  mag_gen_shift(uint64_t,uint64,name,u) \
-  mag_gen_shift(int64_t,int64,name,i)
+#define mag_gen_shift_sign_(T, TF, name) mag_dt_call(mag_gen_shift, T, TF, name, mag_dt(sign, TF))
+#define mag_gen_shift_all(name) MAG_DTYPES_INT(mag_gen_shift_sign_, name)
 
 mag_gen_shift_all(shl)
 mag_gen_shift_all(shr)
@@ -568,19 +540,8 @@ mag_gen_shift_all(shr)
   }
 
 
-#define mag_gen_cmp_all(name, OP) \
-  mag_gen_cmp(float,float32,name,OP,mag_cvt_nop) \
-  mag_gen_cmp(mag_float16_t,float16,name,OP,mag_float16_to_float32) \
-  mag_gen_cmp(mag_bfloat16_t,bfloat16,name,OP,mag_bfloat16_to_float32) \
-  mag_gen_cmp(mag_float8_e4m3fn_t,float8_e4m3fn,name,OP,mag_float8_e4m3fn_to_float32) \
-  mag_gen_cmp(uint8_t,uint8,name,OP,mag_cvt_nop) \
-  mag_gen_cmp(int8_t,int8,name,OP,mag_cvt_nop) \
-  mag_gen_cmp(uint16_t,uint16,name,OP,mag_cvt_nop) \
-  mag_gen_cmp(int16_t,int16,name,OP,mag_cvt_nop) \
-  mag_gen_cmp(uint32_t,uint32,name,OP,mag_cvt_nop) \
-  mag_gen_cmp(int32_t,int32,name,OP,mag_cvt_nop) \
-  mag_gen_cmp(uint64_t,uint64,name,OP,mag_cvt_nop) \
-  mag_gen_cmp(int64_t,int64,name,OP,mag_cvt_nop)
+#define mag_gen_cmp_f_(T, TF, name, OP) mag_gen_cmp(T, TF, name, OP, mag_dt(to_f32, TF))
+#define mag_gen_cmp_all(name, OP) MAG_DTYPES_FLOAT(mag_gen_cmp_f_, name, OP) MAG_DTYPES_INT(mag_gen_cmp, name, OP, mag_cvt_nop)
 
 mag_gen_cmp_all(eq, ==)
 mag_gen_cmp_all(ne, !=)
@@ -590,6 +551,7 @@ mag_gen_cmp_all(le, <=)
 mag_gen_cmp_all(ge, >=)
 
 #undef mag_gen_cmp_all
+#undef mag_gen_cmp_f_
 #undef mag_gen_cmp
 #undef mag_bin_tiled
 #undef mag_bin_tiled_simd
@@ -597,11 +559,15 @@ mag_gen_cmp_all(ge, >=)
 #undef mag_bin_tile_gather
 #undef MAG_BIN_TILE
 #undef mag_gen_shift_all
+#undef mag_gen_shift_sign_
 #undef mag_gen_shift
 #undef mag_gen_int_signed_unsigned
+#undef mag_gen_bin_scalar_sign_
 #undef mag_gen_int_bin_common
 #undef mag_gen_float_bin_simd
+#undef mag_gen_bin_simd_dt_
 #undef mag_gen_float_bin_scalar
+#undef mag_gen_bin_scalar_dt_
 #undef mag_gen_bin_simd
 #undef mag_gen_bin_scalar
 #undef mag_vec_scalar_fallback

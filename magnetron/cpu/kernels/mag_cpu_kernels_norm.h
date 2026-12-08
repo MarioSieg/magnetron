@@ -9,7 +9,7 @@
 ** +---------------------------------------------------------------------+
 */
 
-#define mag_gen_rms_norm(T, TF, LOAD, STORE, TO_F32, FROM_F32) \
+#define mag_gen_rms_norm(T, TF, TO_F32, FROM_F32, LOAD, STORE) \
   static mag_status_t MAG_HOTPROC mag_rms_norm_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     const mag_command_t *cmd = payload->cmd; \
     mag_tensor_t *r = cmd->out[0]; \
@@ -80,17 +80,11 @@
     return MAG_OK; \
   }
 
-#define mag_rms_f32_id(x) (x)
+MAG_DTYPES_FLOAT_IO(mag_gen_rms_norm)
 
-mag_gen_rms_norm(float, float32, mag_vf32_loadu_f32, mag_vf32_storeu_f32, mag_rms_f32_id, mag_rms_f32_id)
-mag_gen_rms_norm(mag_float16_t, float16, mag_vf32_loadu_f16, mag_vf32_storeu_f16, mag_float16_to_float32, mag_float32_to_float16)
-mag_gen_rms_norm(mag_bfloat16_t, bfloat16, mag_vf32_loadu_bf16, mag_vf32_storeu_bf16, mag_bfloat16_to_float32, mag_float32_to_bfloat16)
-mag_gen_rms_norm(mag_float8_e4m3fn_t, float8_e4m3fn, mag_vf32_loadu_float8_e4m3fn, mag_vf32_storeu_float8_e4m3fn, mag_float8_e4m3fn_to_float32, mag_float32_to_float8_e4m3fn)
-
-#undef mag_rms_f32_id
 #undef mag_gen_rms_norm
 
-#define mag_gen_softmax_simd(T, TF, ONE, LOAD, STORE, TO_F32, FROM_F32) \
+#define mag_gen_softmax_simd(T, TF, TO_F32, FROM_F32, LOAD, STORE) \
   static mag_status_t MAG_HOTPROC mag_softmax_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     mag_tensor_t *r = payload->cmd->out[0]; \
     const mag_tensor_t *x = payload->cmd->in[0]; \
@@ -150,7 +144,7 @@ mag_gen_rms_norm(mag_float8_e4m3fn_t, float8_e4m3fn, mag_vf32_loadu_float8_e4m3f
       return MAG_OK; \
     } \
     if (rank == 0) { \
-      if (payload->thread_idx == 0) *br = ONE; \
+      if (payload->thread_idx == 0) *br = mag_dt(one, TF); \
       return MAG_OK; \
     } \
     int64_t last_dim = r->meta.coords.shape[rank - 1]; \
@@ -200,47 +194,6 @@ mag_gen_rms_norm(mag_float8_e4m3fn_t, float8_e4m3fn, mag_vf32_loadu_float8_e4m3f
     return MAG_OK; \
   }
 
-#define mag_f32_id(x) (x)
+MAG_DTYPES_FLOAT_IO(mag_gen_softmax_simd)
 
-mag_gen_softmax_simd(
-  float,
-  float32,
-  1.0f,
-  mag_vf32_loadu_f32,
-  mag_vf32_storeu_f32,
-  mag_f32_id,
-  mag_f32_id
-)
-
-mag_gen_softmax_simd(
-  mag_float16_t,
-  float16,
-  MAG_FLOAT16_ONE,
-  mag_vf32_loadu_f16,
-  mag_vf32_storeu_f16,
-  mag_float16_to_float32,
-  mag_float32_to_float16
-)
-
-mag_gen_softmax_simd(
-  mag_bfloat16_t,
-  bfloat16,
-  MAG_BFLOAT16_ONE,
-  mag_vf32_loadu_bf16,
-  mag_vf32_storeu_bf16,
-  mag_bfloat16_to_float32,
-  mag_float32_to_bfloat16
-)
-
-mag_gen_softmax_simd(
-  mag_float8_e4m3fn_t,
-  float8_e4m3fn,
-  MAG_FLOAT8_E4M3FN_ONE,
-  mag_vf32_loadu_float8_e4m3fn,
-  mag_vf32_storeu_float8_e4m3fn,
-  mag_float8_e4m3fn_to_float32,
-  mag_float32_to_float8_e4m3fn
-)
-
-#undef mag_f32_id
 #undef mag_gen_softmax_simd

@@ -164,10 +164,7 @@ mag_gen_stub_where(int64_t, int64, uint64_t)
     return MAG_OK; \
   }
 
-mag_gen_stub_clamp_cvt(float, float32, mag_cvt_nop, mag_cvt_nop, mag_vf32_loadu, mag_vf32_storeu)
-mag_gen_stub_clamp_cvt(mag_float16_t, float16, mag_float16_to_float32, mag_float32_to_float16, mag_vf32_loadu_f16, mag_vf32_storeu_f16)
-mag_gen_stub_clamp_cvt(mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, mag_float32_to_bfloat16, mag_vf32_loadu_bf16, mag_vf32_storeu_bf16)
-mag_gen_stub_clamp_cvt(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, mag_float32_to_float8_e4m3fn, mag_vf32_loadu_float8_e4m3fn, mag_vf32_storeu_float8_e4m3fn)
+MAG_DTYPES_FLOAT_IO(mag_gen_stub_clamp_cvt)
 
 #undef mag_gen_stub_clamp_cvt
 
@@ -232,14 +229,7 @@ mag_gen_stub_clamp_cvt(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_
     return MAG_OK; \
   }
 
-mag_gen_stub_clamp_ord(uint8_t, uint8)
-mag_gen_stub_clamp_ord(int8_t, int8)
-mag_gen_stub_clamp_ord(uint16_t, uint16)
-mag_gen_stub_clamp_ord(int16_t, int16)
-mag_gen_stub_clamp_ord(uint32_t, uint32)
-mag_gen_stub_clamp_ord(int32_t, int32)
-mag_gen_stub_clamp_ord(uint64_t, uint64)
-mag_gen_stub_clamp_ord(int64_t, int64)
+MAG_DTYPES_INT(mag_gen_stub_clamp_ord)
 
 #undef mag_gen_stub_clamp_ord
 
@@ -329,9 +319,6 @@ mag_gen_stub_clamp_ord(int64_t, int64)
     return MAG_OK; \
   }
 
-mag_gen_stub_lerp(float, float32, mag_cvt_nop, mag_cvt_nop, mag_vf32_loadu_f32, mag_vf32_storeu_f32)
-mag_gen_stub_lerp(mag_float16_t, float16, mag_float16_to_float32, mag_float32_to_float16, mag_vf32_loadu_f16, mag_vf32_storeu_f16)
-mag_gen_stub_lerp(mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, mag_float32_to_bfloat16, mag_vf32_loadu_bf16, mag_vf32_storeu_bf16)
-mag_gen_stub_lerp(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, mag_float32_to_float8_e4m3fn, mag_vf32_loadu_float8_e4m3fn, mag_vf32_storeu_float8_e4m3fn)
+MAG_DTYPES_FLOAT_IO(mag_gen_stub_lerp)
 
 #undef mag_gen_stub_lerp

@@ -26,7 +26,7 @@ static void *mag_interp_arena_alloc(void *ud, size_t nb) {
 #define mag_interp_cvt_f2u64(x) ((uint64_t)(x))
 #define mag_interp_cvt_f2i64(x) ((int64_t)(x))
 
-#define mag_gen_stub_interp(NAME, T, TF, CVT, RCVT, TRANSPOSED) \
+#define mag_gen_stub_interp(T, TF, CVT, RCVT, NAME, TRANSPOSED) \
   static MAG_HOTPROC mag_status_t NAME##_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     mag_tensor_t *r = payload->cmd->out[0]; \
     const mag_tensor_t *x = payload->cmd->in[0]; \
@@ -128,22 +128,16 @@ static void *mag_interp_arena_alloc(void *ud, size_t nb) {
     return MAG_OK; \
   }
 
-mag_gen_stub_interp(mag_interpolate, float, float32, mag_cvt_nop, mag_cvt_nop, false)
-mag_gen_stub_interp(mag_interpolate, mag_float16_t, float16, mag_float16_to_float32, mag_float32_to_float16, false)
-mag_gen_stub_interp(mag_interpolate, mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, mag_float32_to_bfloat16, false)
-mag_gen_stub_interp(mag_interpolate, mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, mag_float32_to_float8_e4m3fn, false)
-mag_gen_stub_interp(mag_interpolate, uint8_t, uint8, mag_interp_cvt_i2f, mag_interp_cvt_f2u8, false)
-mag_gen_stub_interp(mag_interpolate, int8_t, int8, mag_interp_cvt_i2f, mag_interp_cvt_f2i8, false)
-mag_gen_stub_interp(mag_interpolate, uint16_t, uint16, mag_interp_cvt_i2f, mag_interp_cvt_f2u16, false)
-mag_gen_stub_interp(mag_interpolate, int16_t, int16, mag_interp_cvt_i2f, mag_interp_cvt_f2i16, false)
-mag_gen_stub_interp(mag_interpolate, uint32_t, uint32, mag_interp_cvt_i2f, mag_interp_cvt_f2u32, false)
-mag_gen_stub_interp(mag_interpolate, int32_t, int32, mag_interp_cvt_i2f, mag_interp_cvt_f2i32, false)
-mag_gen_stub_interp(mag_interpolate, uint64_t, uint64, mag_interp_cvt_i2f, mag_interp_cvt_f2u64, false)
-mag_gen_stub_interp(mag_interpolate, int64_t, int64, mag_interp_cvt_i2f, mag_interp_cvt_f2i64, false)
+MAG_DTYPES_FLOAT_CVT(mag_gen_stub_interp, mag_interpolate, false)
+mag_gen_stub_interp(uint8_t, uint8, mag_interp_cvt_i2f, mag_interp_cvt_f2u8, mag_interpolate, false)
+mag_gen_stub_interp(int8_t, int8, mag_interp_cvt_i2f, mag_interp_cvt_f2i8, mag_interpolate, false)
+mag_gen_stub_interp(uint16_t, uint16, mag_interp_cvt_i2f, mag_interp_cvt_f2u16, mag_interpolate, false)
+mag_gen_stub_interp(int16_t, int16, mag_interp_cvt_i2f, mag_interp_cvt_f2i16, mag_interpolate, false)
+mag_gen_stub_interp(uint32_t, uint32, mag_interp_cvt_i2f, mag_interp_cvt_f2u32, mag_interpolate, false)
+mag_gen_stub_interp(int32_t, int32, mag_interp_cvt_i2f, mag_interp_cvt_f2i32, mag_interpolate, false)
+mag_gen_stub_interp(uint64_t, uint64, mag_interp_cvt_i2f, mag_interp_cvt_f2u64, mag_interpolate, false)
+mag_gen_stub_interp(int64_t, int64, mag_interp_cvt_i2f, mag_interp_cvt_f2i64, mag_interpolate, false)
 
-mag_gen_stub_interp(mag_interpolate_back, float, float32, mag_cvt_nop, mag_cvt_nop, true)
-mag_gen_stub_interp(mag_interpolate_back, mag_float16_t, float16, mag_float16_to_float32, mag_float32_to_float16, true)
-mag_gen_stub_interp(mag_interpolate_back, mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, mag_float32_to_bfloat16, true)
-mag_gen_stub_interp(mag_interpolate_back, mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, mag_float32_to_float8_e4m3fn, true)
+MAG_DTYPES_FLOAT_CVT(mag_gen_stub_interp, mag_interpolate_back, true)
 
 #undef mag_gen_stub_interp

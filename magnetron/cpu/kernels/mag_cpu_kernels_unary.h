@@ -174,18 +174,7 @@
     return MAG_OK; \
   }
 
-mag_gen_stub_clone(float, float32)
-mag_gen_stub_clone(mag_float16_t, float16)
-mag_gen_stub_clone(mag_bfloat16_t, bfloat16)
-mag_gen_stub_clone(mag_float8_e4m3fn_t, float8_e4m3fn)
-mag_gen_stub_clone(uint8_t, uint8)
-mag_gen_stub_clone(int8_t, int8)
-mag_gen_stub_clone(uint16_t, uint16)
-mag_gen_stub_clone(int16_t, int16)
-mag_gen_stub_clone(uint32_t, uint32)
-mag_gen_stub_clone(int32_t, int32)
-mag_gen_stub_clone(uint64_t, uint64)
-mag_gen_stub_clone(int64_t, int64)
+MAG_DTYPES_NUMERIC(mag_gen_stub_clone)
 
 #undef mag_gen_stub_clone
 
@@ -436,17 +425,9 @@ static MAG_AINLINE void mag_vf32_storeu_bf16_tail(mag_bfloat16_t *p, mag_vf32_t 
 static MAG_AINLINE mag_vf32_t mag_vf32_loadu_float8_e4m3fn_tail(const mag_float8_e4m3fn_t *p, int64_t n) { return mag_vf32_loadu_masked_float8_e4m3fn(p, (int)n); }
 static MAG_AINLINE void mag_vf32_storeu_float8_e4m3fn_tail(mag_float8_e4m3fn_t *p, mag_vf32_t v, int64_t n) { mag_vf32_storeu_masked_float8_e4m3fn(p, v, (int)n); }
 
-#define mag_gen_float_unary_scalar(name) \
-  mag_gen_unary_scalar(float, float32, name, f32) \
-  mag_gen_unary_scalar(mag_float16_t, float16, name, f16) \
-  mag_gen_unary_scalar(mag_bfloat16_t, bfloat16, name, bf16) \
-  mag_gen_unary_scalar(mag_float8_e4m3fn_t, float8_e4m3fn, name, f8_e4m3fn)
 
-#define mag_gen_float_unary_simd(name) \
-  mag_gen_unary_simd(float, float32, f32, mag_vf32_loadu_f32, mag_vf32_storeu_f32, name) \
-  mag_gen_unary_simd(mag_float16_t, float16, f16, mag_vf32_loadu_f16, mag_vf32_storeu_f16, name) \
-  mag_gen_unary_simd(mag_bfloat16_t, bfloat16, bf16, mag_vf32_loadu_bf16, mag_vf32_storeu_bf16, name) \
-  mag_gen_unary_simd(mag_float8_e4m3fn_t, float8_e4m3fn, f8_e4m3fn, mag_vf32_loadu_float8_e4m3fn, mag_vf32_storeu_float8_e4m3fn, name)
+#define mag_gen_unary_simd_dt_(T, TF, name) mag_dt_call(mag_gen_unary_simd, T, TF, mag_dt(sfx, TF), mag_dt(vld, TF), mag_dt(vst, TF), name)
+#define mag_gen_float_unary_simd(name) MAG_DTYPES_FLOAT(mag_gen_unary_simd_dt_, name)
 
 mag_gen_float_unary_simd(log)
 mag_gen_float_unary_simd(log10)
@@ -495,15 +476,7 @@ mag_gen_float_unary_simd(relu)
 mag_gen_float_unary_simd(gelu)
 mag_gen_float_unary_simd(gelu_approx)
 
-#define mag_gen_int_unary(name) \
-  mag_gen_unary_scalar(uint8_t, uint8, name, int) \
-  mag_gen_unary_scalar(int8_t, int8, name, int) \
-  mag_gen_unary_scalar(uint16_t, uint16, name, int) \
-  mag_gen_unary_scalar(int16_t, int16, name, int) \
-  mag_gen_unary_scalar(uint32_t, uint32, name, int) \
-  mag_gen_unary_scalar(int32_t, int32, name, int) \
-  mag_gen_unary_scalar(uint64_t, uint64, name, int) \
-  mag_gen_unary_scalar(int64_t, int64, name, int)
+#define mag_gen_int_unary(name) MAG_DTYPES_INT(mag_gen_unary_scalar, name, int)
 
 mag_gen_int_unary(abs)
 mag_gen_int_unary(sgn)
@@ -513,8 +486,8 @@ mag_gen_unary_scalar(uint8_t, bool, not, bool)
 mag_gen_int_unary(sqr)
 
 #undef mag_gen_int_unary
-#undef mag_gen_float_unary_scalar
 #undef mag_gen_float_unary_simd
+#undef mag_gen_unary_simd_dt_
 #undef mag_gen_unary_scalar
 #undef mag_gen_unary_simd
 #undef mag_un_run_walk

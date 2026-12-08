@@ -76,10 +76,7 @@
   }
 
 mag_gen_stub_bincount(int64_t, int64, mag_cvt_nop, mag_cvt_nop)
-mag_gen_stub_bincount(float, float32, mag_cvt_nop, mag_cvt_nop)
-mag_gen_stub_bincount(mag_float16_t, float16, mag_float16_to_float32, mag_float32_to_float16)
-mag_gen_stub_bincount(mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, mag_float32_to_bfloat16)
-mag_gen_stub_bincount(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, mag_float32_to_float8_e4m3fn)
+MAG_DTYPES_FLOAT_CVT(mag_gen_stub_bincount)
 
 #undef mag_gen_stub_bincount
 

@@ -92,22 +92,11 @@
     return MAG_OK; \
   }
 
-mag_gen_stub_cat(float, float32)
-mag_gen_stub_cat(mag_float16_t, float16)
-mag_gen_stub_cat(mag_bfloat16_t, bfloat16)
-mag_gen_stub_cat(mag_float8_e4m3fn_t, float8_e4m3fn)
-mag_gen_stub_cat(uint8_t, uint8)
-mag_gen_stub_cat(int8_t, int8)
-mag_gen_stub_cat(uint16_t, uint16)
-mag_gen_stub_cat(int16_t, int16)
-mag_gen_stub_cat(uint32_t, uint32)
-mag_gen_stub_cat(int32_t, int32)
-mag_gen_stub_cat(uint64_t, uint64)
-mag_gen_stub_cat(int64_t, int64)
+MAG_DTYPES_NUMERIC(mag_gen_stub_cat)
 
 #undef mag_gen_stub_cat
 
-#define mag_gen_stub_tri_mask(T, TF, S, Z, CMP) \
+#define mag_gen_stub_tri_mask(T, TF, S, CMP) \
   static mag_status_t MAG_HOTPROC mag_tri##S##_##TF(mag_error_t *err,const mag_kernel_payload_t *payload) { \
     (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
@@ -130,7 +119,7 @@ mag_gen_stub_cat(int64_t, int64)
     int64_t chunk = (nrows + tc - 1)/tc; \
     int64_t ra = ti*chunk; \
     int64_t rb = mag_vmin(ra + chunk, nrows); \
-    T zero = (Z); \
+    T zero = (mag_dt(zero, TF)); \
     for (int64_t rr=ra; rr < rb; ++rr) { \
       int64_t row = rr % rows; \
       int64_t ri, xi; \
@@ -150,31 +139,9 @@ mag_gen_stub_cat(int64_t, int64)
     return MAG_OK; \
   }
 
-mag_gen_stub_tri_mask(float, float32, l, 0.f, <=)
-mag_gen_stub_tri_mask(mag_float16_t, float16, l, MAG_FLOAT16_ZERO, <=)
-mag_gen_stub_tri_mask(mag_bfloat16_t, bfloat16, l, MAG_BFLOAT16_ZERO, <=)
-mag_gen_stub_tri_mask(mag_float8_e4m3fn_t, float8_e4m3fn, l, MAG_FLOAT8_E4M3FN_ZERO, <=)
-mag_gen_stub_tri_mask(uint8_t, uint8, l, 0, <=)
-mag_gen_stub_tri_mask(int8_t, int8, l, 0, <=)
-mag_gen_stub_tri_mask(uint16_t, uint16, l, 0, <=)
-mag_gen_stub_tri_mask(int16_t, int16, l, 0, <=)
-mag_gen_stub_tri_mask(uint32_t, uint32, l, 0, <=)
-mag_gen_stub_tri_mask(int32_t, int32, l, 0, <=)
-mag_gen_stub_tri_mask(uint64_t, uint64, l, 0, <=)
-mag_gen_stub_tri_mask(int64_t, int64, l, 0, <=)
+MAG_DTYPES_NUMERIC(mag_gen_stub_tri_mask, l, <=)
 
-mag_gen_stub_tri_mask(float, float32, u, 0.f, >=)
-mag_gen_stub_tri_mask(mag_float16_t, float16, u, MAG_FLOAT16_ZERO, >=)
-mag_gen_stub_tri_mask(mag_bfloat16_t, bfloat16, u, MAG_BFLOAT16_ZERO, >=)
-mag_gen_stub_tri_mask(mag_float8_e4m3fn_t, float8_e4m3fn, u, MAG_FLOAT8_E4M3FN_ZERO, >=)
-mag_gen_stub_tri_mask(uint8_t, uint8, u, 0, >=)
-mag_gen_stub_tri_mask(int8_t, int8, u, 0, >=)
-mag_gen_stub_tri_mask(uint16_t, uint16, u, 0, >=)
-mag_gen_stub_tri_mask(int16_t, int16, u, 0, >=)
-mag_gen_stub_tri_mask(uint32_t, uint32, u, 0, >=)
-mag_gen_stub_tri_mask(int32_t, int32, u, 0, >=)
-mag_gen_stub_tri_mask(uint64_t, uint64, u, 0, >=)
-mag_gen_stub_tri_mask(int64_t, int64, u, 0, >=)
+MAG_DTYPES_NUMERIC(mag_gen_stub_tri_mask, u, >=)
 
 #undef mag_gen_stub_tri_mask
 
@@ -210,12 +177,12 @@ static int64_t mag_pad_map_index(int64_t i, int64_t size, mag_pad_mode_t mode) {
   }
 }
 
-#define mag_gen_stub_pad(T, TF, CVT) \
+#define mag_gen_stub_pad(T, TF) \
   static MAG_HOTPROC mag_status_t mag_pad_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
     const mag_tensor_t *x = payload->cmd->in[0]; \
-    T fill = (CVT(payload->cmd->params->pad.value)); \
+    T fill = (mag_scalar_to_##TF(payload->cmd->params->pad.value)); \
     T *br = (T *)mag_tensor_data_ptr_mut(r); \
     const T *bx = (const T *)mag_tensor_data_ptr(x); \
     int64_t R = payload->cmd->params->pad.rank; \
@@ -275,17 +242,6 @@ static int64_t mag_pad_map_index(int64_t i, int64_t size, mag_pad_mode_t mode) {
     return MAG_OK; \
   }
 
-mag_gen_stub_pad(float, float32, mag_scalar_to_float32)
-mag_gen_stub_pad(mag_float16_t, float16, mag_scalar_to_float16)
-mag_gen_stub_pad(mag_bfloat16_t, bfloat16, mag_scalar_to_bfloat16)
-mag_gen_stub_pad(mag_float8_e4m3fn_t, float8_e4m3fn, mag_scalar_to_float8_e4m3fn)
-mag_gen_stub_pad(uint8_t, uint8, mag_scalar_to_uint8)
-mag_gen_stub_pad(int8_t, int8, mag_scalar_to_int8)
-mag_gen_stub_pad(uint16_t, uint16, mag_scalar_to_uint16)
-mag_gen_stub_pad(int16_t, int16, mag_scalar_to_int16)
-mag_gen_stub_pad(uint32_t, uint32, mag_scalar_to_uint32)
-mag_gen_stub_pad(int32_t, int32, mag_scalar_to_int32)
-mag_gen_stub_pad(uint64_t, uint64, mag_scalar_to_uint64)
-mag_gen_stub_pad(int64_t, int64, mag_scalar_to_int64)
+MAG_DTYPES_NUMERIC(mag_gen_stub_pad)
 
 #undef mag_gen_stub_pad
