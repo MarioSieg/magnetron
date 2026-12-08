@@ -16,7 +16,7 @@
 #include "mag_u128.h"
 #include "mag_math.h"
 
-bool mag_arange_numel_i64(int64_t start, int64_t stop, int64_t step, int64_t *numel) {
+bool mag_arange_numel_i64(mag_i64_t start, mag_i64_t stop, mag_i64_t step, mag_i64_t *numel) {
   if (step == 0) {
     *numel = 0;
     return false;
@@ -26,15 +26,15 @@ bool mag_arange_numel_i64(int64_t start, int64_t stop, int64_t step, int64_t *nu
     *numel = 0;
     return true;
   }
-  uint64_t delta = ascending ? (uint64_t)stop-(uint64_t)start : (uint64_t)start-(uint64_t)stop;
-  uint64_t step_mag = ascending ? (uint64_t)step : 0-(uint64_t)step;
-  uint64_t count = mag_uint128_ceildiv(delta, step_mag);
-  if (mag_unlikely(count > (uint64_t)INT64_MAX)) return false;
-  *numel = (int64_t)count;
+  mag_u64_t delta = ascending ? (mag_u64_t)stop-(mag_u64_t)start : (mag_u64_t)start-(mag_u64_t)stop;
+  mag_u64_t step_mag = ascending ? (mag_u64_t)step : 0-(mag_u64_t)step;
+  mag_u64_t count = mag_uint128_ceildiv(delta, step_mag);
+  if (mag_unlikely(count > (mag_u64_t)MAG_I64_MAX)) return false;
+  *numel = (mag_i64_t)count;
   return true;
 }
 
-bool mag_arange_numel_u64(uint64_t start, uint64_t stop, uint64_t step, int64_t *numel) {
+bool mag_arange_numel_u64(mag_u64_t start, mag_u64_t stop, mag_u64_t step, mag_i64_t *numel) {
   if (step == 0) {
     *numel = 0;
     return false;
@@ -43,29 +43,29 @@ bool mag_arange_numel_u64(uint64_t start, uint64_t stop, uint64_t step, int64_t 
     *numel = 0;
     return true;
   }
-  uint64_t count = mag_uint128_ceildiv(stop-start, step);
-  if (mag_unlikely(count > (uint64_t)INT64_MAX)) return false;
-  *numel = (int64_t)count;
+  mag_u64_t count = mag_uint128_ceildiv(stop-start, step);
+  if (mag_unlikely(count > (mag_u64_t)MAG_I64_MAX)) return false;
+  *numel = (mag_i64_t)count;
   return true;
 }
 
-bool mag_arange_numel_float(double start, double end, double step, int64_t *numel) {
+bool mag_arange_numel_float(mag_f64_t start, mag_f64_t end, mag_f64_t step, mag_i64_t *numel) {
   if (step == 0.0) {
     *numel = 0;
     return false;
   }
-  double delta = end - start;
+  mag_f64_t delta = end - start;
   if ((step > 0.0 && delta <= 0.0) || (step < 0.0 && delta >= 0.0)) {
     *numel = 0;
     return true;
   }
-  double nc = ceil(delta/step);
+  mag_f64_t nc = ceil(delta/step);
   if (nc <= 0.0) {
     *numel = 0;
     return true;
   }
-  if (nc > (double)INT64_MAX) return false;
-  *numel = (int64_t)nc;
+  if (nc > (mag_f64_t)MAG_I64_MAX) return false;
+  *numel = (mag_i64_t)nc;
   return true;
 }
 
@@ -74,8 +74,8 @@ mag_status_t mag_op_stub_reduction(
   mag_tensor_t **out_result,
   mag_opcode_t op,
   mag_tensor_t *x,
-  const int64_t *dims,
-  int64_t rank,
+  const mag_i64_t *dims,
+  mag_i64_t rank,
   bool keepdim
 ) {
   *out_result = NULL;
@@ -110,8 +110,8 @@ mag_status_t mag_empty_layout_like(
   mag_tensor_t **out,
   mag_context_t *ctx,
   mag_dtype_t type,
-  int64_t rank,
-  const int64_t *shape,
+  mag_i64_t rank,
+  const mag_i64_t *shape,
   mag_device_id_t device,
   mag_tensor_t *const *ins,
   size_t num_in
@@ -121,7 +121,7 @@ mag_status_t mag_empty_layout_like(
   for (size_t i=0; i < num_in; ++i) {
     const mag_tensor_t *t = ins[i];
     if (!t || t->meta.coords.rank != rank || memcmp(t->meta.coords.shape, shape, (size_t)rank*sizeof(*shape)) != 0) continue;
-    int64_t strides[MAG_MAX_DIMS];
+    mag_i64_t strides[MAG_MAX_DIMS];
     if (mag_tensor_dense_perm_strides(t, strides))
       memcpy((*out)->meta.coords.strides, strides, (size_t)rank*sizeof(*strides));
     break;
@@ -168,7 +168,7 @@ mag_status_t mag_op_stub_cu(
   mag_opcode_t op,
   const char *ext,
   mag_tensor_t *x,
-  int64_t dim
+  mag_i64_t dim
 ) {
   *out_result = NULL;
   if (mag_unlikely(!(x != NULL)))
@@ -183,7 +183,7 @@ mag_status_t mag_op_stub_cu(
   };
   if (mag_tensor_is_floating_point_typed(x))
     return mag_op_stub_unary(err, out_result, op, x, &params, false);
-  if (x->meta.dtype != MAG_DTYPE_BOOLEAN && mag_tensor_device_id(x).type == MAG_BACKEND_TYPE_CPU) { /* CPU int kernels widen to int64 on the fly */
+  if (x->meta.dtype != MAG_DTYPE_BOOLEAN && mag_tensor_device_id(x).type == MAG_BACKEND_TYPE_CPU) { /* CPU mag_i32_t kernels widen to int64 on the fly */
     mag_status_t st = mag_check_dtype_and_device_compat(err, op, &x, 0);
     if (mag_iserr(st)) return st;
     mag_tensor_t *res = NULL;
@@ -209,7 +209,7 @@ mag_status_t mag_op_stub_cu_ex(
   mag_opcode_t op,
   const char *ext,
   mag_tensor_t *x,
-  int64_t dim
+  mag_i64_t dim
 ) {
   *out_values = NULL;
   *out_indices = NULL;
@@ -286,7 +286,7 @@ mag_status_t mag_op_stub_binary(
   } else { /* Pure out of place -> full promotion */
     switch (op) {
       case MAG_OP_DIV: { /* Special case for truediv */
-        if (!mag_tensor_is_floating_point_typed(x) && !mag_tensor_is_floating_point_typed(y)) { /* Integer (or bool) true division always promotes to the default float dtype */
+        if (!mag_tensor_is_floating_point_typed(x) && !mag_tensor_is_floating_point_typed(y)) { /* Integer (or bool) true division always promotes to the default mag_f32_t dtype */
           prom_type = res_type = mag_tls_state.dtype;
         } else {
           bool prom_ok = mag_promote_type(&prom_type, x->meta.dtype, y->meta.dtype);
@@ -308,7 +308,7 @@ mag_status_t mag_op_stub_binary(
               mag_type_trait(x->meta.dtype)->name,
               mag_type_trait(y->meta.dtype)->name
             );
-        if (!mag_tensor_is_floating_point_typed(x) && !mag_tensor_is_floating_point_typed(y) && prom_type != MAG_DTYPE_BOOLEAN) { /* Integer (or int with bool) floor division keeps the integer dtype */
+        if (!mag_tensor_is_floating_point_typed(x) && !mag_tensor_is_floating_point_typed(y) && prom_type != MAG_DTYPE_BOOLEAN) { /* Integer (or mag_i32_t with bool) floor division keeps the integer dtype */
           res_type = prom_type;
         } else { /* Non-integer floor division promotes to floating dtype */
           if (!(mag_dtype_bit(prom_type) & MAG_DTYPE_MASK_FP))
@@ -339,8 +339,8 @@ mag_status_t mag_op_stub_binary(
   }
   if (flags & MAG_BINOP_INPLACE) {
     mag_assert2(!(flags & MAG_BINOP_LOGICAL));
-    int64_t bdims[MAG_MAX_DIMS];
-    int64_t brank = 0;
+    mag_i64_t bdims[MAG_MAX_DIMS];
+    mag_i64_t brank = 0;
     if (mag_unlikely(!mag_coords_broadcast_shape(&x->meta.coords, &y->meta.coords, bdims, &brank)
       || brank != x->meta.coords.rank
       || memcmp(bdims, x->meta.coords.shape, sizeof(*bdims)*brank) != 0)) {
@@ -355,8 +355,8 @@ mag_status_t mag_op_stub_binary(
     result = x;
     mag_tensor_incref(result);
   } else {
-    int64_t dims[MAG_MAX_DIMS];
-    int64_t rank;
+    mag_i64_t dims[MAG_MAX_DIMS];
+    mag_i64_t rank;
     if (mag_unlikely(!mag_coords_broadcast_shape(&x->meta.coords, &y->meta.coords, dims, &rank))) {
       char sx[MAG_FMT_DIM_BUF_SIZE];
       char sy[MAG_FMT_DIM_BUF_SIZE];
@@ -410,14 +410,14 @@ cleanup:
 
 mag_status_t mag_matmul_verify_shapes(
   mag_error_t *err,
-  int64_t *rb,
-  int64_t *xb,
-  int64_t *yb,
+  mag_i64_t *rb,
+  mag_i64_t *xb,
+  mag_i64_t *yb,
   const mag_tensor_t *x,
   const mag_tensor_t *y
 ) {
-  int64_t kx = x->meta.coords.shape[x->meta.coords.rank-1];
-  int64_t ky = y->meta.coords.rank == 1 ? *y->meta.coords.shape : y->meta.coords.rank == 2 && x->meta.coords.rank == 1 ? *y->meta.coords.shape : y->meta.coords.shape[y->meta.coords.rank-2];
+  mag_i64_t kx = x->meta.coords.shape[x->meta.coords.rank-1];
+  mag_i64_t ky = y->meta.coords.rank == 1 ? *y->meta.coords.shape : y->meta.coords.rank == 2 && x->meta.coords.rank == 1 ? *y->meta.coords.shape : y->meta.coords.shape[y->meta.coords.rank-2];
   *xb = x->meta.coords.rank > 2 ? x->meta.coords.rank-2 : 0;
   *yb = y->meta.coords.rank > 2 ? y->meta.coords.rank-2 : 0;
   *rb = mag_vmax(*xb, *yb);
@@ -432,9 +432,9 @@ mag_status_t mag_matmul_verify_shapes(
       sx, sy, kx, ky
     );
   }
-  for (int64_t i=0; i < *rb; ++i) {
-    int64_t xd = i < *rb-*xb ? 1 : x->meta.coords.shape[i-(*rb-*xb)];
-    int64_t yd = i < *rb-*yb ? 1 : y->meta.coords.shape[i-(*rb-*yb)];
+  for (mag_i64_t i=0; i < *rb; ++i) {
+    mag_i64_t xd = i < *rb-*xb ? 1 : x->meta.coords.shape[i-(*rb-*xb)];
+    mag_i64_t yd = i < *rb-*yb ? 1 : y->meta.coords.shape[i-(*rb-*yb)];
     if (xd != yd && xd != 1 && yd != 1) {
       char sx[MAG_FMT_DIM_BUF_SIZE];
       char sy[MAG_FMT_DIM_BUF_SIZE];
@@ -452,9 +452,9 @@ mag_status_t mag_matmul_verify_shapes(
 mag_status_t mag_matmul_alloc_res(
   mag_error_t *err,
   mag_tensor_t **res,
-  int64_t rb,
-  int64_t *xb,
-  int64_t *yb,
+  mag_i64_t rb,
+  mag_i64_t *xb,
+  mag_i64_t *yb,
   mag_tensor_t *x,
   mag_tensor_t *y
 ) {
@@ -463,25 +463,25 @@ mag_status_t mag_matmul_alloc_res(
     case MAG_MATMUL_TYPE_INVALID: return mag_set_error(err, MAG_ERR_OP, "matmul: unsupported tensor shapes.");
     case MAG_MATMUL_TYPE_DOT: return mag_empty_scalar(err, res, x->ctx, x->meta.dtype, mag_tensor_device_id(x));
     case MAG_MATMUL_TYPE_GEMV_VEC_MAT: {
-        int64_t N = y->meta.coords.shape[1];
-      return mag_empty(err, res, x->ctx, x->meta.dtype, 1, (int64_t[1]){N}, mag_tensor_device_id(x));
+        mag_i64_t N = y->meta.coords.shape[1];
+      return mag_empty(err, res, x->ctx, x->meta.dtype, 1, (mag_i64_t[1]){N}, mag_tensor_device_id(x));
     } case MAG_MATMUL_TYPE_GEMV_MAT_VEC: {
-        int64_t M = x->meta.coords.shape[0];
-      return mag_empty(err, res, x->ctx, x->meta.dtype, 1, (int64_t[1]){M}, mag_tensor_device_id(x));
+        mag_i64_t M = x->meta.coords.shape[0];
+      return mag_empty(err, res, x->ctx, x->meta.dtype, 1, (mag_i64_t[1]){M}, mag_tensor_device_id(x));
     } case MAG_MATMUL_TYPE_GEMM: {
-        int64_t M = x->meta.coords.shape[0];
-        int64_t N = y->meta.coords.shape[1];
-      return mag_empty(err, res, x->ctx, x->meta.dtype, 2, (int64_t[2]){M, N}, mag_tensor_device_id(x));
+        mag_i64_t M = x->meta.coords.shape[0];
+        mag_i64_t N = y->meta.coords.shape[1];
+      return mag_empty(err, res, x->ctx, x->meta.dtype, 2, (mag_i64_t[2]){M, N}, mag_tensor_device_id(x));
     } case MAG_MATMUL_TYPE_BMM_DOT:
       case MAG_MATMUL_TYPE_BMM_GEMV_VEC_MAT:
       case MAG_MATMUL_TYPE_BMM_GEMV_MAT_VEC:
       case MAG_MATMUL_TYPE_BMM_GEMM: {
         *xb = x->meta.coords.rank-2;
         *yb = y->meta.coords.rank-2;
-        int64_t shape[MAG_MAX_DIMS] = {0};
-        for (int64_t i=0; i < rb; ++i) {
-          int64_t da = i < rb-*xb ? 1 : x->meta.coords.shape[i-(rb-*xb)];
-          int64_t db = i < rb-*yb ? 1 : y->meta.coords.shape[i-(rb-*yb)];
+        mag_i64_t shape[MAG_MAX_DIMS] = {0};
+        for (mag_i64_t i=0; i < rb; ++i) {
+          mag_i64_t da = i < rb-*xb ? 1 : x->meta.coords.shape[i-(rb-*xb)];
+          mag_i64_t db = i < rb-*yb ? 1 : y->meta.coords.shape[i-(rb-*yb)];
           shape[i] = da == 1 ? db : da;
         }
         shape[rb] = x->meta.coords.shape[x->meta.coords.rank-2];
@@ -495,15 +495,15 @@ void MAG_COLDPROC mag_dbg_trace_op_ir(
   mag_opcode_t op,
   bool inplace,
   mag_tensor_t **in,
-  uint32_t num_in,
+  mag_u32_t num_in,
   mag_tensor_t **out,
-  uint32_t num_out
+  mag_u32_t num_out
 ) {
   const mag_op_traits_t *meta = mag_op_trait(op);
   const mag_device_id_t *dvc = in && num_in ? &in[0]->meta.device->id : &out[0]->meta.device->id;
   bool cont = true;
-  for (uint32_t i=0; i < num_in;  ++i) cont &= mag_tensor_is_contiguous(in[i]);
-  for (uint32_t i=0; i < num_out; ++i) cont &= mag_tensor_is_contiguous(out[i]);
+  for (mag_u32_t i=0; i < num_in;  ++i) cont &= mag_tensor_is_contiguous(in[i]);
+  for (mag_u32_t i=0; i < num_out; ++i) cont &= mag_tensor_is_contiguous(out[i]);
   char opcode[64];
   snprintf(opcode, sizeof(opcode), "%s", meta->mnemonic);
   for (char *p = opcode; *p; ++p) if (*p >= 'A' && *p <= 'Z') *p |= 0x20;
@@ -512,7 +512,7 @@ void MAG_COLDPROC mag_dbg_trace_op_ir(
   for (char *p = dvcname; *p; ++p) if (*p >= 'A' && *p <= 'Z') *p |= 0x20;
   const mag_tensor_t *tin = num_in ? in[0] : NULL;
   const mag_tensor_t *tout = num_out ? out[0] : NULL;
-  int64_t rank = tin ? tin->meta.coords.rank : tout->meta.coords.rank;
+  mag_i64_t rank = tin ? tin->meta.coords.rank : tout->meta.coords.rank;
   printf("%s.%s:%u.%s%s.", opcode, dvcname, dvc->device_ordinal, cont ? "cont" : "stri", inplace ? ".inl" : "");
   if (op == MAG_OP_CAST && num_in && num_out) {
     printf("%s.%s.", mag_type_trait(out[0]->meta.dtype)->name, mag_type_trait(in[0]->meta.dtype)->name);
@@ -520,7 +520,7 @@ void MAG_COLDPROC mag_dbg_trace_op_ir(
     printf("%s.", mag_type_trait(out[0]->meta.dtype)->name);
   } else {
     putchar('(');
-    for (uint32_t i=0; i < num_out; ++i) {
+    for (mag_u32_t i=0; i < num_out; ++i) {
       fputs(mag_type_trait(out[i]->meta.dtype)->name, stdout);
       if (i+1 < num_out) putchar(',');
     }
@@ -529,14 +529,14 @@ void MAG_COLDPROC mag_dbg_trace_op_ir(
   printf("%zud", (size_t)rank);
   if (rank > 0) putchar('.');
   if (tin && rank > 0) {
-    for (int64_t i=0; i < tin->meta.coords.rank; ++i) {
+    for (mag_i64_t i=0; i < tin->meta.coords.rank; ++i) {
       printf("%" PRIi64, tin->meta.coords.shape[i]);
       if (i+1 < tin->meta.coords.rank) putchar('x');
     }
   }
   if (tout && rank > 0) {
     putchar('.');
-    for (int64_t i=0; i < tout->meta.coords.rank; ++i) {
+    for (mag_i64_t i=0; i < tout->meta.coords.rank; ++i) {
       printf("%" PRIi64, tout->meta.coords.shape[i]);
       if (i+1 < tout->meta.coords.rank) putchar('x');
     }
@@ -544,9 +544,9 @@ void MAG_COLDPROC mag_dbg_trace_op_ir(
   putchar('\n');
 }
 
-mag_status_t mag_check_dtype_and_device_compat(mag_error_t *err, mag_opcode_t op, mag_tensor_t **inputs, uint32_t num_in_dyn) {
+mag_status_t mag_check_dtype_and_device_compat(mag_error_t *err, mag_opcode_t op, mag_tensor_t **inputs, mag_u32_t num_in_dyn) {
   const mag_op_traits_t *meta = mag_op_trait(op);
-  uint32_t n;
+  mag_u32_t n;
   if (meta->in == MAG_OP_INOUT_DYN) {
     n = num_in_dyn;
     if (mag_unlikely(!(inputs && n > 0)))
@@ -556,7 +556,7 @@ mag_status_t mag_check_dtype_and_device_compat(mag_error_t *err, mag_opcode_t op
     (void)num_in_dyn;
   }
   mag_device_id_t dev0 = {0};
-  for (uint32_t i=0; i < n; ++i) { /* Check dtype support and that all inputs share one device. */
+  for (mag_u32_t i=0; i < n; ++i) { /* Check dtype support and that all inputs share one device. */
     bool supported = meta->dtype_mask & mag_dtype_bit(inputs[i]->meta.dtype);
     if (mag_unlikely(!supported)) {
       const char *dtype = mag_type_trait(inputs[i]->meta.dtype)->name;

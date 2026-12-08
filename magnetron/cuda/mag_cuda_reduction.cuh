@@ -16,11 +16,11 @@
 namespace mag {
   constexpr unsigned REDUCTION_BLOCK_SIZE = 256;
   constexpr unsigned WIDE_REDUCTION_BLOCK_SIZE = 1024;
-  constexpr int64_t WIDE_REDUCTION_OUTPUTS = 64;
-  constexpr int64_t REDUCTION_SPLIT_MAX_OUTPUTS = 1024;
-  constexpr int64_t REDUCTION_SPLIT_MIN_ELEMS = 8192;
-  constexpr int64_t REDUCTION_SPLIT_ELEMS_PER_THREAD = 8;
-  constexpr int64_t REDUCTION_MAX_SPLITS = 1024;
+  constexpr mag_i64_t WIDE_REDUCTION_OUTPUTS = 64;
+  constexpr mag_i64_t REDUCTION_SPLIT_MAX_OUTPUTS = 1024;
+  constexpr mag_i64_t REDUCTION_SPLIT_MIN_ELEMS = 8192;
+  constexpr mag_i64_t REDUCTION_SPLIT_ELEMS_PER_THREAD = 8;
+  constexpr mag_i64_t REDUCTION_MAX_SPLITS = 1024;
 
   [[nodiscard]] extern mag_status_t reduce_op_mean(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream);
   [[nodiscard]] extern mag_status_t reduce_op_minima(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream);

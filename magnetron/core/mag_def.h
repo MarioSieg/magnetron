@@ -12,7 +12,7 @@
 #ifndef MAG_DEF_H
 #define MAG_DEF_H
 
-#include <stdint.h>
+#include <inttypes.h>
 #include <stddef.h>
 #include <stdbool.h>
 #include <string.h>
@@ -43,6 +43,7 @@ extern "C" {
 #if !defined(NDEBUG) || !NDEBUG
 #define MAG_DEBUG
 #endif
+
 
 /* Type aliases for magnetron, these simplify kernel X macros by having an unified naming scheme unlike C builtin types*/
 
@@ -85,7 +86,6 @@ typedef double mag_f64_t;
 typedef mag_u8_t mag_bool_t;
 
 #define MAG_SEP ,
-
 #define MAG_MAX_CPU_TOPO_DEPTH 2
 #define MAG_MAX_CPU_CACHE_DEPTH 10
 
@@ -120,10 +120,10 @@ typedef mag_u8_t mag_bool_t;
 #define MAG_THREAD_LOCAL __thread
 #define mag_likely(x) __builtin_expect(!!(x), 1)
 #define mag_unlikely(x) __builtin_expect(!!(x), 0)
-#define mag_ffs(x) ((uint32_t)__builtin_ctz(x))
-#define mag_fls(x) ((uint32_t)(__builtin_clz(x)^31))
-#define mag_ffs64(x) ((uint32_t)__builtin_ctzll(x))
-#define mag_fls64(x) ((uint32_t)(__builtin_clzll(x)^63))
+#define mag_ffs(x) ((mag_u32_t)__builtin_ctz(x))
+#define mag_fls(x) ((mag_u32_t)(__builtin_clz(x)^31))
+#define mag_ffs64(x) ((mag_u32_t)__builtin_ctzll(x))
+#define mag_fls64(x) ((mag_u32_t)(__builtin_clzll(x)^63))
 #define mag_printf_fmt(str, idx) __attribute__((format(printf, str, idx)))
 
 /* Memory order for atomic operations. */
@@ -136,7 +136,7 @@ typedef enum mag_memory_order_t {
   MAG_MO_SEQ_CST = __ATOMIC_SEQ_CST
 } mag_memory_order_t;
 
-typedef int64_t mag_atomic64_t;
+typedef mag_i64_t mag_atomic64_t;
 static MAG_AINLINE void mag_atomic64_store(volatile mag_atomic64_t *o, mag_atomic64_t x, mag_memory_order_t order) {
   __atomic_store_n(o, x, order);
 }
@@ -168,7 +168,7 @@ static MAG_AINLINE bool mag_atomic64_compare_exchange_strong(volatile mag_atomic
   return __atomic_compare_exchange(o, exp, des, false, order_succ, order_fail);
 }
 
-typedef int32_t mag_atomic32_t;
+typedef mag_i32_t mag_atomic32_t;
 static MAG_AINLINE void mag_atomic32_store(volatile mag_atomic32_t *o, mag_atomic32_t x, mag_memory_order_t order) {
   __atomic_store_n(o, x, order);
 }
@@ -220,25 +220,25 @@ unsigned char _BitScanReverse64(unsigned long *, unsigned __int64);
 #define MAG_THREAD_LOCAL __declspec(thread)
 #define mag_likely(x) (x)
 #define mag_unlikely(x) (x)
-static MAG_AINLINE uint32_t mag_ffs(uint32_t x) {
+static MAG_AINLINE mag_u32_t mag_ffs(mag_u32_t x) {
   unsigned long r;
   _BitScanForward(&r, x);
-  return (uint32_t)r;
+  return (mag_u32_t)r;
 }
-static MAG_AINLINE uint32_t mag_fls(uint32_t x) {
+static MAG_AINLINE mag_u32_t mag_fls(mag_u32_t x) {
   unsigned long r;
   _BitScanReverse(&r, x);
-  return (uint32_t)r;
+  return (mag_u32_t)r;
 }
-static MAG_AINLINE uint32_t mag_ffs64(uint64_t x) {
+static MAG_AINLINE mag_u32_t mag_ffs64(mag_u64_t x) {
   unsigned long r;
   _BitScanForward64(&r, x);
-  return (uint32_t)r;
+  return (mag_u32_t)r;
 }
-static MAG_AINLINE uint32_t mag_fls64(uint64_t x) {
+static MAG_AINLINE mag_u32_t mag_fls64(mag_u64_t x) {
   unsigned long r;
   _BitScanReverse64(&r, x);
-  return (uint32_t)r;
+  return (mag_u32_t)r;
 }
 #define mag_printf_fmt(str, idx)
 
@@ -471,8 +471,8 @@ extern MAG_EXPORT void mag_log_fmt(mag_log_level_t level, const char *fmt, ...) 
     (void *)(ptr), \
     (void *)(base), \
     (void *)((char *)(base)+(N)), \
-    abs((int)((intptr_t)(ptr)-(intptr_t)(base))), /* Allow +-2G delta */ \
-    abs((int)(((intptr_t)(base)+(N))-(intptr_t)(ptr))) \
+    abs((mag_i32_t)((intptr_t)(ptr)-(intptr_t)(base))), /* Allow +-2G delta */ \
+    abs((mag_i32_t)(((intptr_t)(base)+(N))-(intptr_t)(ptr))) \
   )
 
 /* Same as mag_assert but only activated in debug builds. */
@@ -493,7 +493,7 @@ extern MAG_EXPORT MAG_COLDPROC mag_printf_fmt(6,7) mag_status_t mag_set_error_im
   mag_error_t *err,
   mag_status_t code,
   const char *file,
-  int line,
+  mag_i32_t line,
   const char *func,
   const char *fmt,
   ...
@@ -501,24 +501,24 @@ extern MAG_EXPORT MAG_COLDPROC mag_printf_fmt(6,7) mag_status_t mag_set_error_im
 #define mag_set_error(err, code, fmt, ...) mag_set_error_impl((err), (code), MAG_SRC_NAME, __LINE__, __func__, (fmt), ##__VA_ARGS__)
 
 extern void MAG_COLDPROC mag_print_separator(FILE *f); /* Print a separator line. */
-extern MAG_EXPORT void mag_humanize_memory_size(size_t n, double *out, const char **unit); /* 1024 -> 1KiB */
-extern MAG_EXPORT void mag_humanize_amount(size_t n, double *out, const char **unit); /* 1000 -> 1K (SI) */
+extern MAG_EXPORT void mag_humanize_memory_size(size_t n, mag_f64_t *out, const char **unit); /* 1024 -> 1KiB */
+extern MAG_EXPORT void mag_humanize_amount(size_t n, mag_f64_t *out, const char **unit); /* 1000 -> 1K (SI) */
 extern MAG_EXPORT uintptr_t mag_thread_id(void); /* Get current native thread ID. */
 extern MAG_EXPORT FILE *mag_fopen(const char *file, const char *mode);
-extern MAG_EXPORT uint64_t mag_hpc_clock_ns(void); /* Get high precision clock in nanoseconds. */
-extern MAG_EXPORT uint64_t mag_hpc_clock_elapsed_ns(uint64_t start);
-extern MAG_EXPORT double mag_hpc_clock_elapsed_ms(uint64_t start);
-extern MAG_EXPORT uint64_t mag_cycles(void); /* Get current CPU cycles. */
-extern MAG_EXPORT bool mag_utf8_validate(const uint8_t *str, size_t len);
+extern MAG_EXPORT mag_u64_t mag_hpc_clock_ns(void); /* Get high precision clock in nanoseconds. */
+extern MAG_EXPORT mag_u64_t mag_hpc_clock_elapsed_ns(mag_u64_t start);
+extern MAG_EXPORT mag_f64_t mag_hpc_clock_elapsed_ms(mag_u64_t start);
+extern MAG_EXPORT mag_u64_t mag_cycles(void); /* Get current CPU cycles. */
+extern MAG_EXPORT bool mag_utf8_validate(const mag_u8_t *str, size_t len);
 extern MAG_EXPORT char *mag_strdup(const char *s);
 extern MAG_EXPORT void mag_path_split_dir_inplace(char *path, char **out_dir, char **out_file);
-extern MAG_EXPORT int mag_casecmp(const char *a, const char *b);
+extern MAG_EXPORT mag_i32_t mag_casecmp(const char *a, const char *b);
 extern MAG_EXPORT bool mag_fsync_stream(FILE *f);
 extern MAG_EXPORT bool mag_fsync_parent_dir(const char *path);
 
 static inline void *mag_pincr(void **p, size_t sz, size_t align) {
   void *pp = (void *)(((uintptr_t)*p+align-1)&-align);
-  *p = (void *)((uint8_t *)pp+sz);
+  *p = (void *)((mag_u8_t *)pp+sz);
   return pp;
 }
 

@@ -18,7 +18,7 @@
 extern "C" {
 #endif
 
-extern bool mag_op_backward_reads_input(mag_opcode_t op, mag_tensor_t **in, uint32_t num_in, uint32_t j);
+extern bool mag_op_backward_reads_input(mag_opcode_t op, mag_tensor_t **in, mag_u32_t num_in, mag_u32_t j);
 
 extern mag_status_t mag_op_backward_clone(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads);
 extern mag_status_t mag_op_backward_cast(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads);

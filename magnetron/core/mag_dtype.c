@@ -16,22 +16,19 @@
 #include "mag_bfloat16.h"
 #include "mag_float8_e4m3fn.h"
 
-#include <float.h>
-#include <inttypes.h>
-
 const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
   static const mag_type_traits_t infos[MAG_DTYPE__NUM] = {
     [MAG_DTYPE_FLOAT32] = {
       .name = "f32",
-      .size = sizeof(float),
-      .alignment = __alignof(float),
+      .size = sizeof(mag_f32_t),
+      .alignment = __alignof(mag_f32_t),
       .min_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_F64,
-        .value = {.float64 = -FLT_MAX}
+        .value = {.float64 = -MAG_F32_MAX}
       },
       .max_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_F64,
-        .value = {.float64 = FLT_MAX}
+        .value = {.float64 = MAG_F32_MAX}
       },
     },
     [MAG_DTYPE_FLOAT16] = {
@@ -75,8 +72,8 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
     },
     [MAG_DTYPE_BOOLEAN] = {
       .name = "bool",
-      .size = sizeof(uint8_t),
-      .alignment = __alignof(uint8_t),
+      .size = sizeof(mag_u8_t),
+      .alignment = __alignof(mag_u8_t),
       .min_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_U64,
         .value = {.uint64 = 0}
@@ -88,106 +85,106 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
     },
     [MAG_DTYPE_UINT8] = {
       .name = "u8",
-      .size = sizeof(uint8_t),
-      .alignment = __alignof(uint8_t),
+      .size = sizeof(mag_u8_t),
+      .alignment = __alignof(mag_u8_t),
       .min_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_U64,
         .value = {.uint64 = 0}
       },
       .max_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_U64,
-        .value = {.uint64 = UINT8_MAX}
+        .value = {.uint64 = MAG_U8_MAX}
       },
     },
     [MAG_DTYPE_INT8] = {
       .name = "i8",
-      .size = sizeof(int8_t),
-      .alignment = __alignof(int8_t),
+      .size = sizeof(mag_i8_t),
+      .alignment = __alignof(mag_i8_t),
       .min_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_I64,
         .value = {.int64 = INT8_MIN}
       },
       .max_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_I64,
-        .value = {.int64 = INT8_MAX}
+        .value = {.int64 = MAG_I8_MAX}
       },
     },
     [MAG_DTYPE_UINT16] = {
       .name = "u16",
-      .size = sizeof(uint16_t),
-      .alignment = __alignof(uint16_t),
+      .size = sizeof(mag_u16_t),
+      .alignment = __alignof(mag_u16_t),
       .min_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_U64,
         .value = {.uint64 = 0}
       },
       .max_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_U64,
-        .value = {.uint64 = UINT16_MAX}
+        .value = {.uint64 = MAG_U16_MAX}
       },
     },
     [MAG_DTYPE_INT16] = {
       .name = "i16",
-      .size = sizeof(int16_t),
-      .alignment = __alignof(int16_t),
+      .size = sizeof(mag_i16_t),
+      .alignment = __alignof(mag_i16_t),
       .min_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_I64,
         .value = {.int64 = INT16_MIN}
       },
       .max_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_I64,
-        .value = {.int64 = INT16_MAX}
+        .value = {.int64 = MAG_I16_MAX}
       },
     },
     [MAG_DTYPE_UINT32] = {
       .name = "u32",
-      .size = sizeof(uint32_t),
-      .alignment = __alignof(uint32_t),
+      .size = sizeof(mag_u32_t),
+      .alignment = __alignof(mag_u32_t),
       .min_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_U64,
         .value = {.uint64 = 0}
       },
       .max_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_U64,
-        .value = {.uint64 = UINT32_MAX}
+        .value = {.uint64 = MAG_U32_MAX}
       },
     },
     [MAG_DTYPE_INT32] = {
       .name = "i32",
-      .size = sizeof(int32_t),
-      .alignment = __alignof(int32_t),
+      .size = sizeof(mag_i32_t),
+      .alignment = __alignof(mag_i32_t),
       .min_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_I64,
         .value = {.int64 = INT32_MIN}
       },
       .max_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_I64,
-        .value = {.int64 = INT32_MAX}
+        .value = {.int64 = MAG_I32_MAX}
       },
     },
     [MAG_DTYPE_UINT64] = {
       .name = "u64",
-      .size = sizeof(uint64_t),
-      .alignment = __alignof(uint64_t),
+      .size = sizeof(mag_u64_t),
+      .alignment = __alignof(mag_u64_t),
       .min_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_U64,
         .value = {.uint64 = 0}
       },
       .max_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_U64,
-        .value = {.uint64 = UINT64_MAX}
+        .value = {.uint64 = MAG_U64_MAX}
       },
     },
     [MAG_DTYPE_INT64] = {
       .name = "i64",
-      .size = sizeof(int64_t),
-      .alignment = __alignof(int64_t),
+      .size = sizeof(mag_i64_t),
+      .alignment = __alignof(mag_i64_t),
       .min_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_I64,
         .value = {.int64 = INT64_MIN}
       },
       .max_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_I64,
-        .value = {.int64 = INT64_MAX}
+        .value = {.int64 = MAG_I64_MAX}
       },
     },
   };
@@ -219,7 +216,7 @@ bool mag_type_category_is_numeric(mag_dtype_t type) {
 }
 
 bool mag_promote_type(mag_dtype_t *out, mag_dtype_t lhs, mag_dtype_t rhs) {
-  static const uint8_t mag_type_promotion_rules[MAG_DTYPE__NUM][MAG_DTYPE__NUM] = {
+  static const mag_u8_t mag_type_promotion_rules[MAG_DTYPE__NUM][MAG_DTYPE__NUM] = {
     [MAG_DTYPE_FLOAT32] = {
       [MAG_DTYPE_FLOAT32] = MAG_DTYPE_FLOAT32,
       [MAG_DTYPE_FLOAT16] = MAG_DTYPE_FLOAT32,

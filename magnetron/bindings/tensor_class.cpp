@@ -17,40 +17,40 @@ namespace mag::bindings {
   [[nodiscard]] static nb::object ndarray_to_obj(nb::ndarray<nb::numpy, T> &&arr) { return nb::cast(std::move(arr)); }
 
 
-  [[nodiscard]] static nb::object ndarray_f32(void *base, int64_t rank, const fixed_dim_vec &shape, const fixed_dim_vec &strides, const nb::object &owner) {
-    if (!rank) return ndarray_to_obj(nb::ndarray<nb::numpy, float>(base, {}, owner, {}, nb::dtype<float>()));
+  [[nodiscard]] static nb::object ndarray_f32(void *base, mag_i64_t rank, const fixed_dim_vec &shape, const fixed_dim_vec &strides, const nb::object &owner) {
+    if (!rank) return ndarray_to_obj(nb::ndarray<nb::numpy, mag_f32_t>(base, {}, owner, {}, nb::dtype<mag_f32_t>()));
     auto np_shape = shape.to_vec<size_t>();
-    auto np_strides = strides.to_vec<int64_t>();
-    return ndarray_to_obj(nb::ndarray<nb::numpy, float>(base, static_cast<size_t>(rank), np_shape.data(), owner, np_strides.data(), nb::dtype<float>()));
+    auto np_strides = strides.to_vec<mag_i64_t>();
+    return ndarray_to_obj(nb::ndarray<nb::numpy, mag_f32_t>(base, static_cast<size_t>(rank), np_shape.data(), owner, np_strides.data(), nb::dtype<mag_f32_t>()));
   }
 
-  [[nodiscard]] static nb::object ndarray_f16(void *base, int64_t rank, const fixed_dim_vec &shape, const fixed_dim_vec &strides, const nb::object &owner) {
+  [[nodiscard]] static nb::object ndarray_f16(void *base, mag_i64_t rank, const fixed_dim_vec &shape, const fixed_dim_vec &strides, const nb::object &owner) {
     if (!rank) return ndarray_to_obj(nb::ndarray<nb::numpy, mag_float16_t>(base, {}, owner, {}, nb::dtype<mag_float16_t>()));
     auto np_shape = shape.to_vec<size_t>();
-    auto np_strides = strides.to_vec<int64_t>();
+    auto np_strides = strides.to_vec<mag_i64_t>();
     return ndarray_to_obj(nb::ndarray<nb::numpy, mag_float16_t>(base, static_cast<size_t>(rank), np_shape.data(), owner, np_strides.data(), nb::dtype<mag_float16_t>()));
   }
 
-  [[nodiscard]] static nb::object ndarray_bf16(void *base, int64_t rank, const fixed_dim_vec &shape, const fixed_dim_vec &strides, const nb::object &owner) {
+  [[nodiscard]] static nb::object ndarray_bf16(void *base, mag_i64_t rank, const fixed_dim_vec &shape, const fixed_dim_vec &strides, const nb::object &owner) {
     if (!rank) return ndarray_to_obj(nb::ndarray<nb::numpy, mag_bfloat16_t>(base, {}, owner, {}, nb::dtype<mag_bfloat16_t>()));
     auto np_shape = shape.to_vec<size_t>();
-    auto np_strides = strides.to_vec<int64_t>();
+    auto np_strides = strides.to_vec<mag_i64_t>();
     return ndarray_to_obj(nb::ndarray<nb::numpy, mag_bfloat16_t>(base, static_cast<size_t>(rank), np_shape.data(), owner, np_strides.data(), nb::dtype<mag_bfloat16_t>()));
   }
 
   template <typename T>
-  [[nodiscard]] static nb::object ndarray_int(void *base, int64_t rank, const fixed_dim_vec &shape, const fixed_dim_vec &strides, const nb::object &owner) {
+  [[nodiscard]] static nb::object ndarray_int(void *base, mag_i64_t rank, const fixed_dim_vec &shape, const fixed_dim_vec &strides, const nb::object &owner) {
     if (!rank) return ndarray_to_obj(nb::ndarray<nb::numpy, T>(static_cast<T *>(base), {}, owner, {}, nb::dtype<T>()));
     auto np_shape = shape.to_vec<size_t>();
-    auto np_strides = strides.to_vec<int64_t>();
+    auto np_strides = strides.to_vec<mag_i64_t>();
     return ndarray_to_obj(nb::ndarray<nb::numpy, T>(static_cast<T *>(base), static_cast<size_t>(rank), np_shape.data(), owner, np_strides.data(), nb::dtype<T>()));
   }
 
-  [[nodiscard]] static nb::object ndarray_bool(void *base, int64_t rank, const fixed_dim_vec &shape, const fixed_dim_vec &strides, const nb::object &owner) {
-    if (!rank) return ndarray_to_obj(nb::ndarray<nb::numpy, uint8_t>(base, {}, owner, {}, nb::dtype<bool>()));
+  [[nodiscard]] static nb::object ndarray_bool(void *base, mag_i64_t rank, const fixed_dim_vec &shape, const fixed_dim_vec &strides, const nb::object &owner) {
+    if (!rank) return ndarray_to_obj(nb::ndarray<nb::numpy, mag_u8_t>(base, {}, owner, {}, nb::dtype<bool>()));
     auto np_shape = shape.to_vec<size_t>();
-    auto np_strides = strides.to_vec<int64_t>();
-    return ndarray_to_obj(nb::ndarray<nb::numpy, uint8_t>(base, static_cast<size_t>(rank), np_shape.data(), owner, np_strides.data(), nb::dtype<bool>()));
+    auto np_strides = strides.to_vec<mag_i64_t>();
+    return ndarray_to_obj(nb::ndarray<nb::numpy, mag_u8_t>(base, static_cast<size_t>(rank), np_shape.data(), owner, np_strides.data(), nb::dtype<bool>()));
   }
 
   static void expose_raw_storage_mem(const tensor_wrapper &self) {
@@ -71,12 +71,12 @@ namespace mag::bindings {
       tensor = host_ptr;
     }
     throw_if_error(invoke_no_gil([&] { return mag_tensor_mark_host_aliased(&err, tensor); }), err); /* The ndarray shares the storage */
-    int64_t rank = mag_tensor_rank(tensor);
-    const int64_t *p_shape = mag_tensor_shape_ptr(tensor);
-    const int64_t *p_strides = mag_tensor_strides_ptr(tensor);
+    mag_i64_t rank = mag_tensor_rank(tensor);
+    const mag_i64_t *p_shape = mag_tensor_shape_ptr(tensor);
+    const mag_i64_t *p_strides = mag_tensor_strides_ptr(tensor);
     void *base = reinterpret_cast<void *>(mag_tensor_data_ptr(tensor));
-    fixed_dim_vec shape(static_cast<size_t>(std::max<int64_t>(0, rank)));
-    fixed_dim_vec strides(static_cast<size_t>(std::max<int64_t>(0, rank)));
+    fixed_dim_vec shape(static_cast<size_t>(std::max<mag_i64_t>(0, rank)));
+    fixed_dim_vec strides(static_cast<size_t>(std::max<mag_i64_t>(0, rank)));
     for (size_t i=0; i < static_cast<size_t>(rank); ++i) {
       shape[i] = static_cast<size_t>(p_shape[i]);
       strides[i] = p_strides[i];
@@ -89,14 +89,14 @@ namespace mag::bindings {
       case MAG_DTYPE_FLOAT16: return ndarray_f16(base, rank, shape, strides, owner);
       case MAG_DTYPE_BFLOAT16: return ndarray_bf16(base, rank, shape, strides, owner);
       case MAG_DTYPE_BOOLEAN: return ndarray_bool(base, rank, shape, strides, owner);
-      case MAG_DTYPE_UINT8: return ndarray_int<uint8_t>(base, rank, shape, strides, owner);
-      case MAG_DTYPE_INT8: return ndarray_int<int8_t>(base, rank, shape, strides, owner);
-      case MAG_DTYPE_UINT16: return ndarray_int<uint16_t>(base, rank, shape, strides, owner);
-      case MAG_DTYPE_INT16: return ndarray_int<int16_t>(base, rank, shape, strides, owner);
-      case MAG_DTYPE_UINT32: return ndarray_int<uint32_t>(base, rank, shape, strides, owner);
-      case MAG_DTYPE_INT32: return ndarray_int<int32_t>(base, rank, shape, strides, owner);
-      case MAG_DTYPE_UINT64: return ndarray_int<uint64_t>(base, rank, shape, strides, owner);
-      case MAG_DTYPE_INT64: return ndarray_int<int64_t>(base, rank, shape, strides, owner);
+      case MAG_DTYPE_UINT8: return ndarray_int<mag_u8_t>(base, rank, shape, strides, owner);
+      case MAG_DTYPE_INT8: return ndarray_int<mag_i8_t>(base, rank, shape, strides, owner);
+      case MAG_DTYPE_UINT16: return ndarray_int<mag_u16_t>(base, rank, shape, strides, owner);
+      case MAG_DTYPE_INT16: return ndarray_int<mag_i16_t>(base, rank, shape, strides, owner);
+      case MAG_DTYPE_UINT32: return ndarray_int<mag_u32_t>(base, rank, shape, strides, owner);
+      case MAG_DTYPE_INT32: return ndarray_int<mag_i32_t>(base, rank, shape, strides, owner);
+      case MAG_DTYPE_UINT64: return ndarray_int<mag_u64_t>(base, rank, shape, strides, owner);
+      case MAG_DTYPE_INT64: return ndarray_int<mag_i64_t>(base, rank, shape, strides, owner);
       default: throw nb::type_error("Tensor.numpy(): unsupported dtype");
     }
   }
@@ -104,17 +104,17 @@ namespace mag::bindings {
   template <typename T, typename PT>
   [[nodiscard]] static nb::object build_list_recursive(
     const T *data,
-    const int64_t *shape,
-    const int64_t *strides,
-    int64_t rank,
-    int64_t offset,
-    int64_t dim
+    const mag_i64_t *shape,
+    const mag_i64_t *strides,
+    mag_i64_t rank,
+    mag_i64_t offset,
+    mag_i64_t dim
   ) {
     if (dim == rank) return PT(data[offset]);
-    int64_t size = shape[dim];
+    mag_i64_t size = shape[dim];
     PyObject *raw = PyList_New(size); // We use the raw Python API to preallocate the list's capacity
     if (!raw) throw std::runtime_error {"Failed to allocate list for tolist()"};
-    for (int64_t i=0; i < size; ++i) {
+    for (mag_i64_t i=0; i < size; ++i) {
       nb::object item = build_list_recursive<T, PT>(
         data,
         shape,
@@ -130,10 +130,10 @@ namespace mag::bindings {
 
   static void init_tensor_class_base(nb::class_<tensor_wrapper> &cls) {
     cls
-    .def_prop_ro("rank", [](const tensor_wrapper &self) -> int64_t {
+    .def_prop_ro("rank", [](const tensor_wrapper &self) -> mag_i64_t {
       return mag_tensor_rank(*self);
     }, "Number of dimensions.")
-    .def_prop_ro("numel", [](const tensor_wrapper &self) -> int64_t {
+    .def_prop_ro("numel", [](const tensor_wrapper &self) -> mag_i64_t {
        return mag_tensor_numel(*self);
     }, "Total number of elements.")
     .def_prop_ro("numbytes", [](const tensor_wrapper &self) -> size_t {
@@ -251,7 +251,7 @@ namespace mag::bindings {
       if (mag_scalar_is_float64(s)) return nb::float_(mag_scalar_as_float64(s));
       if (mag_scalar_is_int64(s)) return nb::int_(mag_scalar_as_int64(s));
       if (mag_scalar_is_uint64(s)) {
-        uint64_t v = mag_scalar_as_uint64(s);
+        mag_u64_t v = mag_scalar_as_uint64(s);
         if (mag_tensor_type(*self) == MAG_DTYPE_BOOLEAN)
           return nb::bool_{v != 0};
         return nb::int_{v};
@@ -266,12 +266,12 @@ namespace mag::bindings {
     }, "Return a new tensor detached from the autodiff graph.")
     .def("tolist", [](const tensor_wrapper &self) -> nb::object {
       if (!mag_tensor_numel(*self)) {
-        const int64_t *shape = mag_tensor_shape_ptr(*self);
-        int64_t rank = mag_tensor_rank(*self);
-        auto build = [&](auto &&self_fn, int64_t d) -> nb::list {
+        const mag_i64_t *shape = mag_tensor_shape_ptr(*self);
+        mag_i64_t rank = mag_tensor_rank(*self);
+        auto build = [&](auto &&self_fn, mag_i64_t d) -> nb::list {
           nb::list l {};
           if (shape[d] == 0 || d+1 >= rank) return l;
-          for (int64_t i=0; i < shape[d]; ++i) l.append(self_fn(self_fn, d+1));
+          for (mag_i64_t i=0; i < shape[d]; ++i) l.append(self_fn(self_fn, d+1));
           return l;
         };
         return build(build, 0);
@@ -307,27 +307,27 @@ namespace mag::bindings {
       on_scope_exit defer_decref2 {[contig] { mag_tensor_decref(contig); }};
       throw_if_error(invoke_no_gil([&] { return mag_tensor_sync(&err, contig); }), err);
       const auto *ptr = reinterpret_cast<const void *>(mag_tensor_data_ptr(contig));
-      int64_t rank = mag_tensor_rank(contig);
+      mag_i64_t rank = mag_tensor_rank(contig);
       if (rank == 0) {
         switch (casted_type) {
-          case CastedTypeFamily::F64: return nb::float_{*static_cast<const float *>(ptr)};
-          case CastedTypeFamily::I64: return nb::int_{*static_cast<const int64_t *>(ptr)};
-          case CastedTypeFamily::U64: return nb::int_{*static_cast<const uint64_t *>(ptr)};
-          case CastedTypeFamily::Bool: return nb::bool_{static_cast<bool>(*static_cast<const uint8_t *>(ptr))};
+          case CastedTypeFamily::F64: return nb::float_{*static_cast<const mag_f32_t *>(ptr)};
+          case CastedTypeFamily::I64: return nb::int_{*static_cast<const mag_i64_t *>(ptr)};
+          case CastedTypeFamily::U64: return nb::int_{*static_cast<const mag_u64_t *>(ptr)};
+          case CastedTypeFamily::Bool: return nb::bool_{static_cast<bool>(*static_cast<const mag_u8_t *>(ptr))};
           default: throw nb::value_error("Unsupported dtype for tolist()");
         }
       }
-      const int64_t *shape = mag_tensor_shape_ptr(contig);
+      const mag_i64_t *shape = mag_tensor_shape_ptr(contig);
       fixed_dim_vec strides(rank);
       strides[rank-1] = 1;
-      for (int64_t i=rank-2; i >= 0; --i) // RowMaj strides
+      for (mag_i64_t i=rank-2; i >= 0; --i) // RowMaj strides
         strides[i] = strides[i+1]*shape[i+1];
       nb::object result {};
       switch (casted_type) {
-        case CastedTypeFamily::F64: result = build_list_recursive<float, nb::float_>(static_cast<const float *>(ptr), shape, strides.data(), rank, 0, 0); break;
-        case CastedTypeFamily::I64: result = build_list_recursive<int64_t, nb::int_>(static_cast<const int64_t *>(ptr), shape, strides.data(), rank, 0, 0); break;
-        case CastedTypeFamily::U64: result = build_list_recursive<uint64_t, nb::int_>(static_cast<const uint64_t *>(ptr), shape, strides.data(), rank, 0, 0); break;
-        case CastedTypeFamily::Bool: result = build_list_recursive<uint8_t, nb::bool_>(static_cast<const uint8_t *>(ptr), shape, strides.data(), rank, 0, 0); break;
+        case CastedTypeFamily::F64: result = build_list_recursive<mag_f32_t, nb::float_>(static_cast<const mag_f32_t *>(ptr), shape, strides.data(), rank, 0, 0); break;
+        case CastedTypeFamily::I64: result = build_list_recursive<mag_i64_t, nb::int_>(static_cast<const mag_i64_t *>(ptr), shape, strides.data(), rank, 0, 0); break;
+        case CastedTypeFamily::U64: result = build_list_recursive<mag_u64_t, nb::int_>(static_cast<const mag_u64_t *>(ptr), shape, strides.data(), rank, 0, 0); break;
+        case CastedTypeFamily::Bool: result = build_list_recursive<mag_u8_t, nb::bool_>(static_cast<const mag_u8_t *>(ptr), shape, strides.data(), rank, 0, 0); break;
         default: throw nb::value_error("Unsupported dtype for tolist()");
       }
       return result;
@@ -348,7 +348,7 @@ namespace mag::bindings {
       mag_error_t err {};
       throw_if_error(mag_save_image(&err, *self, file_name.c_str()), err);
     })
-    .def("save_audio", [](const tensor_wrapper &self, const std::string &path, uint32_t sample_rate) -> void {
+    .def("save_audio", [](const tensor_wrapper &self, const std::string &path, mag_u32_t sample_rate) -> void {
       mag_error_t err {};
       throw_if_error(mag_save_audio(&err, *self, path.c_str(), sample_rate), err);
     })

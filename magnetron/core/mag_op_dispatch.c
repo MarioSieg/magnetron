@@ -19,17 +19,17 @@ static void MAG_COLDPROC mag_dbg_trace_op_ir(
   mag_opcode_t op,
   bool inplace,
   mag_tensor_t **in,
-  uint32_t num_in,
+  mag_u32_t num_in,
   mag_tensor_t **out,
-  uint32_t num_out
+  mag_u32_t num_out
 );
 
 static void mag_assert_correct_op_data(
   mag_opcode_t op,
   mag_tensor_t **in,
-  uint32_t num_in,
+  mag_u32_t num_in,
   mag_tensor_t **out,
-  uint32_t num_out
+  mag_u32_t num_out
 ) {
   mag_assert(op != MAG_OP_NOP, "op_validate: invalid opcode %d.", op);
   const mag_op_traits_t *meta = mag_op_trait(op);
@@ -39,9 +39,9 @@ static void mag_assert_correct_op_data(
     mag_assert(meta->in == num_in, "op_validate: operator '%s' expected %u input tensors but got %u.", meta->mnemonic, meta->in, num_in);
     mag_assert(meta->out == num_out, "op_validate: operator '%s' expected %u output tensors but got %u.", meta->mnemonic, meta->out, num_out);
   }
-  for (uint32_t i=0; i < num_in; ++i)
+  for (mag_u32_t i=0; i < num_in; ++i)
     mag_assert(in[i] != NULL, "op_validate: input tensor %u for operator '%s' is NULL.", i, meta->mnemonic);
-  for (uint32_t i=0; i < num_out; ++i)
+  for (mag_u32_t i=0; i < num_out; ++i)
     mag_assert(out[i] != NULL, "op_validate: output tensor %u for operator '%s' is NULL.", i, meta->mnemonic);
 }
 
@@ -56,9 +56,9 @@ mag_status_t MAG_HOTPROC mag_dispatch(
   mag_opcode_t op,
   bool inplace,
   mag_tensor_t **in,
-  uint32_t num_in,
+  mag_u32_t num_in,
   mag_tensor_t **out,
-  uint32_t num_out,
+  mag_u32_t num_out,
   const mag_op_params_t *params
 ) {
   const mag_op_traits_t *meta = mag_op_trait(op);
@@ -71,14 +71,14 @@ mag_status_t MAG_HOTPROC mag_dispatch(
   mag_device_t *device = in ? (*in)->meta.device : (*out)->meta.device;
   mag_assert_correct_op_data(op, in, num_in, out, num_out);
   if (!(meta->flags & MAG_OP_FLAG_META)) {
-    for (uint32_t i=0; i < num_out; ++i) {
+    for (mag_u32_t i=0; i < num_out; ++i) {
       if (mag_unlikely(out[i]->storage && !(out[i]->storage->flags & MAG_STORAGE_FLAG_ACCESS_W)))
         return mag_set_error(err, MAG_ERR_PARAM, "dispatch: operator '%s' would write read-only memory (a shared scalar constant or a read-only borrowed buffer).\n\tHint: clone the tensor first.", meta->mnemonic);
     }
   }
   bool record = false;
   if (!mag_tls_state.no_grad && meta->backward) {
-    for (uint32_t j=0; j < num_in; ++j) {
+    for (mag_u32_t j=0; j < num_in; ++j) {
       if (in[j] && in[j]->meta.flags & MAG_TFLAG_REQUIRES_GRAD) {
         record = true;
         break;
@@ -86,7 +86,7 @@ mag_status_t MAG_HOTPROC mag_dispatch(
     }
   }
   if (record && inplace)
-    for (uint32_t i=0; i < num_out; ++i)
+    for (mag_u32_t i=0; i < num_out; ++i)
       if (mag_unlikely(out[i]->meta.flags & MAG_TFLAG_REQUIRES_GRAD && mag_tensor_is_leaf(out[i])))
         return mag_set_error(err, MAG_ERR_PARAM, "autograd: a leaf tensor that requires grad is being used in an in-place operation.\n\tHint: use the out-of-place variant, detach the tensor, or disable gradient tracking.");
   mag_tensor_t *rec_in_intrusive[MAG_AU_STATE_INTRUSIVE_STORAGE_NUM];
@@ -94,10 +94,10 @@ mag_status_t MAG_HOTPROC mag_dispatch(
   mag_tensor_t *prev = NULL;
   mag_status_t rec_status = MAG_OK;
   if (record) {
-    for (uint32_t i=0; i < num_out; ++i) {
+    for (mag_u32_t i=0; i < num_out; ++i) {
       mag_tensor_t *r = out[i];
       bool aliased = false;
-      for (uint32_t j=0; j < num_in; ++j) aliased|=in[j] == r;
+      for (mag_u32_t j=0; j < num_in; ++j) aliased|=in[j] == r;
       if (!aliased && !(inplace && r->au_state && r->au_state->op != MAG_OP_NOP)) continue;
       if (mag_unlikely(prev))
         return mag_set_error(err, MAG_ERR_PARAM, "dispatch: in-place operator '%s' has more than one aliased output.", meta->mnemonic);
@@ -106,7 +106,7 @@ mag_status_t MAG_HOTPROC mag_dispatch(
       if (mag_unlikely(r->meta.flags&MAG_TFLAG_IS_VIEW && r->view_meta->base->meta.flags&MAG_TFLAG_REQUIRES_GRAD))
         return mag_set_error(err, MAG_ERR_PARAM, "autograd: in-place operations on a view of a tensor that requires grad are not supported.\n\tHint: apply the operation to the base tensor, or build the result out-of-place.");
       bool clone = false;
-      for (uint32_t j=0; j < num_in; ++j)
+      for (mag_u32_t j=0; j < num_in; ++j)
         if (in[j] == r && mag_op_backward_reads_input(op, in, num_in, j)) clone = true;
       bool grad_on = mag_ctx_grad_recorder_is_running(ctx);
       if (grad_on) mag_ctx_grad_recorder_stop(ctx);
@@ -123,10 +123,10 @@ mag_status_t MAG_HOTPROC mag_dispatch(
         mag_rc_decref(prev);
         return mag_set_error(err, MAG_ERR_PARAM, "dispatch: in-place operator '%s' has too many inputs for gradient recording.", meta->mnemonic);
       }
-      for (uint32_t j=0; j < num_in; ++j) rec_in_intrusive[j] = in[j] == r ? prev : in[j];
+      for (mag_u32_t j=0; j < num_in; ++j) rec_in_intrusive[j] = in[j] == r ? prev : in[j];
       rec_in = rec_in_intrusive;
     }
-    for (uint32_t i=0; i < num_out; ++i) {
+    for (mag_u32_t i=0; i < num_out; ++i) {
       mag_tensor_t *r = out[i];
       if (!mag_tensor_is_floating_point_typed(r)) continue;
       mag_au_state_t *au = mag_au_state_lazy_alloc(&r->au_state, r->ctx);
@@ -142,7 +142,7 @@ mag_status_t MAG_HOTPROC mag_dispatch(
         if (prev) mag_rc_decref(prev);
         return mag_set_error(err, MAG_ERR_OOM, "dispatch: failed to reserve autodiff state input array.");
       }
-      for (uint32_t j=0; j < num_in; ++j) {
+      for (mag_u32_t j=0; j < num_in; ++j) {
         mag_tensor_t *input = rec_in[j];
         if (mag_unlikely(!input))
           return mag_set_error(err, MAG_ERR_OP, "dispatch: input tensor %u is NULL.", j);
@@ -168,14 +168,14 @@ mag_status_t MAG_HOTPROC mag_dispatch(
     .params = params
   };
   bool is_nop = num_out > 0 && !(meta->flags&MAG_OP_FLAG_VALIDATES_INPUT);
-  for (uint32_t i=0; i < num_out && is_nop; ++i) is_nop = !out[i]->meta.numel;
+  for (mag_u32_t i=0; i < num_out && is_nop; ++i) is_nop = !out[i]->meta.numel;
   mag_status_t (*submit)(mag_error_t *, mag_device_t *, const mag_command_t *) = device->submit;
   mag_status_t stat = mag_unlikely(is_nop) ? MAG_OK : (*submit)(err, device, &cmd);
   if (inplace)
-    for (uint32_t i=0; i < num_out; ++i)
+    for (mag_u32_t i=0; i < num_out; ++i)
       mag_bump_version(out[i]);
   if (record)
-    for (uint32_t i=0; i < num_out; ++i)
+    for (mag_u32_t i=0; i < num_out; ++i)
       if (out[i]->au_state && out[i]->au_state->owner == out[i])
         out[i]->au_state->owner_version = mag_tensor_current_version(out[i]);
   mag_atomic64_fetch_add(&ctx->telemetry.ops_dispatched, 1, MAG_MO_RELAXED);

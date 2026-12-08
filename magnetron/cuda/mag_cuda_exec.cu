@@ -152,7 +152,7 @@ namespace mag {
   //}());
 
   mag_status_t submit_op(mag_error_t *err, mag_device_t *dvc, const mag_command_t *cmd) {
-    int ordinal = static_cast<int>(dvc->id.device_ordinal);
+    mag_i32_t ordinal = static_cast<mag_i32_t>(dvc->id.device_ordinal);
     const auto &phys_device = *static_cast<const physical_device *>(dvc->impl);
     if (mag_status_t stat = phys_device.ensure_initialized(err); mag_iserr(stat)) return stat;
     std::scoped_lock submit_guard {phys_device.submit_mutex()};
@@ -162,7 +162,7 @@ namespace mag {
     if (mag_unlikely(kernel == nullptr))
       return mag_set_error(err, MAG_ERR_KERNEL, "cuda: operator %s not implemented in CUDA backend.", mag_op_trait(cmd->op)->mnemonic);
     bool all_out_empty = cmd->num_out > 0;
-    for (uint32_t i=0; i < cmd->num_out && all_out_empty; ++i)
+    for (mag_u32_t i=0; i < cmd->num_out && all_out_empty; ++i)
       all_out_empty = !mag_tensor_numel(cmd->out[i]);
     if (all_out_empty) return MAG_OK;
     if (mag_status_t stat = (*kernel)(err, *cmd, stream); mag_unlikely(mag_iserr(stat)))
@@ -180,7 +180,7 @@ namespace mag {
     const auto &phys_device = *static_cast<const physical_device *>(dvc->impl);
     cudaStream_t stream = phys_device.stream();
     if (!stream) return MAG_OK;
-    mag_cu_rt_check(err, cudaSetDevice(static_cast<int>(dvc->id.device_ordinal)), "failed to set active device");
+    mag_cu_rt_check(err, cudaSetDevice(static_cast<mag_i32_t>(dvc->id.device_ordinal)), "failed to set active device");
     mag_cu_rt_check(err, cudaStreamSynchronize(stream), "failed to synchronize stream");
     return phys_device.check_index_fault(err); /* Index errors of queued kernels surface here, like deferred errors of the async CPU stream */
   }

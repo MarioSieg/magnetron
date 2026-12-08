@@ -66,7 +66,7 @@ extern MAG_EXPORT mag_status_t mag_condvar_broadcast(mag_error_t *err, mag_condv
 extern MAG_EXPORT void mag_curr_thread_set_prio(mag_thread_prio_t prio); /* Set thread scheduling priority of current thread. */
 extern MAG_EXPORT void mag_curr_thread_set_name(const char *name); /* Set thread name. */
 extern MAG_EXPORT void mag_curr_thread_yield(void); /* Yield current thread. */
-extern MAG_EXPORT int mag_futex_wait(volatile mag_atomic32_t *addr, mag_atomic32_t expect);
+extern MAG_EXPORT mag_i32_t mag_futex_wait(volatile mag_atomic32_t *addr, mag_atomic32_t expect);
 extern MAG_EXPORT void mag_futex_wake1(volatile mag_atomic32_t *addr);
 extern MAG_EXPORT void mag_futex_wakeall(volatile mag_atomic32_t *addr);
 

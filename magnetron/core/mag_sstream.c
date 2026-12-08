@@ -42,7 +42,7 @@ bool mag_sstream_reserve_more(mag_sstream_t *ss, size_t extra) {
 void mag_sstream_vappend(mag_sstream_t *ss, const char *fmt, va_list ap0) {
   va_list ap;
   va_copy(ap, ap0);
-  int need = vsnprintf(NULL, 0, fmt, ap);
+  mag_i32_t need = vsnprintf(NULL, 0, fmt, ap);
   va_end(ap);
   if (mag_unlikely(need < 0)) return;
   if (mag_unlikely(!mag_sstream_reserve_more(ss, (size_t)need))) return;

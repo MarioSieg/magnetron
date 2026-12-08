@@ -42,7 +42,7 @@ mag_status_t mag_comm_host_stage_alloc(
   mag_error_t *err,
   mag_context_t *ctx,
   mag_dtype_t dtype,
-  int64_t numel,
+  mag_i64_t numel,
   mag_tensor_t **out
 ) {
   numel = mag_vmax(1, numel);
@@ -55,7 +55,7 @@ mag_status_t mag_comm_host_stage_borrow(
   mag_context_t *ctx,
   void *base,
   mag_dtype_t dtype,
-  int64_t numel,
+  mag_i64_t numel,
   mag_tensor_t **out
 ) {
   return mag_borrow_host_buffer(
@@ -76,11 +76,11 @@ mag_status_t mag_comm_host_stage_borrow(
 mag_status_t mag_comm_host_stage_view(
   mag_error_t *err,
   mag_tensor_t *host,
-  int64_t offset,
-  int64_t numel,
+  mag_i64_t offset,
+  mag_i64_t numel,
   mag_tensor_t **out
 ) {
-  return mag_strided_view(err, out, host->ctx, host, 1, (int64_t[1]){numel}, (int64_t[1]){1}, offset);
+  return mag_strided_view(err, out, host->ctx, host, 1, (mag_i64_t[1]){numel}, (mag_i64_t[1]){1}, offset);
 }
 
 mag_status_t mag_comm_host_stage_reduce(
@@ -113,10 +113,10 @@ mag_status_t mag_comm_host_stage_reduce(
 mag_status_t mag_comm_host_stage_reduce_range(
   mag_error_t *err,
   mag_tensor_t *acc,
-  int64_t acc_offs,
+  mag_i64_t acc_offs,
   mag_tensor_t *src,
-  int64_t src_offs,
-  int64_t numel,
+  mag_i64_t src_offs,
+  mag_i64_t numel,
   mag_reduce_op_t red_op
 ) {
   if (mag_unlikely(numel <= 0)) return MAG_OK;
@@ -138,11 +138,11 @@ mag_status_t mag_comm_host_stage_finalize(
   mag_error_t *err,
   mag_tensor_t *acc,
   mag_reduce_op_t red_op,
-  uint32_t sz
+  mag_u32_t sz
 ) {
   if (red_op != MAG_REDUCE_AVG || sz <= 1) return MAG_OK; /* only avg require divison as we use sum(T)/sz for avg */
   mag_dtype_t dtype = acc->meta.dtype;
-  mag_scalar_t scal_div = mag_type_category_is_floating_point(dtype) ? mag_scalar_from_float64((double)sz) : mag_scalar_from_int64((int64_t)sz);
+  mag_scalar_t scal_div = mag_type_category_is_floating_point(dtype) ? mag_scalar_from_float64((mag_f64_t)sz) : mag_scalar_from_int64((mag_i64_t)sz);
   mag_tensor_t *divisor = NULL;
   mag_status_t stat = mag_scalar(err, &divisor, acc->ctx, dtype, scal_div, mag_device(CPU, 0));
   if (mag_iserr(stat)) return stat;

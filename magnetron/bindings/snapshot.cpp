@@ -17,7 +17,7 @@ namespace mag::bindings {
   namespace {
     class snapshot_stream_writer final {
     public:
-      snapshot_stream_writer(const std::string &filename, const std::string & meta, uint64_t data_len) {
+      snapshot_stream_writer(const std::string &filename, const std::string & meta, mag_u64_t data_len) {
         mag_error_t err {};
         throw_if_error(
           mag_snapshot_stream_writer_open(
@@ -26,7 +26,7 @@ namespace mag::bindings {
             get_ctx(),
             filename.c_str(),
             meta.c_str(),
-            static_cast<uint64_t>(meta.size()),
+            static_cast<mag_u64_t>(meta.size()),
             data_len
           ),
           err
@@ -50,7 +50,7 @@ namespace mag::bindings {
 
       [[nodiscard]] bool is_open() const noexcept { return m_writer != nullptr; }
 
-      void write(const void *data, std::uint64_t size) {
+      void write(const void *data, mag_u64_t size) {
         require_open();
         mag_error_t err {};
         throw_if_error(mag_snapshot_stream_writer_submit_blob(&err, m_writer, data, size), err);
@@ -102,15 +102,15 @@ namespace mag::bindings {
 
     [[nodiscard]] std::string_view meta() const {
       require_open();
-      uint64_t len = 0;
+      mag_u64_t len = 0;
       const char *p = mag_snapshot_stream_reader_meta(m_reader, &len);
       return std::string_view {p, static_cast<std::size_t>(len)};
     }
 
-    [[nodiscard]] uint64_t blob_len() const { require_open(); return mag_snapshot_stream_reader_blob_len(m_reader); }
-    [[nodiscard]] uint32_t version() const { require_open(); return mag_snapshot_stream_reader_version(m_reader); }
+    [[nodiscard]] mag_u64_t blob_len() const { require_open(); return mag_snapshot_stream_reader_blob_len(m_reader); }
+    [[nodiscard]] mag_u32_t version() const { require_open(); return mag_snapshot_stream_reader_version(m_reader); }
 
-    [[nodiscard]] mag_tensor_t *borrow(uint64_t offset, uint64_t size, int dtype, const std::vector<int64_t> &shape) {
+    [[nodiscard]] mag_tensor_t *borrow(mag_u64_t offset, mag_u64_t size, mag_i32_t dtype, const std::vector<mag_i64_t> &shape) {
       require_open();
       mag_tensor_t *out = nullptr;
       mag_error_t err {};
@@ -122,7 +122,7 @@ namespace mag::bindings {
           offset,
           size,
           static_cast<mag_dtype_t>(dtype),
-          static_cast<int64_t>(shape.size()),
+          static_cast<mag_i64_t>(shape.size()),
           shape.empty() ? nullptr : shape.data()
         ),
         err
@@ -144,9 +144,9 @@ namespace mag::bindings {
   };
 
   void init_bindings_snapshot(nb::module_ &m) {
-    m.attr("_SNAPSHOT_TBLOB_ALIGN") = static_cast<uint64_t>(MAG_SNAP_TENSOR_BLOB_ALIGN);
+    m.attr("_SNAPSHOT_TBLOB_ALIGN") = static_cast<mag_u64_t>(MAG_SNAP_TENSOR_BLOB_ALIGN);
     nb::class_<snapshot_stream_writer>(m, "SnapshotStreamWriter")
-      .def("__init__", [](snapshot_stream_writer *self, const std::string &filename, const std::string &meta, uint64_t data_len) -> void {
+      .def("__init__", [](snapshot_stream_writer *self, const std::string &filename, const std::string &meta, mag_u64_t data_len) -> void {
         nb::gil_scoped_release nogil;
         new (self) snapshot_stream_writer {filename, meta, data_len};
       }, "filename"_a, "meta"_a, "data_len"_a)
@@ -159,7 +159,7 @@ namespace mag::bindings {
             PyBuffer_Release(&view);
           });
           nb::gil_scoped_release nogil {};
-          self.write(view.buf, static_cast<uint64_t>(view.len));
+          self.write(view.buf, static_cast<mag_u64_t>(view.len));
       }, "chunk"_a)
       .def(
         "write_tensor",
@@ -169,7 +169,7 @@ namespace mag::bindings {
           mag_error_t err {};
           throw_if_error(invoke_no_gil([&] { return mag_tensor_sync(&err, *tensor); }), err); /* Sync first */
           const void *data = reinterpret_cast<const void *>(mag_tensor_data_ptr(*tensor));
-          auto nbytes = static_cast<uint64_t>(mag_tensor_numbytes(*tensor));
+          auto nbytes = static_cast<mag_u64_t>(mag_tensor_numbytes(*tensor));
           nb::gil_scoped_release nogil {};
           self.write(data, nbytes);
       }, "tensor"_a)
@@ -203,12 +203,12 @@ namespace mag::bindings {
         std::string_view meta = self.meta();
         return nb::str {meta.data(), meta.size()};
       }, "The metadata document, exactly as it was written.")
-      .def_prop_ro("blob_numbytes", [](const snapshot_stream_reader &self) -> uint64_t { return self.blob_len(); }, "Size of the data section.")
+      .def_prop_ro("blob_numbytes", [](const snapshot_stream_reader &self) -> mag_u64_t { return self.blob_len(); }, "Size of the data section.")
       .def_prop_ro("format_version", [](const snapshot_stream_reader &self) -> nb::tuple {
-        uint32_t v = self.version();
+        mag_u32_t v = self.version();
         return nb::make_tuple(mag_ver_major(v), mag_ver_minor(v), mag_ver_patch(v));
       }, "On disk format version as (major, minor, patch).")
-      .def("tensor", [](snapshot_stream_reader &self, uint64_t offset, uint64_t size, int dtype, const std::vector<int64_t> &shape) -> tensor_wrapper {
+      .def("tensor", [](snapshot_stream_reader &self, mag_u64_t offset, mag_u64_t size, mag_i32_t dtype, const std::vector<mag_i64_t> &shape) -> tensor_wrapper {
         return tensor_wrapper {self.borrow(offset, size, dtype, shape)};
       }, "offset"_a, "size"_a, "dtype"_a, "shape"_a, "Borrow one tensor out of the data section. Zero copy and read only.")
       .def("close", [](snapshot_stream_reader &self) -> void {

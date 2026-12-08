@@ -121,7 +121,7 @@ bool mag_mpmc_queue_try_pop(mag_mpmc_queue_t *q, void *out) {
   }
 }
 
-int64_t mag_mpmc_queue_size(mag_mpmc_queue_t *q) {
+mag_i64_t mag_mpmc_queue_size(mag_mpmc_queue_t *q) {
   return mag_atomic64_load(&q->head, MAG_MO_RELAXED) - mag_atomic64_load(&q->tail, MAG_MO_RELAXED);
 }
 

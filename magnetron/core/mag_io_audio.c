@@ -41,7 +41,7 @@ static const drmp3_allocation_callbacks mp3_alloc_hooks = {
   .onFree = &dr_lib_free,
 };
 
-mag_status_t mag_load_audio(mag_error_t *err, mag_tensor_t **out, mag_context_t *ctx, const char *file, uint32_t *out_sample_rate, mag_device_id_t device) {
+mag_status_t mag_load_audio(mag_error_t *err, mag_tensor_t **out, mag_context_t *ctx, const char *file, mag_u32_t *out_sample_rate, mag_device_id_t device) {
   if (mag_unlikely(out == NULL))
     return mag_set_error(err, MAG_ERR_PARAM, "load_audio: output tensor pointer must not be NULL.");
   if (mag_unlikely(ctx == NULL))
@@ -53,10 +53,10 @@ mag_status_t mag_load_audio(mag_error_t *err, mag_tensor_t **out, mag_context_t 
     return mag_set_error(err, MAG_ERR_PARAM, "load_audio: file '%s' has no extension.", file);
 
   mag_status_t stat = MAG_OK;
-  uint32_t c = 0;
-  uint32_t sample_rate = 0;
-  uint64_t frames = 0;
-  float *restrict samples = NULL;
+  mag_u32_t c = 0;
+  mag_u32_t sample_rate = 0;
+  mag_u64_t frames = 0;
+  mag_f32_t *restrict samples = NULL;
   mag_tensor_t *tensor = NULL;
   mag_tensor_t *transferred = NULL;
   enum {
@@ -69,12 +69,12 @@ mag_status_t mag_load_audio(mag_error_t *err, mag_tensor_t **out, mag_context_t 
   if (!strcmp(ext, ".wav")) {
     drwav_uint64 n = 0;
     samples = drwav_open_file_and_read_pcm_frames_f32(file, &c, &sample_rate, &n, &wav_alloc_hooks);
-    frames = (uint64_t)n;
+    frames = (mag_u64_t)n;
     fmt = AUDIO_WAV;
   } else if (!strcmp(ext, ".flac")) {
     drflac_uint64 n = 0;
     samples = drflac_open_file_and_read_pcm_frames_f32(file, &c, &sample_rate, &n, &flac_alloc_hooks);
-    frames = (uint64_t)n;
+    frames = (mag_u64_t)n;
     fmt = AUDIO_FLAC;
   } else if (!strcmp(ext, ".mp3")) {
     drmp3_config cfg;
@@ -83,7 +83,7 @@ mag_status_t mag_load_audio(mag_error_t *err, mag_tensor_t **out, mag_context_t 
     if (samples) {
       c = cfg.channels;
       sample_rate = cfg.sampleRate;
-      frames = (uint64_t)n;
+      frames = (mag_u64_t)n;
     }
     fmt = AUDIO_MP3;
   } else {
@@ -107,15 +107,15 @@ mag_status_t mag_load_audio(mag_error_t *err, mag_tensor_t **out, mag_context_t 
     goto cleanup;
   }
 
-  stat = mag_empty(err, &tensor, ctx, MAG_DTYPE_FLOAT32, 2, (int64_t[2]){(int64_t)c, (int64_t)frames}, mag_device(CPU, 0));
+  stat = mag_empty(err, &tensor, ctx, MAG_DTYPE_FLOAT32, 2, (mag_i64_t[2]){(mag_i64_t)c, (mag_i64_t)frames}, mag_device(CPU, 0));
   if (mag_iserr(stat))
     goto cleanup;
 
-  float *restrict dst = (float *)mag_tensor_data_ptr_mut(tensor);
+  mag_f32_t *restrict dst = (mag_f32_t *)mag_tensor_data_ptr_mut(tensor);
 
   /* (T,C) interleaved -> (C,T) planar */
-  for (uint64_t k=0; k < c; ++k)
-    for (uint64_t t=0; t < frames; ++t)
+  for (mag_u64_t k=0; k < c; ++k)
+    for (mag_u64_t t=0; t < frames; ++t)
       dst[t + frames*k] = samples[k + c*t];
 
   switch (fmt) {
@@ -151,7 +151,7 @@ cleanup:
   return stat;
 }
 
-mag_status_t mag_save_audio(mag_error_t *err, mag_tensor_t *tensor, const char *file, uint32_t sample_rate) {
+mag_status_t mag_save_audio(mag_error_t *err, mag_tensor_t *tensor, const char *file, mag_u32_t sample_rate) {
   if (mag_unlikely(tensor == NULL))
     return mag_set_error(err, MAG_ERR_PARAM, "save_audio: tensor must not be NULL.");
   if (mag_unlikely(file == NULL))
@@ -176,7 +176,7 @@ mag_status_t mag_save_audio(mag_error_t *err, mag_tensor_t *tensor, const char *
   mag_status_t stat = MAG_OK;
   mag_tensor_t *host = NULL;
   mag_tensor_t *contig = NULL;
-  float *samples = NULL;
+  mag_f32_t *samples = NULL;
   bool wav_open = false;
   drwav wav;
   memset(&wav, 0, sizeof(wav));
@@ -191,12 +191,12 @@ mag_status_t mag_save_audio(mag_error_t *err, mag_tensor_t *tensor, const char *
   mag_tensor_decref(host);
   host = NULL;
 
-  int64_t c = contig->meta.coords.shape[0];
-  int64_t frames = contig->meta.coords.shape[1];
+  mag_i64_t c = contig->meta.coords.shape[0];
+  mag_i64_t frames = contig->meta.coords.shape[1];
 
   stat = mag_sto_sync_barrier_r(err, contig->storage); /* Sync before reading */
   if (mag_iserr(stat)) goto cleanup;
-  const float *restrict src = (const float *)mag_tensor_data_ptr(contig);
+  const mag_f32_t *restrict src = (const mag_f32_t *)mag_tensor_data_ptr(contig);
 
   size_t n = (size_t)c * (size_t)frames;
   samples = (*mag_try_alloc)(NULL, n*sizeof(*samples), 0);
@@ -206,8 +206,8 @@ mag_status_t mag_save_audio(mag_error_t *err, mag_tensor_t *tensor, const char *
   }
 
   /* (C,T) planar -> (T,C) interleaved */
-  for (int64_t k=0; k < c; ++k)
-    for (int64_t t=0; t < frames; ++t)
+  for (mag_i64_t k=0; k < c; ++k)
+    for (mag_i64_t t=0; t < frames; ++t)
       samples[k + c*t] = fminf(fmaxf(src[t + frames*k], -1.0f), 1.0f);
 
   drwav_data_format fmt = {0};
@@ -228,7 +228,7 @@ mag_status_t mag_save_audio(mag_error_t *err, mag_tensor_t *tensor, const char *
   wav_open = false;
 
   if (mag_unlikely(written != (drwav_uint64)frames)) {
-    stat = mag_set_error(err, MAG_ERR_IMAGE, "save_audio: wrote %" PRIu64 " of %" PRIu64 " WAV frames.", (uint64_t)written, (uint64_t)frames);
+    stat = mag_set_error(err, MAG_ERR_IMAGE, "save_audio: wrote %" PRIu64 " of %" PRIu64 " WAV frames.", (mag_u64_t)written, (mag_u64_t)frames);
     goto cleanup;
   }
 

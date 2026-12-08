@@ -26,7 +26,7 @@ static cpu_set_t mag_query_numa_affinity(void) {
   cpu_set_t cpuset;
   pthread_t thread = pthread_self();
   CPU_ZERO(&cpuset);
-  int ret = pthread_getaffinity_np(thread, sizeof(cpu_set_t), &cpuset);
+  mag_i32_t ret = pthread_getaffinity_np(thread, sizeof(cpu_set_t), &cpuset);
   if (mag_unlikely(ret)) {
     CPU_ZERO(&cpuset);
     mag_log_warn("pthread_getaffinity_np() failed: %s", strerror(ret));
@@ -35,7 +35,7 @@ static cpu_set_t mag_query_numa_affinity(void) {
 }
 
 #else
-static int mag_query_numa_affinity(void) {
+static mag_i32_t mag_query_numa_affinity(void) {
    return 0; /* TODO */
 }
 #endif
@@ -46,7 +46,7 @@ bool mag_numa_init(mag_numa_node_controller_t *nodes, mag_numa_strategy_t strate
   nodes->strategy = strategy;
   nodes->cpuset = mag_query_numa_affinity();
 #ifdef __gnu_linux__
-  int ret;
+  mag_i32_t ret;
   char pathbuf[512];
   struct stat st;
   while (nodes->num_nodes < MAG_NUMA_PROBE_MAX_NODES) {
@@ -83,14 +83,14 @@ bool mag_numa_init(mag_numa_node_controller_t *nodes, mag_numa_strategy_t strate
     mag_numa_destroy(nodes);
     return true;
   }
-  uint32_t num_assigned = 0;
-  for (uint32_t i=0; i < nodes->num_nodes; ++i) {
+  mag_u32_t num_assigned = 0;
+  for (mag_u32_t i=0; i < nodes->num_nodes; ++i) {
     mag_numa_node_t *node = nodes->nodes+i;
     mag_log_debug("CPUs on node %u:", i);
     if (mag_unlikely(mag_log_level() == MAG_LOG_LEVEL_DEBUG)) putchar('\t');
     node->cpus = nodes->cpu_ids+num_assigned;
     node->num_cpus = 0;
-    for (uint32_t k=0; k < nodes->num_cpus && num_assigned < nodes->num_cpus; ++k) {
+    for (mag_u32_t k=0; k < nodes->num_cpus && num_assigned < nodes->num_cpus; ++k) {
       ret = snprintf(pathbuf, sizeof(pathbuf), "/sys/devices/system/node/node%u/cpu%u", i, k);
       if (mag_unlikely(!(ret > 0 && (unsigned)ret < sizeof(pathbuf)))) {
         mag_numa_destroy(nodes);
@@ -133,11 +133,11 @@ bool mag_numa_is_numa(const mag_numa_node_controller_t *nodes) {
   return nodes->num_nodes > 1;
 }
 
-void mag_numa_pin_thread_affinity(mag_numa_node_controller_t *nodes, uint32_t id) {
+void mag_numa_pin_thread_affinity(mag_numa_node_controller_t *nodes, mag_u32_t id) {
   if (!mag_numa_is_numa(nodes)) return;
 #ifdef __gnu_linux__
-  uint32_t node_num=0;
-  int ret;
+  mag_u32_t node_num=0;
+  mag_i32_t ret;
   size_t setsize = CPU_ALLOC_SIZE(nodes->num_cpus);
   switch(nodes->strategy) {
     case MAG_NUMA_STRATEGY_DISTRIBUTE: node_num = id % nodes->num_nodes; break;
@@ -163,7 +163,7 @@ void mag_numa_pin_thread_affinity(mag_numa_node_controller_t *nodes, uint32_t id
 void mag_numa_clear_thread_affinity(mag_numa_node_controller_t *nodes) {
   if (!mag_numa_is_numa(nodes)) return;
 #ifdef __gnu_linux__
-  int ret = pthread_setaffinity_np(pthread_self(), sizeof(nodes->cpuset), &nodes->cpuset);
+  mag_i32_t ret = pthread_setaffinity_np(pthread_self(), sizeof(nodes->cpuset), &nodes->cpuset);
   if (mag_unlikely(ret)) {
     mag_log_warn("pthread_setaffinity_np() failed: %s", strerror(ret));
   }

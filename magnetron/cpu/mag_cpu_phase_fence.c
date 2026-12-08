@@ -20,8 +20,8 @@ void mag_worker_gate_init(mag_worker_gate_t *gate) {
   gate->phase = gate->parked = 0;
 }
 
-void mag_worker_gate_wait(mag_worker_gate_t *gate, int32_t *pha, mag_spin_ctrl_t *spin) {
-  int32_t p = *pha;
+void mag_worker_gate_wait(mag_worker_gate_t *gate, mag_i32_t *pha, mag_spin_ctrl_t *spin) {
+  mag_i32_t p = *pha;
   mag_spin_timer_t timer = mag_spin_timer_start(spin);
   bool parked = false;
   while (mag_atomic32_load(&gate->phase, MAG_MO_ACQUIRE) == p) {
@@ -47,7 +47,7 @@ void mag_phase_fence_init(mag_phase_fence_t *fence) {
   fence->remaining = fence->master_parked = 0;
 }
 
-void mag_phase_fence_arm(mag_phase_fence_t *fence, int32_t workers_active) {
+void mag_phase_fence_arm(mag_phase_fence_t *fence, mag_i32_t workers_active) {
   mag_atomic32_store(&fence->remaining, workers_active, MAG_MO_RELAXED); /* Ordered before the gates open by their SEQ_CST RMW */
 }
 
@@ -60,7 +60,7 @@ void mag_phase_fence_done(mag_phase_fence_t *fence) {
 void mag_phase_fence_barrier(mag_phase_fence_t *fence, mag_spin_ctrl_t *spin) {
   mag_spin_timer_t timer = mag_spin_timer_start(spin);
   bool parked = false;
-  int32_t val;
+  mag_i32_t val;
   while ((val = mag_atomic32_load(&fence->remaining, MAG_MO_ACQUIRE)) != 0) {
     if (mag_likely(!mag_spin_timer_expired(&timer))) continue;
     parked = true;

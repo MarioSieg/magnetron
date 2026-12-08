@@ -25,14 +25,14 @@ typedef enum {
 } mag_map_mode_t;
 
 typedef struct mag_mapped_file_t {
-  uint8_t *map;
+  mag_u8_t *map;
   size_t fs;
   bool writable;
 #ifdef _WIN32
   void *hfile;
   void *hmap;
 #else
-  int fd;
+  mag_i32_t fd;
 #endif
 } mag_mapped_file_t;
 

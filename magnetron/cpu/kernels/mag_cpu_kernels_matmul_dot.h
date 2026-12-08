@@ -11,11 +11,11 @@
 
 static MAG_HOTPROC void mag_matmul_dot_impl(
   mag_dtype_t dtype,
-  int64_t ti,
-  int64_t N,
+  mag_i64_t ti,
+  mag_i64_t N,
   void *pr,
-  const void *px, int64_t sx,
-  const void *py, int64_t sy
+  const void *px, mag_i64_t sx,
+  const void *py, mag_i64_t sy
 ) {
   if (ti != 0) return;
   if (sx == 1 && sy == 1) (*mag_mm_lut_rowdot[dtype])(1, N, pr, px, 0, py); /* Contig fast path */
@@ -29,8 +29,8 @@ static MAG_HOTPROC void mag_matmul_dot(const mag_kernel_payload_t *payload) {
   void *pr = (void *)mag_tensor_data_ptr_mut(r);
   const void *px = (const void *)mag_tensor_data_ptr(x);
   const void *py = (const void *)mag_tensor_data_ptr(y);
-  int64_t sx = x->meta.coords.strides[0];
-  int64_t sy = y->meta.coords.strides[0];
-  int64_t N = x->meta.coords.shape[0];
+  mag_i64_t sx = x->meta.coords.strides[0];
+  mag_i64_t sy = y->meta.coords.strides[0];
+  mag_i64_t N = x->meta.coords.shape[0];
   mag_matmul_dot_impl(r->meta.dtype, payload->thread_idx, N, pr, px, sx, py, sy);
 }

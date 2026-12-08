@@ -64,8 +64,8 @@ mag_status_t mag_comm_init(
   mag_error_t *err,
   mag_context_t *ctx,
   mag_communicator_t **out_comm,
-  uint32_t rank,
-  uint32_t size,
+  mag_u32_t rank,
+  mag_u32_t size,
   const char *backend,
   const mag_comm_backend_desc_t *backend_desc
 ) {
@@ -76,9 +76,9 @@ void mag_comm_destroy(mag_communicator_t *comm) {
 
 }
 
-uint32_t mag_comm_rank(mag_communicator_t *comm) { return comm->rank; }
+mag_u32_t mag_comm_rank(mag_communicator_t *comm) { return comm->rank; }
 
-uint32_t mag_comm_size(mag_communicator_t *comm) { return comm->size; }
+mag_u32_t mag_comm_size(mag_communicator_t *comm) { return comm->size; }
 
 const char *mag_comm_backend_name(mag_communicator_t *comm) { return comm->com_ops->backend_name; }
 
@@ -94,7 +94,7 @@ mag_status_t mag_comm_broadcast(
   mag_error_t *err,
   mag_communicator_t *comm,
   mag_tensor_t *tensor,
-  uint32_t root
+  mag_u32_t root
 ) {
   mag_comm_interface_verify(err, comm, broadcast);
   mag_comm_interface_verify_tensor(err, tensor, broadcast);
@@ -108,7 +108,7 @@ mag_status_t mag_comm_reduce(
   mag_error_t *err,
   mag_communicator_t *comm,
   mag_tensor_t *tensor,
-  uint32_t root,
+  mag_u32_t root,
   mag_reduce_op_t red
 ) {
   mag_comm_interface_verify(err, comm, reduce);
@@ -187,7 +187,7 @@ static mag_status_t mag_comm_a2av_verify_meta(mag_error_t *err, mag_communicator
     return mag_set_error(err, MAG_ERR_PARAM, "all_to_all_v: %s must have dtype uint64, got %s", name, mag_type_trait(mag_tensor_type(t))->name);
   if (mag_unlikely(mag_tensor_rank(t) != 1))
     return mag_set_error(err, MAG_ERR_PARAM, "all_to_all_v: %s must be 1-D, got rank %" PRIi64, name, mag_tensor_rank(t));
-  if (mag_unlikely(mag_tensor_numel(t) != (int64_t)comm->size))
+  if (mag_unlikely(mag_tensor_numel(t) != (mag_i64_t)comm->size))
     return mag_set_error(err, MAG_ERR_PARAM, "all_to_all_v: %s must have one entry per rank (%u), got %" PRIi64, name, comm->size, mag_tensor_numel(t));
   if (mag_unlikely(!mag_tensor_is_contiguous(t)))
     return mag_set_error(err, MAG_ERR_PARAM, "all_to_all_v: %s must be contiguous", name);
@@ -205,13 +205,13 @@ static mag_status_t mag_comm_a2av_bnd_chk(
   mag_communicator_t *comm,
   mag_tensor_t *counts,
   mag_tensor_t *offsets,
-  int64_t numel,
+  mag_i64_t numel,
   const char *buf_name
 ) {
-  const uint64_t *c = (const uint64_t *)mag_tensor_data_ptr(counts);
-  const uint64_t *o = (const uint64_t *)mag_tensor_data_ptr(offsets);
-  uint64_t lim = (uint64_t)numel;
-  for (uint32_t j=0; j < comm->size; ++j) {
+  const mag_u64_t *c = (const mag_u64_t *)mag_tensor_data_ptr(counts);
+  const mag_u64_t *o = (const mag_u64_t *)mag_tensor_data_ptr(offsets);
+  mag_u64_t lim = (mag_u64_t)numel;
+  for (mag_u32_t j=0; j < comm->size; ++j) {
     if (mag_unlikely(o[j] > lim || c[j] > lim-o[j]))
       return mag_set_error(
         err,
@@ -254,7 +254,7 @@ mag_status_t mag_comm_send(
   mag_error_t *err,
   mag_communicator_t *comm,
   mag_tensor_t *tensor,
-  uint32_t dst
+  mag_u32_t dst
 ) {
   mag_comm_interface_verify(err, comm, send);
   mag_comm_interface_verify_tensor(err, tensor, send);
@@ -268,7 +268,7 @@ mag_status_t mag_comm_recv(
   mag_error_t *err,
   mag_communicator_t *comm,
   mag_tensor_t *tensor,
-  uint32_t src
+  mag_u32_t src
 ) {
   mag_comm_interface_verify(err, comm, recv);
   mag_comm_interface_verify_tensor(err, tensor, recv);

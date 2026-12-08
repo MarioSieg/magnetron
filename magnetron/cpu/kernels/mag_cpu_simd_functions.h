@@ -30,8 +30,8 @@ static MAG_AINLINE mag_vf32_t mag_vf32_exp(mag_vf32_t x) {
   mag_vmask32_t c = mag_vf32_cmpgt(mag_vf32_abs(n), mag_vf32_splat(126.0f));
   mag_vf32_t fast = mag_vf32_fmadd(k, j, k);
   if (!mag_vmask32_any(c)) return fast;
-  mag_vi32_t d = mag_vi32_and(mag_vi32_from_vmask32(mag_vf32_cmple(n, mag_vf32_zero())), mag_vi32_splat((int32_t)0x82000000u));
-  mag_vf32_t s1 = mag_vf32_reinterpret_from_vi32(mag_vi32_add(d, mag_vi32_splat((int32_t)0x7f000000u)));
+  mag_vi32_t d = mag_vi32_and(mag_vi32_from_vmask32(mag_vf32_cmple(n, mag_vf32_zero())), mag_vi32_splat((mag_i32_t)0x82000000u));
+  mag_vf32_t s1 = mag_vf32_reinterpret_from_vi32(mag_vi32_add(d, mag_vi32_splat((mag_i32_t)0x7f000000u)));
   mag_vf32_t s2 = mag_vf32_reinterpret_from_vi32(mag_vi32_sub(e, d));
   mag_vmask32_t extreme = mag_vf32_cmpgt(mag_vf32_abs(n), mag_vf32_splat(192.0f));
   mag_vf32_t medium = mag_vf32_mul(mag_vf32_fmadd(s2, j, s2), s1);
@@ -75,7 +75,7 @@ static MAG_AINLINE mag_vf32_t mag_vf32_erf(mag_vf32_t x) {
   r = mag_vf32_fmadd(r, t, mag_vf32_splat(-1.28717512e-1f));
   r = mag_vf32_fmadd(r, t, mag_vf32_sub(mag_vf32_zero(), t));
   r = mag_vf32_sub(mag_vf32_splat(1.0f), mag_vf32_exp(r));
-  mag_vf32_t sign = mag_vf32_and(x, mag_vf32_reinterpret_from_vi32(mag_vi32_splat((int32_t)0x80000000u)));
+  mag_vf32_t sign = mag_vf32_and(x, mag_vf32_reinterpret_from_vi32(mag_vi32_splat((mag_i32_t)0x80000000u)));
   return mag_vf32_blend(big, mag_vf32_or(r, sign), small);
 }
 
@@ -101,8 +101,8 @@ static MAG_AINLINE void mag_vf32_sincos(mag_vf32_t x, mag_vf32_t *s, mag_vf32_t 
   mag_vf32_t x0 = x;
   mag_vi32_t v2 = mag_vi32_splat(2), v4 = mag_vi32_splat(4);
   mag_vf32_t sign_bit_sin = x;
-  x = mag_vf32_and(x, mag_vf32_reinterpret_from_vi32(mag_vi32_splat((int32_t)~0x80000000u)));
-  sign_bit_sin = mag_vf32_and(sign_bit_sin, mag_vf32_reinterpret_from_vi32(mag_vi32_splat((int32_t)0x80000000u)));
+  x = mag_vf32_and(x, mag_vf32_reinterpret_from_vi32(mag_vi32_splat((mag_i32_t)~0x80000000u)));
+  sign_bit_sin = mag_vf32_and(sign_bit_sin, mag_vf32_reinterpret_from_vi32(mag_vi32_splat((mag_i32_t)0x80000000u)));
   mag_vf32_t y = mag_vf32_mul(x, mag_vf32_splat(1.27323954473516f));
   mag_vi32_t imm2 = mag_vf32_trunc_to_vi32(y);
   imm2 = mag_vi32_add(imm2, mag_vi32_splat(1));
@@ -136,11 +136,11 @@ static MAG_AINLINE void mag_vf32_sincos(mag_vf32_t x, mag_vf32_t *s, mag_vf32_t 
   *c = mag_vf32_xor(cc, sign_bit_cos);
   mag_vmask32_t big = mag_vf32_cmpge(mag_vf32_abs(x0), mag_vf32_splat(8192.0f)); /* 3 term Cody-Waite reduction */
   if (mag_unlikely(mag_vmask32_any(big))) {
-    float xs[MAG_VF32_LANES], sv[MAG_VF32_LANES], cv[MAG_VF32_LANES];
+    mag_f32_t xs[MAG_VF32_LANES], sv[MAG_VF32_LANES], cv[MAG_VF32_LANES];
     mag_vf32_storeu(xs, x0);
     mag_vf32_storeu(sv, *s);
     mag_vf32_storeu(cv, *c);
-    for (int64_t i=0; i < MAG_VF32_LANES; ++i) {
+    for (mag_i64_t i=0; i < MAG_VF32_LANES; ++i) {
       if (fabsf(xs[i]) >= 8192.0f) {
         sv[i] = sinf(xs[i]);
         cv[i] = cosf(xs[i]);
@@ -262,8 +262,8 @@ static MAG_AINLINE mag_vf32_t mag_vf32_exp2(mag_vf32_t x) {
   mag_vmask32_t c = mag_vf32_cmpgt(mag_vf32_abs(n), mag_vf32_splat(126.0f));
   mag_vf32_t fast = mag_vf32_fmadd(k, j, k);
   if (!mag_vmask32_any(c)) return fast;
-  mag_vi32_t d = mag_vi32_and(mag_vi32_from_vmask32(mag_vf32_cmple(n, mag_vf32_zero())), mag_vi32_splat((int32_t)0x82000000u));
-  mag_vf32_t s1 = mag_vf32_reinterpret_from_vi32(mag_vi32_add(d, mag_vi32_splat((int32_t)0x7f000000u)));
+  mag_vi32_t d = mag_vi32_and(mag_vi32_from_vmask32(mag_vf32_cmple(n, mag_vf32_zero())), mag_vi32_splat((mag_i32_t)0x82000000u));
+  mag_vf32_t s1 = mag_vf32_reinterpret_from_vi32(mag_vi32_add(d, mag_vi32_splat((mag_i32_t)0x7f000000u)));
   mag_vf32_t s2 = mag_vf32_reinterpret_from_vi32(mag_vi32_sub(e, d));
   mag_vmask32_t extreme = mag_vf32_cmpgt(mag_vf32_abs(n), mag_vf32_splat(192.0f));
   mag_vf32_t medium = mag_vf32_mul(mag_vf32_fmadd(s2, j, s2), s1);
@@ -528,7 +528,7 @@ static MAG_AINLINE mag_vf32_t mag_vf32_erfc(mag_vf32_t x) {
   g2 = mag_vf32_fmadd(g2, y, mag_vf32_splat(5.641895533e-01f));
   g2 = mag_vf32_mul(g2, ri);
   mag_vf32_t g = mag_vf32_blend(lo2, g1, g2);
-  mag_vf32_t ah = mag_vf32_and(ac, mag_vf32_reinterpret_from_vi32(mag_vi32_splat((int32_t)0xfffff000u)));
+  mag_vf32_t ah = mag_vf32_and(ac, mag_vf32_reinterpret_from_vi32(mag_vi32_splat((mag_i32_t)0xfffff000u)));
   mag_vf32_t hi = mag_vf32_mul(ah, ah);
   mag_vf32_t lo = mag_vf32_mul(mag_vf32_sub(ac, ah), mag_vf32_add(ac, ah));
   mag_vf32_t magic = mag_vf32_splat(0x1.8p23f);
@@ -583,21 +583,21 @@ static MAG_AINLINE mag_vf32_t mag_vf32_max_nan(mag_vf32_t a, mag_vf32_t b) {
   return mag_vf32_blend(mag_vf32_cmpunord(a, b), mag_vf32_add(a, b), mag_vf32_max(a, b));
 }
 
-static MAG_AINLINE float mag_vf32_reduce_min_nan(mag_vf32_t v) {
+static MAG_AINLINE mag_f32_t mag_vf32_reduce_min_nan(mag_vf32_t v) {
   if (mag_likely(!mag_vmask32_any(mag_vf32_cmpunord(v, v)))) return mag_vf32_reduce_min(v);
-  float lanes[MAG_VF32_LANES];
+  mag_f32_t lanes[MAG_VF32_LANES];
   mag_vf32_storeu(lanes, v);
-  float r = lanes[0];
-  for (int64_t l=1; l < MAG_VF32_LANES; ++l) r = mag_fminf_nan(r, lanes[l]);
+  mag_f32_t r = lanes[0];
+  for (mag_i64_t l=1; l < MAG_VF32_LANES; ++l) r = mag_fminf_nan(r, lanes[l]);
   return r;
 }
 
-static MAG_AINLINE float mag_vf32_reduce_max_nan(mag_vf32_t v) {
+static MAG_AINLINE mag_f32_t mag_vf32_reduce_max_nan(mag_vf32_t v) {
   if (mag_likely(!mag_vmask32_any(mag_vf32_cmpunord(v, v)))) return mag_vf32_reduce_max(v);
-  float lanes[MAG_VF32_LANES];
+  mag_f32_t lanes[MAG_VF32_LANES];
   mag_vf32_storeu(lanes, v);
-  float r = lanes[0];
-  for (int64_t l=1; l < MAG_VF32_LANES; ++l) r = mag_fmaxf_nan(r, lanes[l]);
+  mag_f32_t r = lanes[0];
+  for (mag_i64_t l=1; l < MAG_VF32_LANES; ++l) r = mag_fmaxf_nan(r, lanes[l]);
   return r;
 }
 
@@ -629,24 +629,24 @@ static MAG_AINLINE mag_vf32_t mag_vf32_sgn(mag_vf32_t x) {
 
 static MAG_AINLINE mag_vf32_t mag_vf32_swiglu(mag_vf32_t x, mag_vf32_t y) { return mag_vf32_mul(mag_vf32_silu(x), y); }
 
-static MAG_AINLINE float mag_floordivf(float x, float y) {
+static MAG_AINLINE mag_f32_t mag_floordivf(mag_f32_t x, mag_f32_t y) {
   if (y == 0.f) return x/y;
-  float mod = fmodf(x, y);
-  float div = (x - mod)/y;
+  mag_f32_t mod = fmodf(x, y);
+  mag_f32_t div = (x - mod)/y;
   if (mod != 0.f && (y < 0.f) != (mod < 0.f)) div -= 1.f;
   if (div == 0.f) return copysignf(0.f, x/y);
-  float fl = floorf(div);
+  mag_f32_t fl = floorf(div);
   if (div - fl > .5f) fl += 1.f;
   return fl;
 }
 
 #define mag_vf32_scalar_fallback2(F, x, y) ({ \
-  float xsto[MAG_VF32_LANES]; \
-  float ysto[MAG_VF32_LANES]; \
-  float rsto[MAG_VF32_LANES]; \
+  mag_f32_t xsto[MAG_VF32_LANES]; \
+  mag_f32_t ysto[MAG_VF32_LANES]; \
+  mag_f32_t rsto[MAG_VF32_LANES]; \
   mag_vf32_storeu(xsto, (x)); \
   mag_vf32_storeu(ysto, (y)); \
-  for (int l=0; l < MAG_VF32_LANES; ++l) rsto[l] = F(xsto[l], ysto[l]); \
+  for (mag_i32_t l=0; l < MAG_VF32_LANES; ++l) rsto[l] = F(xsto[l], ysto[l]); \
   mag_vf32_loadu(rsto); \
 })
 

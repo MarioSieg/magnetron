@@ -23,7 +23,7 @@ static mag_status_t mag_au_state_dtor(void *p) {
     mag_rc_decref(au->grad);
     au->grad = NULL;
   }
-  for (uint32_t i=0; i < au->num_in; ++i) {
+  for (mag_u32_t i=0; i < au->num_in; ++i) {
     if (au->in[i])
       mag_rc_decref(au->in[i]);
     if (au->in_nodes[i])
@@ -72,20 +72,20 @@ mag_au_state_t *mag_au_state_lazy_alloc(mag_au_state_t **au, mag_context_t *ctx)
   return state;
 }
 
-bool mag_au_state_reserve_more_input_cap(mag_au_state_t *au,uint32_t extra) {
-  if (mag_unlikely(extra > UINT32_MAX-au->num_in)) return false;
-  uint32_t len = au->num_in + extra;
+bool mag_au_state_reserve_more_input_cap(mag_au_state_t *au,mag_u32_t extra) {
+  if (mag_unlikely(extra > MAG_U32_MAX-au->num_in)) return false;
+  mag_u32_t len = au->num_in + extra;
   if (len <= au->cap_in) return true;
-  uint32_t cap = au->cap_in;
+  mag_u32_t cap = au->cap_in;
   for (; cap < len; cap<<=1) {
-    if (cap > (UINT32_MAX>>1)) {
+    if (cap > (MAG_U32_MAX>>1)) {
       cap = len;
       break;
     }
   }
   mag_tensor_t **re_in;
   mag_au_state_t **re_au;
-  uint64_t *re_v;
+  mag_u64_t *re_v;
   if (au->in == au->in_intrusive) { /* Transition from inline storage to heap */
     re_in = (*mag_try_alloc)(NULL, sizeof(*re_in)*cap, 0);
     if (mag_unlikely(!re_in)) return false;
@@ -133,9 +133,9 @@ bool mag_au_state_set_input(mag_au_state_t *au, mag_tensor_t *x) {
   return true;
 }
 
-uint64_t mag_tensor_current_version(const mag_tensor_t *t) {
+mag_u64_t mag_tensor_current_version(const mag_tensor_t *t) {
   if (t->meta.flags & MAG_TFLAG_IS_VIEW) t = t->view_meta->base;
-  return (uint64_t)mag_atomic64_load((mag_atomic64_t *)&t->version, MAG_MO_RELAXED);
+  return (mag_u64_t)mag_atomic64_load((mag_atomic64_t *)&t->version, MAG_MO_RELAXED);
 }
 
 bool mag_au_state_output_is_valid(const mag_au_state_t *node) {
@@ -157,7 +157,7 @@ mag_status_t mag_tensor_retain_grad(mag_error_t *err, mag_tensor_t *tensor) {
 }
 
 void mag_au_state_clear_inputs(mag_au_state_t *au) {
-  for (uint32_t i=0; i < au->num_in; ++i) {
+  for (mag_u32_t i=0; i < au->num_in; ++i) {
     if (au->in[i]) mag_rc_decref(au->in[i]);
     au->in[i] = NULL;
     if (au->in_nodes[i]) mag_rc_decref(au->in_nodes[i]);
@@ -260,7 +260,7 @@ mag_status_t mag_tensor_backward(mag_error_t *err, mag_tensor_t *root) {
     if (grad_was_on) mag_ctx_grad_recorder_start(ctx);
     return mag_set_error(err, MAG_ERR_OOM, "autograd: failed to allocate traversal stack.");
   }
-  int64_t topo_epoch = 0;
+  mag_i64_t topo_epoch = 0;
   stat = mag_topo_sort(err, root->au_state, &topo_stack, post_order, &topo_epoch);
   mag_tensor_t *grads_intrusive[MAG_AU_STATE_INTRUSIVE_STORAGE_NUM];
   mag_tensor_t **grads_dyn = NULL;
@@ -280,7 +280,7 @@ mag_status_t mag_tensor_backward(mag_error_t *err, mag_tensor_t *root) {
     }
     bool recompute = mag_op_trait(node->op)->flags&MAG_OP_FLAG_GRAD_READS_OUT && !mag_au_state_output_is_valid(node);
     if (mag_op_trait(node->op)->flags&MAG_OP_FLAG_GRAD_READS_IN || recompute) {
-      for (uint32_t j=0; j < node->num_in; ++j) {
+      for (mag_u32_t j=0; j < node->num_in; ++j) {
         mag_tensor_t *input = node->in[j];
         if (!recompute && !mag_op_backward_reads_input(node->op, node->in, node->num_in, j)) continue;
         if (mag_unlikely(input && mag_tensor_current_version(input) != node->in_versions[j])) {
@@ -290,7 +290,7 @@ mag_status_t mag_tensor_backward(mag_error_t *err, mag_tensor_t *root) {
       }
     }
     mag_tensor_t **grads;
-    uint32_t num_in;
+    mag_u32_t num_in;
     if (meta->in == MAG_OP_INOUT_DYN) {
       num_in = node->num_in;
     } else {
@@ -320,7 +320,7 @@ mag_status_t mag_tensor_backward(mag_error_t *err, mag_tensor_t *root) {
     stat = (*backward)(err, node, grads);
     if (mag_iserr(stat))
       goto cleanup;
-    for (uint32_t j=0; j < num_in; ++j) {
+    for (mag_u32_t j=0; j < num_in; ++j) {
       mag_tensor_t *input = node->in[j];
       mag_au_state_t *inode = node->in_nodes[j];
       if (mag_unlikely(!input || !inode) || !(input->meta.flags & MAG_TFLAG_REQUIRES_GRAD))

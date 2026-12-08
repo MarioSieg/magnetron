@@ -37,12 +37,9 @@
 #endif
 #endif
 
-#include <float.h>
-#include <math.h>
-
 #define mag_cvt_nop(x) (x)
 #define mag_cvt_int_to_bool(x) (!!(x))
-#define mag_cvt_int32_to_int64(x) ((int32_t)(x))
+#define mag_cvt_int32_to_int64(x) ((mag_i32_t)(x))
 
 extern MAG_THREAD_LOCAL mag_scratch_arena_t mag_tls_arena; /* 4 MiB keep before decay */
 
@@ -64,32 +61,32 @@ extern MAG_THREAD_LOCAL mag_scratch_arena_t mag_tls_arena; /* 4 MiB keep before 
 #define mag_float32_to_float8_e4m3fn(x) (mag_float8_e4m3fn_from_float32_soft_fp(x)) /* No hardware acceleration here, use soft-fp conversions */
 #define mag_float8_e4m3fn_to_float32(x) (mag_float8_e4m3fn_to_float32_soft_fp(x)) /* No hardware acceleration here, use soft-fp conversions */
 
-#define mag_scalar_to_float32(s) ((float)mag_scalar_as_float64(s))
-#define mag_scalar_to_float16(s) mag_float32_to_float16((float)mag_scalar_as_float64(s))
-#define mag_scalar_to_bfloat16(s) mag_float32_to_bfloat16((float)mag_scalar_as_float64(s))
-#define mag_scalar_to_float8_e4m3fn(s) mag_float32_to_float8_e4m3fn((float)mag_scalar_as_float64(s))
-#define mag_scalar_to_uint8(s) ((uint8_t)mag_scalar_as_uint64(s))
-#define mag_scalar_to_int8(s) ((int8_t)mag_scalar_as_int64(s))
-#define mag_scalar_to_uint16(s) ((uint16_t)mag_scalar_as_uint64(s))
-#define mag_scalar_to_int16(s) ((int16_t)mag_scalar_as_int64(s))
-#define mag_scalar_to_uint32(s) ((uint32_t)mag_scalar_as_uint64(s))
-#define mag_scalar_to_int32(s) ((int32_t)mag_scalar_as_int64(s))
-#define mag_scalar_to_uint64(s) ((uint64_t)mag_scalar_as_uint64(s))
-#define mag_scalar_to_int64(s) ((int64_t)mag_scalar_as_int64(s))
+#define mag_scalar_to_float32(s) ((mag_f32_t)mag_scalar_as_float64(s))
+#define mag_scalar_to_float16(s) mag_float32_to_float16((mag_f32_t)mag_scalar_as_float64(s))
+#define mag_scalar_to_bfloat16(s) mag_float32_to_bfloat16((mag_f32_t)mag_scalar_as_float64(s))
+#define mag_scalar_to_float8_e4m3fn(s) mag_float32_to_float8_e4m3fn((mag_f32_t)mag_scalar_as_float64(s))
+#define mag_scalar_to_uint8(s) ((mag_u8_t)mag_scalar_as_uint64(s))
+#define mag_scalar_to_int8(s) ((mag_i8_t)mag_scalar_as_int64(s))
+#define mag_scalar_to_uint16(s) ((mag_u16_t)mag_scalar_as_uint64(s))
+#define mag_scalar_to_int16(s) ((mag_i16_t)mag_scalar_as_int64(s))
+#define mag_scalar_to_uint32(s) ((mag_u32_t)mag_scalar_as_uint64(s))
+#define mag_scalar_to_int32(s) ((mag_i32_t)mag_scalar_as_int64(s))
+#define mag_scalar_to_uint64(s) ((mag_u64_t)mag_scalar_as_uint64(s))
+#define mag_scalar_to_int64(s) ((mag_i64_t)mag_scalar_as_int64(s))
 
 #define mag_index_wrap_or_fail(name, g, size) \
   do { \
-    int64_t mag_idx_raw_ = (g); \
-    int64_t mag_idx_size_ = (size); \
+    mag_i64_t mag_idx_raw_ = (g); \
+    mag_i64_t mag_idx_size_ = (size); \
     if ((g) < 0) (g) += mag_idx_size_; \
-    if (mag_unlikely((uint64_t)(g) >= (uint64_t)mag_idx_size_)) \
+    if (mag_unlikely((mag_u64_t)(g) >= (mag_u64_t)mag_idx_size_)) \
       return mag_set_error(err, MAG_ERR_BOUNDS, name ": index %" PRIi64 " is out of bounds for dimension with size %" PRIi64 ".", mag_idx_raw_, mag_idx_size_); \
   } while (0)
 
 #include "mag_cpu_simd.h"
 #include "mag_cpu_simd_functions.h"
-#include "mag_cpu_simd_philox4x32.h"
 #include "mag_cpu_dtype_gen.h"
+#include "mag_cpu_simd_philox4x32.h"
 
 /* Order matters, do not touch */
 #include "mag_cpu_crc32c.h"
@@ -257,8 +254,8 @@ static void mag_impl_deinit(void) {
 void MAG_BLAS_SPECIALIZATION(mag_kernel_registry_t *registry) {
   registry->init = &mag_impl_init;
   registry->deinit = &mag_impl_deinit;
-  for (int i=0; i < MAG_OP__NUM; ++i) {
-    for (int j=0; j < MAG_DTYPE__NUM; ++j) {
+  for (mag_i32_t i=0; i < MAG_OP__NUM; ++i) {
+    for (mag_i32_t j=0; j < MAG_DTYPE__NUM; ++j) {
       registry->operators[i][j] = mag_lut_eval_kernels[i][j];
     }
   }

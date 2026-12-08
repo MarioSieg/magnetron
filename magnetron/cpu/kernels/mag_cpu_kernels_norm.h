@@ -9,7 +9,7 @@
 ** +---------------------------------------------------------------------+
 */
 
-#define mag_gen_rms_norm(T, TF, TO_F32, FROM_F32, LOAD, STORE) \
+#define mag_gen_rms_norm(TF, TO_F32, FROM_F32, LOAD, STORE) \
   static mag_status_t MAG_HOTPROC mag_rms_norm_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     const mag_command_t *cmd = payload->cmd; \
     mag_tensor_t *r = cmd->out[0]; \
@@ -19,39 +19,39 @@
     const mag_tensor_t *g = gated ? cmd->in[cmd->num_in-1] : NULL; \
     if (mag_unlikely(!mag_tensor_is_contiguous(x) || !mag_tensor_is_contiguous(r) || (w && !mag_tensor_is_contiguous(w)) || (g && !mag_tensor_is_contiguous(g)))) \
       return mag_set_error(err, MAG_ERR_KERNEL, "rms_norm: tensors must be contiguous."); \
-    int64_t numel = r->meta.numel; \
-    int64_t dim = r->meta.coords.shape[r->meta.coords.rank-1]; \
+    mag_i64_t numel = r->meta.numel; \
+    mag_i64_t dim = r->meta.coords.shape[r->meta.coords.rank-1]; \
     if (mag_unlikely(!numel || !dim)) return MAG_OK; \
-    T *br = (T *)mag_tensor_data_ptr_mut(r); \
-    const T *bx = (const T *)mag_tensor_data_ptr(x); \
-    const T *bw = w ? (const T *)mag_tensor_data_ptr(w) : NULL; \
-    const T *bg = g ? (const T *)mag_tensor_data_ptr(g) : NULL; \
-    float eps = (float)cmd->params->rms_norm.eps; \
-    float off = (float)cmd->params->rms_norm.weight_offset; \
-    float inv_dim = (float)cmd->params->rms_norm.sq_scale; \
-    int64_t rows = numel/dim; \
-    int64_t tc = payload->thread_num; \
-    int64_t ti = payload->thread_idx; \
-    int64_t rpt = (rows + tc - 1)/tc; \
-    int64_t ra = ti*rpt; \
-    int64_t rb = mag_vmin(ra + rpt, rows); \
+    mag_T(TF) *br = (mag_T(TF) *)mag_tensor_data_ptr_mut(r); \
+    const mag_T(TF) *bx = (const mag_T(TF) *)mag_tensor_data_ptr(x); \
+    const mag_T(TF) *bw = w ? (const mag_T(TF) *)mag_tensor_data_ptr(w) : NULL; \
+    const mag_T(TF) *bg = g ? (const mag_T(TF) *)mag_tensor_data_ptr(g) : NULL; \
+    mag_f32_t eps = (mag_f32_t)cmd->params->rms_norm.eps; \
+    mag_f32_t off = (mag_f32_t)cmd->params->rms_norm.weight_offset; \
+    mag_f32_t inv_dim = (mag_f32_t)cmd->params->rms_norm.sq_scale; \
+    mag_i64_t rows = numel/dim; \
+    mag_i64_t tc = payload->thread_num; \
+    mag_i64_t ti = payload->thread_idx; \
+    mag_i64_t rpt = (rows + tc - 1)/tc; \
+    mag_i64_t ra = ti*rpt; \
+    mag_i64_t rb = mag_vmin(ra + rpt, rows); \
     mag_vf32_t voff = mag_vf32_splat(off); \
-    for (int64_t ri=ra; ri < rb; ++ri) { \
-      const T *px = bx + ri*dim; \
-      const T *pg = bg ? bg + ri*dim : NULL; \
-      T *pr = br + ri*dim; \
-      int64_t i=0; \
+    for (mag_i64_t ri=ra; ri < rb; ++ri) { \
+      const mag_T(TF) *px = bx + ri*dim; \
+      const mag_T(TF) *pg = bg ? bg + ri*dim : NULL; \
+      mag_T(TF) *pr = br + ri*dim; \
+      mag_i64_t i=0; \
       mag_vf32_t vss = mag_vf32_zero(); \
       for (; i+MAG_VF32_LANES <= dim; i += MAG_VF32_LANES) { \
         mag_vf32_t v = LOAD(px + i); \
         vss = mag_vf32_add(vss, mag_vf32_mul(v, v)); \
       } \
-      float ss = mag_vf32_reduce_add(vss); \
+      mag_f32_t ss = mag_vf32_reduce_add(vss); \
       for (; i < dim; ++i) { \
-        float v = TO_F32(px[i]); \
+        mag_f32_t v = TO_F32(px[i]); \
         ss += v*v; \
       } \
-      float rs = 1.0f/sqrtf(ss*inv_dim + eps); \
+      mag_f32_t rs = 1.0f/sqrtf(ss*inv_dim + eps); \
       mag_vf32_t vrs = mag_vf32_splat(rs); \
       i=0; \
       if (pg) { \
@@ -61,7 +61,7 @@
           STORE(pr + i, mag_vf32_mul(v, mag_vf32_silu(LOAD(pg + i)))); \
         } \
         for (; i < dim; ++i) { \
-          float v = TO_F32(px[i])*rs; \
+          mag_f32_t v = TO_F32(px[i])*rs; \
           if (bw) v *= TO_F32(bw[i]) + off; \
           pr[i] = FROM_F32(v*mag_fn_silu_f32(TO_F32(pg[i]))); \
         } \
@@ -84,58 +84,58 @@ MAG_DTYPES_FLOAT_IO(mag_gen_rms_norm)
 
 #undef mag_gen_rms_norm
 
-#define mag_gen_softmax_simd(T, TF, TO_F32, FROM_F32, LOAD, STORE) \
+#define mag_gen_softmax_simd(TF, TO_F32, FROM_F32, LOAD, STORE) \
   static mag_status_t MAG_HOTPROC mag_softmax_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     mag_tensor_t *r = payload->cmd->out[0]; \
     const mag_tensor_t *x = payload->cmd->in[0]; \
     if (mag_unlikely(!(mag_tensor_is_contiguous(x)))) { \
       return mag_set_error(err, MAG_ERR_KERNEL, "softmax: input tensor must be contiguous."); \
     } \
-    T *br = (T *)mag_tensor_data_ptr_mut(r); \
-    const T *bx = (const T *)mag_tensor_data_ptr(x); \
-    int64_t rank = r->meta.coords.rank; \
-    int64_t numel = r->meta.numel; \
+    mag_T(TF) *br = (mag_T(TF) *)mag_tensor_data_ptr_mut(r); \
+    const mag_T(TF) *bx = (const mag_T(TF) *)mag_tensor_data_ptr(x); \
+    mag_i64_t rank = r->meta.coords.rank; \
+    mag_i64_t numel = r->meta.numel; \
     if (mag_unlikely(!numel)) return MAG_OK; \
-    int64_t sdim1 = payload->cmd->params ? payload->cmd->params->softmax.dim1 : 0; \
+    mag_i64_t sdim1 = payload->cmd->params ? payload->cmd->params->softmax.dim1 : 0; \
     if (sdim1 > 0 && sdim1-1 < rank-1) { \
-      int64_t d = sdim1-1, D = r->meta.coords.shape[d], inner = 1, outer = 1; \
-      for (int64_t k=d+1; k < rank; ++k) inner *= r->meta.coords.shape[k]; \
-      for (int64_t k=0; k < d; ++k) outer *= r->meta.coords.shape[k]; \
-      int64_t work = outer*inner; \
-      int64_t ch = (work + payload->thread_num - 1)/payload->thread_num; \
-      int64_t cl = mag_vmax((int64_t)16, (int64_t)(MAG_DESTRUCTIVE_INTERFERENCE_SIZE/sizeof(T)));\
+      mag_i64_t d = sdim1-1, D = r->meta.coords.shape[d], inner = 1, outer = 1; \
+      for (mag_i64_t k=d+1; k < rank; ++k) inner *= r->meta.coords.shape[k]; \
+      for (mag_i64_t k=0; k < d; ++k) outer *= r->meta.coords.shape[k]; \
+      mag_i64_t work = outer*inner; \
+      mag_i64_t ch = (work + payload->thread_num - 1)/payload->thread_num; \
+      mag_i64_t cl = mag_vmax((mag_i64_t)16, (mag_i64_t)(MAG_DESTRUCTIVE_INTERFERENCE_SIZE/sizeof(mag_T(TF))));\
       ch = (ch + cl - 1)/cl*cl; \
-      int64_t wa = mag_vmin(payload->thread_idx*ch, work), wb = mag_vmin(wa + ch, work); \
-      float mx[256], sm[256]; \
-      int64_t bw = mag_vmax((int64_t)16, mag_vmin((int64_t)256, ((int64_t)(256<<10)/(D*(int64_t)sizeof(float)))&~(int64_t)15)); \
-      for (int64_t w=wa; w < wb; ) { \
-        int64_t o = w/inner, c0 = w - o*inner; \
-        int64_t cn = mag_vmin(bw, mag_vmin(inner - c0, wb - w)); \
-        int64_t cv = cn - cn%MAG_VF32_LANES; \
-        const T *px = bx + o*D*inner + c0; \
-        T *pr = br + o*D*inner + c0; \
-        for (int64_t c=0; c < cn; ++c) { mx[c] = -INFINITY; sm[c] = 0.f; } \
-        for (int64_t p=0; p < D; ++p) { \
-          const T *row = px + p*inner; \
-          int64_t c = 0; \
+      mag_i64_t wa = mag_vmin(payload->thread_idx*ch, work), wb = mag_vmin(wa + ch, work); \
+      mag_f32_t mx[256], sm[256]; \
+      mag_i64_t bw = mag_vmax((mag_i64_t)16, mag_vmin((mag_i64_t)256, ((mag_i64_t)(256<<10)/(D*(mag_i64_t)sizeof(mag_f32_t)))&~(mag_i64_t)15)); \
+      for (mag_i64_t w=wa; w < wb; ) { \
+        mag_i64_t o = w/inner, c0 = w - o*inner; \
+        mag_i64_t cn = mag_vmin(bw, mag_vmin(inner - c0, wb - w)); \
+        mag_i64_t cv = cn - cn%MAG_VF32_LANES; \
+        const mag_T(TF) *px = bx + o*D*inner + c0; \
+        mag_T(TF) *pr = br + o*D*inner + c0; \
+        for (mag_i64_t c=0; c < cn; ++c) { mx[c] = -INFINITY; sm[c] = 0.f; } \
+        for (mag_i64_t p=0; p < D; ++p) { \
+          const mag_T(TF) *row = px + p*inner; \
+          mag_i64_t c = 0; \
           for (; c < cv; c += MAG_VF32_LANES) mag_vf32_storeu(mx+c, mag_vf32_max(mag_vf32_loadu(mx+c), LOAD(row+c))); \
           for (; c < cn; ++c) mx[c] = mag_vmax(mx[c], TO_F32(row[c])); \
         } \
-        for (int64_t p=0; p < D; ++p) { \
-          const T *row = px + p*inner; \
-          T *orow = pr + p*inner; \
-          int64_t c = 0; \
+        for (mag_i64_t p=0; p < D; ++p) { \
+          const mag_T(TF) *row = px + p*inner; \
+          mag_T(TF) *orow = pr + p*inner; \
+          mag_i64_t c = 0; \
           for (; c < cv; c += MAG_VF32_LANES) { \
             mag_vf32_t e = mag_vf32_exp(mag_vf32_sub(LOAD(row+c), mag_vf32_loadu(mx+c))); \
             STORE(orow+c, e); \
             mag_vf32_storeu(sm+c, mag_vf32_add(mag_vf32_loadu(sm+c), e)); \
           } \
-          for (; c < cn; ++c) { float e = expf(TO_F32(row[c]) - mx[c]); orow[c] = FROM_F32(e); sm[c] += e; } \
+          for (; c < cn; ++c) { mag_f32_t e = expf(TO_F32(row[c]) - mx[c]); orow[c] = FROM_F32(e); sm[c] += e; } \
         } \
-        for (int64_t c=0; c < cn; ++c) sm[c] = 1.f/sm[c]; \
-        for (int64_t p=0; p < D; ++p) { \
-          T *orow = pr + p*inner; \
-          int64_t c = 0; \
+        for (mag_i64_t c=0; c < cn; ++c) sm[c] = 1.f/sm[c]; \
+        for (mag_i64_t p=0; p < D; ++p) { \
+          mag_T(TF) *orow = pr + p*inner; \
+          mag_i64_t c = 0; \
           for (; c < cv; c += MAG_VF32_LANES) STORE(orow+c, mag_vf32_mul(LOAD(orow+c), mag_vf32_loadu(sm+c))); \
           for (; c < cn; ++c) orow[c] = FROM_F32(TO_F32(orow[c])*sm[c]); \
         } \
@@ -147,22 +147,22 @@ MAG_DTYPES_FLOAT_IO(mag_gen_rms_norm)
       if (payload->thread_idx == 0) *br = mag_dt(one, TF); \
       return MAG_OK; \
     } \
-    int64_t last_dim = r->meta.coords.shape[rank - 1]; \
-    int64_t rows = numel / last_dim; \
-    int64_t tc = payload->thread_num; \
-    int64_t ti = payload->thread_idx; \
-    int64_t rpt = (rows + tc - 1) / tc; \
-    int64_t ra = ti * rpt; \
-    int64_t rb = mag_vmin(ra + rpt, rows); \
-    for (int64_t ri = ra; ri < rb; ++ri) { \
-      const T *row_in = bx + ri * last_dim; \
-      T *row_out = br + ri * last_dim; \
-      int64_t i=0; \
+    mag_i64_t last_dim = r->meta.coords.shape[rank - 1]; \
+    mag_i64_t rows = numel / last_dim; \
+    mag_i64_t tc = payload->thread_num; \
+    mag_i64_t ti = payload->thread_idx; \
+    mag_i64_t rpt = (rows + tc - 1) / tc; \
+    mag_i64_t ra = ti * rpt; \
+    mag_i64_t rb = mag_vmin(ra + rpt, rows); \
+    for (mag_i64_t ri = ra; ri < rb; ++ri) { \
+      const mag_T(TF) *row_in = bx + ri * last_dim; \
+      mag_T(TF) *row_out = br + ri * last_dim; \
+      mag_i64_t i=0; \
       mag_vf32_t vmax = mag_vf32_splat(-INFINITY); \
       for (; i+MAG_VF32_LANES <= last_dim; i += MAG_VF32_LANES) { \
         vmax = mag_vf32_max(vmax, LOAD(row_in + i)); \
       } \
-      float max_val = mag_vf32_reduce_max(vmax); \
+      mag_f32_t max_val = mag_vf32_reduce_max(vmax); \
       for (; i < last_dim; ++i) { \
         max_val = mag_vmax(max_val, TO_F32(row_in[i])); \
       } \
@@ -175,13 +175,13 @@ MAG_DTYPES_FLOAT_IO(mag_gen_rms_norm)
         STORE(row_out + i, v); \
         vsum = mag_vf32_add(vsum, v); \
       } \
-      float sum = mag_vf32_reduce_add(vsum); \
+      mag_f32_t sum = mag_vf32_reduce_add(vsum); \
       for (; i < last_dim; ++i) { \
-        float v = expf(TO_F32(row_in[i]) - max_val); \
+        mag_f32_t v = expf(TO_F32(row_in[i]) - max_val); \
         row_out[i] = FROM_F32(v); \
         sum += v; \
       } \
-      float inv = 1.0f / sum; \
+      mag_f32_t inv = 1.0f / sum; \
       mag_vf32_t vinv = mag_vf32_splat(inv); \
       for (i=0; i+MAG_VF32_LANES <= last_dim; i += MAG_VF32_LANES) { \
         mag_vf32_t v = LOAD(row_out + i); \

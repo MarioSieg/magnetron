@@ -43,12 +43,12 @@ namespace mag {
         }
         return MAG_OK;
       };
-      backend_version = +[](mag_backend_t *bck) noexcept -> uint32_t { return MAG_CUDA_BACKEND_VERSION; };
-      runtime_version = +[](mag_backend_t *bck) noexcept -> uint32_t { return MAG_VERSION; };
+      backend_version = +[](mag_backend_t *bck) noexcept -> mag_u32_t { return MAG_CUDA_BACKEND_VERSION; };
+      runtime_version = +[](mag_backend_t *bck) noexcept -> mag_u32_t { return MAG_VERSION; };
       id = +[](mag_backend_t *bck) noexcept -> const char* { return "cuda"; };
-      num_devices = +[](mag_backend_t *bck) noexcept -> uint32_t { return static_cast<cuda_backend *>(bck->impl)->device_count(); };
-      best_device_id = +[](mag_backend_t *bck) noexcept -> uint32_t { return static_cast<cuda_backend *>(bck->impl)->best_device_idx(); };
-      get_device = +[](mag_backend_t *bck, uint32_t idx) -> mag_device_t* {
+      num_devices = +[](mag_backend_t *bck) noexcept -> mag_u32_t { return static_cast<cuda_backend *>(bck->impl)->device_count(); };
+      best_device_id = +[](mag_backend_t *bck) noexcept -> mag_u32_t { return static_cast<cuda_backend *>(bck->impl)->best_device_idx(); };
+      get_device = +[](mag_backend_t *bck, mag_u32_t idx) -> mag_device_t* {
         auto &dvc = static_cast<cuda_backend *>(bck->impl)->devices();
         if (idx >= dvc.size()) {
           mag_log_error("cuda: invalid device index %u (max %zu)", idx, dvc.size()-1);
@@ -58,9 +58,9 @@ namespace mag {
       };
     }
 
-    [[nodiscard]] uint32_t device_count() const noexcept { return static_cast<uint32_t>(m_devices.size()); }
-    [[nodiscard]] uint32_t active_device_idx() const noexcept { return m_active_device_idx; }
-    [[nodiscard]] uint32_t best_device_idx() const noexcept { return m_best_device_idx; }
+    [[nodiscard]] mag_u32_t device_count() const noexcept { return static_cast<mag_u32_t>(m_devices.size()); }
+    [[nodiscard]] mag_u32_t active_device_idx() const noexcept { return m_active_device_idx; }
+    [[nodiscard]] mag_u32_t best_device_idx() const noexcept { return m_best_device_idx; }
     [[nodiscard]] const physical_device &active_device() const noexcept { return *m_devices.at(m_active_device_idx); }
     [[nodiscard]] const physical_device &best_device() const noexcept { return *m_devices.at(m_best_device_idx); }
     [[nodiscard]] const std::vector<std::shared_ptr<physical_device>> &devices() const noexcept { return m_devices; }
@@ -71,13 +71,13 @@ namespace mag {
         mag_log_error("cuda: failed to initialize CUDA driver API.");
         return false;
       }
-      int num_devices = 0;
+      mag_i32_t num_devices = 0;
       if (cudaGetDeviceCount(&num_devices) != cudaSuccess || num_devices <= 0) { // No GPUs found, backend cannot be used
         mag_log_error("cuda: no CUDA-capable devices found.");
         return false;
       }
       m_devices.reserve(num_devices);
-      for (int device_ordinal=0; device_ordinal < num_devices; ++device_ordinal) {
+      for (mag_i32_t device_ordinal=0; device_ordinal < num_devices; ++device_ordinal) {
         try {
           mag_error_t err {};
           std::shared_ptr<physical_device> device = nullptr;
@@ -106,10 +106,10 @@ namespace mag {
       m_best_device_idx = 0;
       for (size_t i=1; i < m_devices.size(); ++i)
         if (ranks_above(*m_devices[i], *m_devices[m_best_device_idx]))
-          m_best_device_idx = static_cast<uint32_t>(i);
+          m_best_device_idx = static_cast<mag_u32_t>(i);
       if (m_devices.size() > 1)
         mag_log_info("Selected CUDA device %u of %zu as default: %s",
-          static_cast<uint32_t>(m_devices[m_best_device_idx]->id.device_ordinal), m_devices.size(), m_devices[m_best_device_idx]->physical_device_name);
+          static_cast<mag_u32_t>(m_devices[m_best_device_idx]->id.device_ordinal), m_devices.size(), m_devices[m_best_device_idx]->physical_device_name);
       return true;
     }
 
@@ -119,13 +119,13 @@ namespace mag {
       return true;
     }
 
-    uint32_t m_active_device_idx = 0;
-    uint32_t m_best_device_idx = 0;
+    mag_u32_t m_active_device_idx = 0;
+    mag_u32_t m_best_device_idx = 0;
     std::vector<std::shared_ptr<physical_device>> m_devices = {};
   };
 }
 
-uint32_t MAG_BACKEND_SYM_ABI_COOKIE(){
+mag_u32_t MAG_BACKEND_SYM_ABI_COOKIE(){
   return mag_pack_abi_cookie('M', 'A', 'G', MAG_BACKEND_MODULE_ABI_VER);
 }
 

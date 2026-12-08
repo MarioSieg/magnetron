@@ -22,12 +22,12 @@
 #endif
 
 typedef struct mag_rendezvous_split_entry_t {
-  uint32_t color;
-  uint32_t key;
-  uint32_t rank;
+  mag_u32_t color;
+  mag_u32_t key;
+  mag_u32_t rank;
 } mag_rendezvous_split_entry_t;
 
-void mag_rendezvous_base_init(mag_comm_rendezvous_t *rdv, const mag_comm_rendezvous_ops_t *ops, uint32_t rank, uint32_t size, uint64_t id) {
+void mag_rendezvous_base_init(mag_comm_rendezvous_t *rdv, const mag_comm_rendezvous_ops_t *ops, mag_u32_t rank, mag_u32_t size, mag_u64_t id) {
   *rdv = (mag_comm_rendezvous_t){
     .ops=ops,
     .rank=rank,
@@ -37,7 +37,7 @@ void mag_rendezvous_base_init(mag_comm_rendezvous_t *rdv, const mag_comm_rendezv
   };
 }
 
-mag_status_t mag_comm_rdvz_hdr_init(mag_error_t *err, const mag_comm_rendezvous_ops_t *ops, mag_comm_rendezvous_t **out, uint32_t rank, uint32_t size, const mag_comm_rendezvous_desc_t *desc) {
+mag_status_t mag_comm_rdvz_hdr_init(mag_error_t *err, const mag_comm_rendezvous_ops_t *ops, mag_comm_rendezvous_t **out, mag_u32_t rank, mag_u32_t size, const mag_comm_rendezvous_desc_t *desc) {
   *out = NULL;
   if (mag_unlikely(!ops || !ops->init))
     return mag_set_error(err, MAG_ERR_COMM, "rendezvous: no rendezvous implementation selected.");
@@ -48,51 +48,51 @@ mag_status_t mag_comm_rdvz_hdr_init(mag_error_t *err, const mag_comm_rendezvous_
   return (*ops->init)(err, out, rank, size, desc);
 }
 
-static int mag_rendezvous_split_entry_cmp(const void *a, const void *b) {
+static mag_i32_t mag_rendezvous_split_entry_cmp(const void *a, const void *b) {
   const mag_rendezvous_split_entry_t *x = a, *y = b;
   if (x->key != y->key) return x->key < y->key ? -1 : 1;
   if (x->rank != y->rank) return x->rank < y->rank ? -1 : 1;
   return 0;
 }
 
-mag_status_t mag_comm_rdvz_split(mag_error_t *err, mag_comm_rendezvous_t *parent, mag_comm_rendezvous_t **out_child, uint32_t color, uint32_t key) {
+mag_status_t mag_comm_rdvz_split(mag_error_t *err, mag_comm_rendezvous_t *parent, mag_comm_rendezvous_t **out_child, mag_u32_t color, mag_u32_t key) {
   *out_child=NULL;
-  uint32_t n = parent->size;
+  mag_u32_t n = parent->size;
   mag_rendezvous_split_entry_t *all = (*mag_try_alloc)(NULL, n*sizeof(*all), 0);
-  uint32_t *members = (*mag_try_alloc)(NULL, n*sizeof(*members), 0);
-  uint8_t *wire = (*mag_try_alloc)(NULL, n*sizeof(*all), 0);
+  mag_u32_t *members = (*mag_try_alloc)(NULL, n*sizeof(*members), 0);
+  mag_u8_t *wire = (*mag_try_alloc)(NULL, n*sizeof(*all), 0);
   mag_status_t stat = MAG_OK;
   if (mag_unlikely(!all || !members || !wire)) {
     stat = mag_set_error(err, MAG_ERR_OOM, "rendezvous: failed to allocate split table.");
     goto cleanup;
   }
-  uint8_t mine[sizeof(*all)];
-  uint8_t *mp=mine;
+  mag_u8_t mine[sizeof(*all)];
+  mag_u8_t *mp=mine;
   mag_comm_wire_transfer_wu32(&mp, color);
   mag_comm_wire_transfer_wu32(&mp, key);
   mag_comm_wire_transfer_wu32(&mp, parent->rank);
   stat = mag_comm_rdvz_all_gather(err, parent, mine, wire, sizeof(mine));
   if (mag_iserr(stat)) goto cleanup;
-  const uint8_t *rp=wire;
-  for (uint32_t i=0; i < n; ++i) {
+  const mag_u8_t *rp=wire;
+  for (mag_u32_t i=0; i < n; ++i) {
     mag_rendezvous_split_entry_t *dst=all+i;
     dst->color = mag_comm_wire_transfer_ru32(&rp);
     dst->key = mag_comm_wire_transfer_ru32(&rp);
     dst->rank = mag_comm_wire_transfer_ru32(&rp);
   }
-  uint32_t seq = ++parent->split_seq;
+  mag_u32_t seq = ++parent->split_seq;
   if (color == MAG_COMM_SPLIT_NOCOLOR) goto cleanup;
-  uint32_t m=0;
-  for (uint32_t i=0; i < n; ++i)
+  mag_u32_t m=0;
+  for (mag_u32_t i=0; i < n; ++i)
     if (all[i].color == color) all[m++] = all[i];
   qsort(all, m, sizeof(*all), &mag_rendezvous_split_entry_cmp);
-  uint32_t child_rank=0;
-  for (uint32_t i=0; i < m; ++i) {
+  mag_u32_t child_rank=0;
+  for (mag_u32_t i=0; i < m; ++i) {
     members[i] = all[i].rank;
     if (all[i].rank == parent->rank)
       child_rank = i;
   }
-  uint64_t id = mag_hmix64(parent->id^mag_hmix64(((uint64_t)seq<<32)|color));
+  mag_u64_t id = mag_hmix64(parent->id^mag_hmix64(((mag_u64_t)seq<<32)|color));
   mag_comm_rendezvous_split_plan_t plan = {
     .color = color,
     .key = key,
@@ -110,7 +110,7 @@ cleanup:
   return stat;
 }
 
-mag_status_t mag_comm_rdvz_broadcast(mag_error_t *err, mag_comm_rendezvous_t *rdv, void *buf, size_t nb, uint32_t root) {
+mag_status_t mag_comm_rdvz_broadcast(mag_error_t *err, mag_comm_rendezvous_t *rdv, void *buf, size_t nb, mag_u32_t root) {
   if (mag_unlikely(root >= rdv->size))
     return mag_set_error(err, MAG_ERR_COMM, "rendezvous %s: broadcast root %u is out of range for size %u.", rdv->ops->name, root, rdv->size);
   if (rdv->size == 1) return MAG_OK;
@@ -147,12 +147,12 @@ mag_status_t mag_comm_rdvz_topology(mag_error_t *err, mag_comm_rendezvous_t *rdv
     .node_rank=0,
     .num_nodes=1
   };
-  uint32_t n = rdv->size;
-  uint8_t mine[8];
-  uint8_t *mp = mine;
+  mag_u32_t n = rdv->size;
+  mag_u8_t mine[8];
+  mag_u8_t *mp = mine;
   mag_comm_wire_transfer_wu64(&mp, mag_os_boot_uid());
-  uint8_t *wire = (*mag_try_alloc)(NULL, (size_t)n<<3, 0);
-  uint64_t *ids = (*mag_try_alloc)(NULL, (size_t)n*sizeof(*ids), 0);
+  mag_u8_t *wire = (*mag_try_alloc)(NULL, (size_t)n<<3, 0);
+  mag_u64_t *ids = (*mag_try_alloc)(NULL, (size_t)n*sizeof(*ids), 0);
   mag_status_t stat = MAG_OK;
   if (mag_unlikely(!wire || !ids)) {
     stat = mag_set_error(err, MAG_ERR_OOM, "rendezvous: failed to allocate host table.");
@@ -160,24 +160,24 @@ mag_status_t mag_comm_rdvz_topology(mag_error_t *err, mag_comm_rendezvous_t *rdv
   }
   stat = mag_comm_rdvz_all_gather(err, rdv, mine, wire, sizeof(mine));
   if (mag_iserr(stat)) goto cleanup;
-  const uint8_t *rp = wire;
-  for (uint32_t i=0; i < n; ++i)
+  const mag_u8_t *rp = wire;
+  for (mag_u32_t i=0; i < n; ++i)
     ids[i] = mag_comm_wire_transfer_ru64(&rp);
-  uint64_t me = ids[rdv->rank];
-  uint32_t mf = rdv->rank;
-  for (uint32_t i=0; i < rdv->rank; ++i) {
+  mag_u64_t me = ids[rdv->rank];
+  mag_u32_t mf = rdv->rank;
+  for (mag_u32_t i=0; i < rdv->rank; ++i) {
     if (ids[i] == me) {
       mf = i;
       break;
     }
   }
-  uint32_t local_rank=0;
-  uint32_t local_size=0;
-  uint32_t node_rank=0;
-  uint32_t num_nodes=0;
-  for (uint32_t i=0; i < n; ++i) {
+  mag_u32_t local_rank=0;
+  mag_u32_t local_size=0;
+  mag_u32_t node_rank=0;
+  mag_u32_t num_nodes=0;
+  for (mag_u32_t i=0; i < n; ++i) {
     bool first = true;
-    for (uint32_t j=0; j < i && first; ++j)
+    for (mag_u32_t j=0; j < i && first; ++j)
       if (ids[j] == ids[i])
         first = false;
     if (first) {

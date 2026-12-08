@@ -19,24 +19,24 @@ bool mag_snap_has_ext(const char *filename) {
   return dot && strcmp(dot, ".mag") == 0;
 }
 
-bool mag_snap_aux_is_host_endian(uint32_t aux) {
+bool mag_snap_aux_is_host_endian(mag_u32_t aux) {
   return (aux & MAG_SNAP_AUX_BIG_ENDIAN) == MAG_SNAP_AUX_HOST_ENDIAN;
 }
 
-bool mag_snap_aux_reserved_is_clear(uint32_t aux) {
+bool mag_snap_aux_reserved_is_clear(mag_u32_t aux) {
   return !(aux & MAG_SNAP_AUX_RESERVED_BITS);
 }
 
-bool mag_snap_aux_is_host_readable(uint32_t aux) {
+bool mag_snap_aux_is_host_readable(mag_u32_t aux) {
   return mag_snap_aux_reserved_is_clear(aux) && mag_snap_aux_is_host_endian(aux);
 }
 
-bool mag_snap_within_region(uint64_t off, uint64_t len, uint64_t fs) {
+bool mag_snap_within_region(mag_u64_t off, mag_u64_t len, mag_u64_t fs) {
   return off <= fs && len <= fs-off;
 }
 
-bool mag_snap_verify_meta_document(const char *meta, uint64_t len) {
-  return !memchr(meta, 0, len) && mag_utf8_validate((const uint8_t *)meta, len);
+bool mag_snap_verify_meta_document(const char *meta, mag_u64_t len) {
+  return !memchr(meta, 0, len) && mag_utf8_validate((const mag_u8_t *)meta, len);
 }
 
 struct mag_snapshot_stream_reader_t {
@@ -44,8 +44,8 @@ struct mag_snapshot_stream_reader_t {
   mag_context_t *ctx;
   mag_mapped_file_t mf;
   mag_snap_decoded_hdr_t hdr;
-  const uint8_t *meta;      /* !Points into mapping NOT NUL terminated!!! */
-  const uint8_t *blob;    /* Page aligned and points into the mapping too */
+  const mag_u8_t *meta;      /* !Points into mapping NOT NUL terminated!!! */
+  const mag_u8_t *blob;    /* Page aligned and points into the mapping too */
 };
 MAG_RC_OBJECT_IS_VALID(mag_snapshot_stream_reader_t);
 
@@ -60,8 +60,8 @@ static void mag_snap_reader_release(void *usr) {
   mag_rc_decref(usr);
 }
 
-bool mag_snap_hdr_decode(mag_snap_decoded_hdr_t *hdr, const uint8_t *p) {
-  const uint8_t *delta = p;
+bool mag_snap_hdr_decode(mag_snap_decoded_hdr_t *hdr, const mag_u8_t *p) {
+  const mag_u8_t *delta = p;
   hdr->magic = mag_snap_ru32(&delta);
   hdr->version = mag_snap_ru32(&delta);
   hdr->aux = mag_snap_ru32(&delta);
@@ -85,7 +85,7 @@ mag_status_t mag_snapshot_stream_reader_open(
   if (mag_unlikely(!mag_mmap_file(&mf, filepath, 0, MAG_MAP_READ)))
     return mag_set_error(err, MAG_ERR_IO, "snapshot: failed to open '%s' for reading.", filepath);
   mag_status_t stat = MAG_OK;
-  uint64_t fs = mf.fs;
+  mag_u64_t fs = mf.fs;
   if (mag_unlikely(fs < MAG_SNAP_HDR_SIZE)) {
     stat = mag_set_error(err, MAG_ERR_PARAM, "snapshot: '%s' is %" PRIu64 " bytes, too short for the %d byte header.", filepath, fs, MAG_SNAP_HDR_SIZE);
     goto fail;
@@ -93,7 +93,7 @@ mag_status_t mag_snapshot_stream_reader_open(
   mag_snap_decoded_hdr_t hdr = {0};
   mag_snap_hdr_decode(&hdr, mf.map);
   if (mag_unlikely(hdr.magic != MAG_SNAP_FILE_MAGIC)) {
-    stat = mag_set_error(err, MAG_ERR_PARAM, "snapshot: '%s' is not a magnetron snapshot, magic is 0x%08x and not 0x%08x.", filepath, hdr.magic, (uint32_t)MAG_SNAP_FILE_MAGIC);
+    stat = mag_set_error(err, MAG_ERR_PARAM, "snapshot: '%s' is not a magnetron snapshot, magic is 0x%08x and not 0x%08x.", filepath, hdr.magic, (mag_u32_t)MAG_SNAP_FILE_MAGIC);
     goto fail;
   }
   if (mag_unlikely(!mag_snap_aux_reserved_is_clear(hdr.aux))) {
@@ -148,23 +148,23 @@ mag_status_t mag_snapshot_stream_reader_open(
   return stat;
 }
 
-const char *mag_snapshot_stream_reader_meta(const mag_snapshot_stream_reader_t *reader, uint64_t *out_len) {
+const char *mag_snapshot_stream_reader_meta(const mag_snapshot_stream_reader_t *reader, mag_u64_t *out_len) {
   *out_len = reader->hdr.meta_range.span;
   return (const char *)reader->meta;
 }
 
-uint64_t mag_snapshot_stream_reader_blob_len(const mag_snapshot_stream_reader_t *reader) { return reader->hdr.blob_range.span; }
-uint32_t mag_snapshot_stream_reader_version(const mag_snapshot_stream_reader_t *reader) { return reader->hdr.version; }
+mag_u64_t mag_snapshot_stream_reader_blob_len(const mag_snapshot_stream_reader_t *reader) { return reader->hdr.blob_range.span; }
+mag_u32_t mag_snapshot_stream_reader_version(const mag_snapshot_stream_reader_t *reader) { return reader->hdr.version; }
 
 mag_status_t mag_snapshot_stream_reader_borrow_tensor(
   mag_error_t *err,
   mag_tensor_t **out,
   mag_snapshot_stream_reader_t *reader,
-  uint64_t offset,
-  uint64_t size,
+  mag_u64_t offset,
+  mag_u64_t size,
   mag_dtype_t dtype,
-  int64_t rank,
-  const int64_t *shape
+  mag_i64_t rank,
+  const mag_i64_t *shape
 ) {
   *out = NULL;
   if (mag_unlikely(!reader))
@@ -173,7 +173,7 @@ mag_status_t mag_snapshot_stream_reader_borrow_tensor(
     return mag_set_error(err, MAG_ERR_PARAM, "snapshot: dtype ordinal %u is not a dtype this build knows.", (unsigned)dtype);
   if (mag_unlikely(!size))
     return mag_set_error(err, MAG_ERR_PARAM, "snapshot: cannot borrow an empty tensor, it owns no bytes to borrow.");
-  uint64_t blob_len = reader->hdr.blob_range.span;
+  mag_u64_t blob_len = reader->hdr.blob_range.span;
   if (mag_unlikely(!mag_snap_within_region(offset, size, blob_len)))
     return mag_set_error(err, MAG_ERR_PARAM, "snapshot: a tensor spanning [%" PRIu64 ", %" PRIu64 ") does not fit the %" PRIu64 " byte data section.", offset, offset+size, blob_len);
   if (mag_unlikely(offset % MAG_SNAP_TENSOR_BLOB_ALIGN))

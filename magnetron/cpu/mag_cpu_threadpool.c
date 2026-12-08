@@ -90,7 +90,7 @@ mag_status_t mag_threadpool_create(
   mag_error_t *err,
   mag_thread_pool_t **out_pool,
   mag_context_t *host_ctx,
-  uint32_t num_workers,
+  mag_u32_t num_workers,
   const mag_kernel_registry_t *kernels,
   mag_numa_node_controller_t *numa,
   mag_thread_prio_t sched_prio
@@ -108,7 +108,7 @@ mag_status_t mag_threadpool_create(
   memset(workers, 0, num_workers*sizeof(*workers));
   *pool = (mag_thread_pool_t) {
     .interrupt = 0,
-    .num_allocated_workers = (int32_t)num_workers,
+    .num_allocated_workers = (mag_i32_t)num_workers,
     .num_active_workers = num_workers,
     .num_workers_online = 0,  /* Main thread as worker 0 */
     .workers = workers,
@@ -118,7 +118,7 @@ mag_status_t mag_threadpool_create(
   };
   mag_phase_fence_init(&pool->fence);
   mag_spin_ctrl_init(&pool->master_spin);
-  for (uint32_t ti=0; ti < num_workers; ++ti) { /* Initialize workers */
+  for (mag_u32_t ti=0; ti < num_workers; ++ti) { /* Initialize workers */
     mag_worker_t *worker = workers+ti;
     *worker = (mag_worker_t) {
       .phase = 0,
@@ -144,7 +144,7 @@ mag_status_t mag_threadpool_create(
           NULL,
           worker
         ))) {
-          pool->num_allocated_workers = (int32_t)ti;    /* Only workers [0, ti) may have live threads - reuse the proven teardown. */
+          pool->num_allocated_workers = (mag_i32_t)ti;    /* Only workers [0, ti) may have live threads - reuse the proven teardown. */
           mag_threadpool_destroy(pool);
           return err->code;
       }
@@ -159,31 +159,31 @@ mag_status_t mag_threadpool_create(
 /* Destroy thread pool */
 void mag_threadpool_destroy(mag_thread_pool_t *pool) {
   mag_atomic32_store(&pool->interrupt, 1, MAG_MO_RELEASE);
-  for (int32_t i=1; i < pool->num_allocated_workers; ++i) /* Wake every worker so it observes the interrupt and exits */
+  for (mag_i32_t i=1; i < pool->num_allocated_workers; ++i) /* Wake every worker so it observes the interrupt and exits */
     mag_worker_gate_open(&pool->workers[i].gate);
   while (mag_atomic32_load(&pool->num_workers_online, MAG_MO_SEQ_CST))  /* Wait for all workers to exit */
     mag_curr_thread_yield();
-  for (uint32_t i=0; i < pool->num_allocated_workers; ++i) /* Join all worker threads */
+  for (mag_u32_t i=0; i < pool->num_allocated_workers; ++i) /* Join all worker threads */
     if (pool->workers[i].thread)
       mag_thread_join(NULL, pool->workers[i].thread);
   (*mag_alloc)(pool->workers, 0, __alignof(mag_worker_t));
   (*mag_alloc)(pool, 0, __alignof(mag_thread_pool_t));
 }
 
-static void mag_threadpool_kickoff(mag_thread_pool_t *pool, const mag_command_t *cmd, uint32_t num_active_workers, mag_tile_sched_t *tile_sched) {
-  mag_assert2(num_active_workers >= 1 && (int32_t)num_active_workers <= pool->num_allocated_workers);
+static void mag_threadpool_kickoff(mag_thread_pool_t *pool, const mag_command_t *cmd, mag_u32_t num_active_workers, mag_tile_sched_t *tile_sched) {
+  mag_assert2(num_active_workers >= 1 && (mag_i32_t)num_active_workers <= pool->num_allocated_workers);
   pool->num_active_workers = num_active_workers;
-  mag_phase_fence_arm(&pool->fence, (int32_t)num_active_workers);
-  for (uint32_t i=0; i < num_active_workers; ++i) { /* Set up payload */
+  mag_phase_fence_arm(&pool->fence, (mag_i32_t)num_active_workers);
+  for (mag_u32_t i=0; i < num_active_workers; ++i) { /* Set up payload */
     mag_kernel_payload_t *payload = &pool->workers[i].payload;
     payload->cmd = cmd;
     payload->thread_num = num_active_workers;
     payload->tile_sched = tile_sched;
     mag_atomic64_store(&pool->workers[i].steal_cursor, 0, MAG_MO_RELAXED);
   }
-  tile_sched->steal = (uint8_t *)&pool->workers[0].steal_cursor;
+  tile_sched->steal = (mag_u8_t *)&pool->workers[0].steal_cursor;
   tile_sched->steal_stride = sizeof(mag_worker_t);
-  for (uint32_t i=1; i < num_active_workers; ++i) /* Worker 0 is the calling thread and runs inline */
+  for (mag_u32_t i=1; i < num_active_workers; ++i) /* Worker 0 is the calling thread and runs inline */
     mag_worker_gate_open(&pool->workers[i].gate);
 }
 
@@ -192,15 +192,15 @@ static void mag_threadpool_barrier(mag_thread_pool_t *pool) {
   mag_phase_fence_barrier(&pool->fence, &pool->master_spin);
 }
 
-static void mag_threadpool_clear_worker_status(mag_thread_pool_t *pool, uint32_t num_active_workers) {
-  for (uint32_t i=0; i < num_active_workers; ++i) {
+static void mag_threadpool_clear_worker_status(mag_thread_pool_t *pool, mag_u32_t num_active_workers) {
+  for (mag_u32_t i=0; i < num_active_workers; ++i) {
     pool->workers[i].stat = MAG_OK;
     memset(&pool->workers[i].err, 0, sizeof(pool->workers[i].err));
   }
 }
 
 static mag_status_t mag_threadpool_collect_status(mag_error_t *err, mag_thread_pool_t *pool) {
-  for (uint32_t i=0; i < pool->num_active_workers; ++i) {
+  for (mag_u32_t i=0; i < pool->num_active_workers; ++i) {
     mag_worker_t *w = &pool->workers[i];
     if (mag_unlikely(w->stat != MAG_OK)) {
       if (err && err->code == MAG_OK)
@@ -212,11 +212,11 @@ static mag_status_t mag_threadpool_collect_status(mag_error_t *err, mag_thread_p
 }
 
 /* Execute an operator tensor on the CPU */
-mag_status_t mag_threadpool_parallel_compute(mag_error_t *err, mag_thread_pool_t *pool, const mag_command_t *cmd, uint32_t num_active_workers) {
+mag_status_t mag_threadpool_parallel_compute(mag_error_t *err, mag_thread_pool_t *pool, const mag_command_t *cmd, mag_u32_t num_active_workers) {
   mag_assert2(pool != NULL);
   if (err) memset(err, 0, sizeof(*err));
   mag_threadpool_clear_worker_status(pool, num_active_workers);
-  mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) uint8_t op_scratch[MAG_CPU_OP_SCRATCH_SIZE];
+  mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) mag_u8_t op_scratch[MAG_CPU_OP_SCRATCH_SIZE];
   mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) mag_tile_sched_t tile_sched = {0};
   tile_sched.scratch = op_scratch;
   mag_threadpool_kickoff(pool, cmd, num_active_workers, &tile_sched); /* Kick off workers */

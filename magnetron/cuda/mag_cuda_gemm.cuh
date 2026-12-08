@@ -20,14 +20,14 @@ namespace mag {
     const void *b = nullptr;
     void *c = nullptr;
     const void *bias = nullptr;
-    int64_t M = 0, N = 0, K = 0;
-    int64_t lda = 0, ldb = 0, ldc = 0;
+    mag_i64_t M = 0, N = 0, K = 0;
+    mag_i64_t lda = 0, ldb = 0, ldc = 0;
     bool a_kmajor = true;
     bool b_kmajor = false;
-    int64_t batch = 1;
-    int64_t a_bstride = 0, b_bstride = 0, c_bstride = 0;
-    int64_t k_batch = 1;
-    int64_t a_kbstride = 0, b_kbstride = 0;
+    mag_i64_t batch = 1;
+    mag_i64_t a_bstride = 0, b_bstride = 0, c_bstride = 0;
+    mag_i64_t k_batch = 1;
+    mag_i64_t a_kbstride = 0, b_kbstride = 0;
   };
 
   [[nodiscard]] extern bool gemm_supported(const gemm_desc &d) noexcept;
@@ -38,8 +38,8 @@ namespace mag {
 
 #if defined(MAG_HAVE_CUDA_SM_100) || (defined(MAG_CUDA_SM) && MAG_CUDA_SM == 100)
   namespace sm_100 {
-    [[nodiscard]] extern bool gemm_supported(const gemm_desc &d, uint32_t compute_capability) noexcept;
-    [[nodiscard]] extern mag_status_t gemm(mag_error_t *err, const gemm_desc &d, cudaStream_t stream, uint32_t num_sms);
+    [[nodiscard]] extern bool gemm_supported(const gemm_desc &d, mag_u32_t compute_capability) noexcept;
+    [[nodiscard]] extern mag_status_t gemm(mag_error_t *err, const gemm_desc &d, cudaStream_t stream, mag_u32_t num_sms);
   }
 #endif
 }

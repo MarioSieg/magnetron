@@ -25,7 +25,7 @@
 #include <sstream>
 
 namespace mag {
-  std::underlying_type_t<device_features::$> device_features::from_compute_caps(uint32_t cl) noexcept {
+  std::underlying_type_t<device_features::$> device_features::from_compute_caps(mag_u32_t cl) noexcept {
     std::underlying_type_t<$> f = none;
     if (cl >= 700) f |= mma;
     if (cl >= 750) f |= ldmatrix;
@@ -68,32 +68,32 @@ namespace mag {
     return res.empty() ? "none" : res;
   }
 
-  static void set_global_seed([[maybe_unused]] mag_error_t *err, [[maybe_unused]] mag_device_t *dvc, uint64_t seed) {
+  static void set_global_seed([[maybe_unused]] mag_error_t *err, [[maybe_unused]] mag_device_t *dvc, mag_u64_t seed) {
     global_seed.store(seed, std::memory_order_relaxed);
     global_subseq.store(0, std::memory_order_relaxed);
   }
 
-  static constexpr uint32_t cores_per_sm(uint32_t cl) noexcept {
+  static constexpr mag_u32_t cores_per_sm(mag_u32_t cl) noexcept {
     switch (cl) {
       case 700: case 720: case 750: case 800: return 64;
       default: return 128;
     }
   }
 
-  double physical_device::peak_fp32_gflops() const noexcept {
-    double khz = m_clock_khz ? static_cast<double>(m_clock_khz) : 1.0e6;
+  mag_f64_t physical_device::peak_fp32_gflops() const noexcept {
+    mag_f64_t khz = m_clock_khz ? static_cast<mag_f64_t>(m_clock_khz) : 1.0e6;
     return 2.0*cores_per_sm(m_cl)*m_nsm*khz*1e-6;
   }
 
-  double physical_device::peak_mem_bandwidth_gbs() const noexcept {
-    double khz = m_mem_clock_khz ? static_cast<double>(m_mem_clock_khz) : 1.0e6;
-    double bits = m_mem_bus_bits ? static_cast<double>(m_mem_bus_bits) : 128.0;
+  mag_f64_t physical_device::peak_mem_bandwidth_gbs() const noexcept {
+    mag_f64_t khz = m_mem_clock_khz ? static_cast<mag_f64_t>(m_mem_clock_khz) : 1.0e6;
+    mag_f64_t bits = m_mem_bus_bits ? static_cast<mag_f64_t>(m_mem_bus_bits) : 128.0;
     return 2.0*khz*1e3*(bits/8.0)/1e9;
   }
 
   bool ranks_above(const physical_device &a, const physical_device &b) noexcept {
-    double sa = a.score();
-    double sb = b.score();
+    mag_f64_t sa = a.score();
+    mag_f64_t sb = b.score();
     if (std::fabs(sa-sb) > 0.01*std::fmax(sa, sb)) return sa > sb;
     if (a.vram() != b.vram()) return a.vram() > b.vram();
     return a.id.device_ordinal < b.id.device_ordinal;
@@ -107,9 +107,9 @@ namespace mag {
      mag_error_t *err,
      std::shared_ptr<physical_device> &out,
      mag_context_t *ctx,
-     int ordinal
+     mag_i32_t ordinal
    ) {
-    if (mag_unlikely(ordinal > static_cast<int>(MAG_DEVICE_ORDINAL_MAX)))
+    if (mag_unlikely(ordinal > static_cast<mag_i32_t>(MAG_DEVICE_ORDINAL_MAX)))
       return mag_set_error(err, MAG_ERR_PARAM, "cuda: device ordinal exceeds maximum %d must be <= %d.", ordinal, MAG_DEVICE_ORDINAL_MAX);
 
     struct proxy final : physical_device {};
@@ -121,7 +121,7 @@ namespace mag {
       .ctx = ctx,
       .id = mag_device_id_t {
         .is_virtual = false,
-        .device_ordinal = static_cast<uint32_t>(ordinal),
+        .device_ordinal = static_cast<mag_u32_t>(ordinal),
         .type = MAG_BACKEND_TYPE_CUDA
       },
       .flags = MAG_DEVICE_FLAGS_ASYNC,
@@ -138,7 +138,7 @@ namespace mag {
     CUdevice dvc {};
     mag_cu_check(err, cuDeviceGet(&dvc, ordinal), "failed to get device ordinal");
     size_t vmm_gran = 0;
-    if (int vmm_support = 0; cuDeviceGetAttribute(&vmm_support, CU_DEVICE_ATTRIBUTE_VIRTUAL_MEMORY_MANAGEMENT_SUPPORTED, dvc) == CUDA_SUCCESS && !!vmm_support) {
+    if (mag_i32_t vmm_support = 0; cuDeviceGetAttribute(&vmm_support, CU_DEVICE_ATTRIBUTE_VIRTUAL_MEMORY_MANAGEMENT_SUPPORTED, dvc) == CUDA_SUCCESS && !!vmm_support) {
       CUmemAllocationProp alloc_props {};
       alloc_props.type = CU_MEM_ALLOCATION_TYPE_PINNED;
       alloc_props.location.type = CU_MEM_LOCATION_TYPE_DEVICE;
@@ -148,22 +148,22 @@ namespace mag {
     }
     cudaDeviceProp props = {};
     mag_cu_rt_check(err, cudaGetDeviceProperties(&props, ordinal), "failed to query device properties");
-    if (int mode = cudaComputeModeDefault; cudaDeviceGetAttribute(&mode, cudaDevAttrComputeMode, ordinal) == cudaSuccess && mode == cudaComputeModeProhibited)
+    if (mag_i32_t mode = cudaComputeModeDefault; cudaDeviceGetAttribute(&mode, cudaDevAttrComputeMode, ordinal) == cudaSuccess && mode == cudaComputeModeProhibited)
       return mag_set_error(err, MAG_ERR_DEVICE, "cuda: device %d (%s) is in prohibited compute mode and cannot be used.", ordinal, props.name);
     device->m_vram = props.totalGlobalMem;
-    device->m_cl = static_cast<uint32_t>(100*props.major + 10*props.minor);
-    device->m_nsm = static_cast<uint32_t>(props.multiProcessorCount);
-    device->m_ntpb = static_cast<uint32_t>(props.maxThreadsPerBlock);
+    device->m_cl = static_cast<mag_u32_t>(100*props.major + 10*props.minor);
+    device->m_nsm = static_cast<mag_u32_t>(props.multiProcessorCount);
+    device->m_ntpb = static_cast<mag_u32_t>(props.maxThreadsPerBlock);
     device->m_smpb = props.sharedMemPerBlock;
     device->m_smpb_opt = props.sharedMemPerBlockOptin;
     device->m_vmm_granularity = vmm_gran;
     device->m_integrated = !!props.integrated;
-    device->m_mem_bus_bits = static_cast<uint32_t>(props.memoryBusWidth);
-    if (int khz = 0; cudaDeviceGetAttribute(&khz, cudaDevAttrClockRate, ordinal) == cudaSuccess && khz > 0)
-      device->m_clock_khz = static_cast<uint32_t>(khz);
-    if (int khz = 0; cudaDeviceGetAttribute(&khz, cudaDevAttrMemoryClockRate, ordinal) == cudaSuccess && khz > 0)
-      device->m_mem_clock_khz = static_cast<uint32_t>(khz);
-    double score = std::sqrt(device->peak_fp32_gflops()*device->peak_mem_bandwidth_gbs());
+    device->m_mem_bus_bits = static_cast<mag_u32_t>(props.memoryBusWidth);
+    if (mag_i32_t khz = 0; cudaDeviceGetAttribute(&khz, cudaDevAttrClockRate, ordinal) == cudaSuccess && khz > 0)
+      device->m_clock_khz = static_cast<mag_u32_t>(khz);
+    if (mag_i32_t khz = 0; cudaDeviceGetAttribute(&khz, cudaDevAttrMemoryClockRate, ordinal) == cudaSuccess && khz > 0)
+      device->m_mem_clock_khz = static_cast<mag_u32_t>(khz);
+    mag_f64_t score = std::sqrt(device->peak_fp32_gflops()*device->peak_mem_bandwidth_gbs());
     if (device->is_integrated()) score *= 0.1;
     device->m_score = score;
     device->m_stream = nullptr;
@@ -172,14 +172,14 @@ namespace mag {
 
     device->m_features |= device_features::from_compute_caps(device->m_cl); // Query device featuress from compute level
     if (device->m_features & device_features::clusters) {
-      int cluster_support = 0;
+      mag_i32_t cluster_support = 0;
       if (cudaDeviceGetAttribute(&cluster_support, cudaDevAttrClusterLaunch, ordinal) != cudaSuccess || !cluster_support) // Cluster launch requires additional check
         device->m_features &= ~static_cast<std::underlying_type_t<device_features::$>>(device_features::clusters);
     }
-    if (int pool_support = 0; cudaDeviceGetAttribute(&pool_support, cudaDevAttrMemoryPoolsSupported, ordinal) == cudaSuccess && !!pool_support) {
+    if (mag_i32_t pool_support = 0; cudaDeviceGetAttribute(&pool_support, cudaDevAttrMemoryPoolsSupported, ordinal) == cudaSuccess && !!pool_support) {
       cudaMemPool_t pool = nullptr;
       if (mag_likely(cudaDeviceGetDefaultMemPool(&pool, ordinal) == cudaSuccess)) {
-        uint64_t release_threshold = std::numeric_limits<uint64_t>::max();
+        mag_u64_t release_threshold = std::numeric_limits<mag_u64_t>::max();
         if (mag_likely(cudaMemPoolSetAttribute(pool, cudaMemPoolAttrReleaseThreshold, &release_threshold) == cudaSuccess))
           device->m_features |= device_features::mem_pool;
       }
@@ -190,8 +190,8 @@ namespace mag {
 
   mag_status_t physical_device::ensure_initialized(mag_error_t *err) const {
     std::call_once(m_init_once, [this]() -> void {
-      int ordinal = static_cast<int>(id.device_ordinal);
-      uint64_t start = mag_hpc_clock_ns();
+      mag_i32_t ordinal = static_cast<mag_i32_t>(id.device_ordinal);
+      mag_u64_t start = mag_hpc_clock_ns();
       m_init_status = initialize(&m_init_error, ordinal);
       if (mag_isok(m_init_status))
         mag_log_info("Initialized CUDA device %d: %s in %.03f ms", ordinal, physical_device_name, mag_hpc_clock_elapsed_ms(start));
@@ -203,7 +203,7 @@ namespace mag {
     return MAG_OK;
   }
 
-  mag_status_t physical_device::initialize(mag_error_t *err, int ordinal) const {
+  mag_status_t physical_device::initialize(mag_error_t *err, mag_i32_t ordinal) const {
     mag_cu_rt_check(err, cudaSetDevice(ordinal), "failed to select device for stream creation");
     cudaFuncAttributes probe {};
     if (cudaError_t res = cudaFuncGetAttributes(&probe, &image_probe_kernel); mag_unlikely(res != cudaSuccess)) {
@@ -226,7 +226,7 @@ namespace mag {
   void physical_device::release_cached() const noexcept {
     std::vector<void *> blocks = m_cache.drain();
     if (blocks.empty()) return;
-    cudaSetDevice(static_cast<int>(id.device_ordinal));
+    cudaSetDevice(static_cast<mag_i32_t>(id.device_ordinal));
     for (void *p : blocks)
       (void)stream_free(p, m_stream);
   }
@@ -236,8 +236,8 @@ namespace mag {
     auto *fault = static_cast<volatile index_fault *>(m_fault_host);
     if (mag_likely(!fault->flag)) return MAG_OK;
     auto op = static_cast<mag_opcode_t>(fault->op);
-    int64_t index = fault->index;
-    int64_t bound = fault->bound;
+    mag_i64_t index = fault->index;
+    mag_i64_t bound = fault->bound;
     fault->op = 0;
     fault->index = 0;
     fault->bound = 0;
@@ -251,7 +251,7 @@ namespace mag {
   std::string physical_device::info_string() const {
     std::ostringstream ss {};
     ss << (*physical_device_name ? physical_device_name : "Unknown CUDA Device");
-    double amount = 0.0;
+    mag_f64_t amount = 0.0;
     const char *unit = "";
     mag_humanize_memory_size(m_vram, &amount, &unit);
     ss << "\n\tVRAM: " << amount << " " << unit;
@@ -279,7 +279,7 @@ namespace mag {
 
   physical_device::~physical_device() {
     if (m_stream || m_event || m_scratch || m_fault_host) {
-      cudaSetDevice(static_cast<int>(id.device_ordinal));
+      cudaSetDevice(static_cast<mag_i32_t>(id.device_ordinal));
       if (m_stream) {
         release_cached();
         cudaStreamSynchronize(m_stream);

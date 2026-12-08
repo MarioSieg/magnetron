@@ -23,13 +23,13 @@
 
 namespace mag {
   struct index_fault final {
-    int flag;
-    int op;
-    int64_t index;
-    int64_t bound;
+    mag_i32_t flag;
+    mag_i32_t op;
+    mag_i64_t index;
+    mag_i64_t bound;
   };
 
-  __device__ __forceinline__ void report_index_fault(index_fault *fault, mag_opcode_t op, int64_t index, int64_t bound) {
+  __device__ __forceinline__ void report_index_fault(index_fault *fault, mag_opcode_t op, mag_i64_t index, mag_i64_t bound) {
     if (atomicCAS(&fault->flag, 0, 1) != 0) return;
     fault->op = op;
     fault->index = index;
@@ -37,16 +37,16 @@ namespace mag {
     __threadfence_system();
   }
 
-  __device__ __forceinline__ bool wrap_index(index_fault *fault, mag_opcode_t op, int64_t &g, int64_t bound) {
-    int64_t raw = g;
+  __device__ __forceinline__ bool wrap_index(index_fault *fault, mag_opcode_t op, mag_i64_t &g, mag_i64_t bound) {
+    mag_i64_t raw = g;
     if (g < 0) g += bound;
-    if (static_cast<uint64_t>(g) < static_cast<uint64_t>(bound)) return true;
+    if (static_cast<mag_u64_t>(g) < static_cast<mag_u64_t>(bound)) return true;
     report_index_fault(fault, op, raw, bound);
     return false;
   }
 
   struct device_features final {
-    enum $ : uint32_t {
+    enum $ : mag_u32_t {
       none = 0,
       virt_mem = 1<<0,  // virtual memory support
       mem_pool = 1<<1,  // memory pool for cudaMallocAsync
@@ -60,7 +60,7 @@ namespace mag {
       wgmma = 1<<9,     // wgmma.mma_async, Hopper only
       tcgen05 = 1<<10,  // tcgen05.mma and tensor memory - datacenter Blackwell only
     };
-    [[nodiscard]] static std::underlying_type_t<$> from_compute_caps(uint32_t cl) noexcept;
+    [[nodiscard]] static std::underlying_type_t<$> from_compute_caps(mag_u32_t cl) noexcept;
     [[nodiscard]] static std::string to_string(std::underlying_type_t<$> f);
   };
 
@@ -76,22 +76,22 @@ namespace mag {
       mag_error_t *err,
       std::shared_ptr<physical_device> &out,
       mag_context_t *ctx,
-      int ordinal
+      mag_i32_t ordinal
     );
 
     [[nodiscard]] mag_status_t ensure_initialized(mag_error_t *err) const;
 
     [[nodiscard]] size_t vram() const noexcept { return m_vram; }
-    [[nodiscard]] uint32_t compute_capability() const noexcept { return m_cl; }
-    [[nodiscard]] uint32_t num_sms() const noexcept { return m_nsm; }
-    [[nodiscard]] uint32_t max_threads_per_block() const noexcept { return m_ntpb; }
+    [[nodiscard]] mag_u32_t compute_capability() const noexcept { return m_cl; }
+    [[nodiscard]] mag_u32_t num_sms() const noexcept { return m_nsm; }
+    [[nodiscard]] mag_u32_t max_threads_per_block() const noexcept { return m_ntpb; }
     [[nodiscard]] size_t shared_mem_per_block() const noexcept { return m_smpb; }
     [[nodiscard]] size_t shared_mem_per_block_optin() const noexcept { return m_smpb_opt; }
     [[nodiscard]] size_t vmm_granularity() const noexcept { return m_vmm_granularity; }
     [[nodiscard]] bool is_integrated() const noexcept { return m_integrated; }
-    [[nodiscard]] double peak_fp32_gflops() const noexcept;
-    [[nodiscard]] double peak_mem_bandwidth_gbs() const noexcept;
-    [[nodiscard]] double score() const noexcept { return m_score; }
+    [[nodiscard]] mag_f64_t peak_fp32_gflops() const noexcept;
+    [[nodiscard]] mag_f64_t peak_mem_bandwidth_gbs() const noexcept;
+    [[nodiscard]] mag_f64_t score() const noexcept { return m_score; }
     [[nodiscard]] std::string_view name() const noexcept { return physical_device_name; }
     [[nodiscard]] std::underlying_type_t<device_features::$> features() const noexcept { return m_features; }
     [[nodiscard]] bool has_features(std::underlying_type_t<device_features::$> mask) const noexcept { return (m_features & mask) == mask; }
@@ -110,20 +110,20 @@ namespace mag {
     physical_device() = default;
 
   private:
-    [[nodiscard]] mag_status_t initialize(mag_error_t *err, int ordinal) const;
+    [[nodiscard]] mag_status_t initialize(mag_error_t *err, mag_i32_t ordinal) const;
 
     size_t m_vram = 0;
-    uint32_t m_cl = 0;
-    uint32_t m_nsm = 0;
-    uint32_t m_ntpb = 0;
+    mag_u32_t m_cl = 0;
+    mag_u32_t m_nsm = 0;
+    mag_u32_t m_ntpb = 0;
     size_t m_smpb = 0;
     size_t m_smpb_opt = 0;
     size_t m_vmm_granularity = 0;
-    uint32_t m_clock_khz = 0;
-    uint32_t m_mem_clock_khz = 0;
-    uint32_t m_mem_bus_bits = 0;
+    mag_u32_t m_clock_khz = 0;
+    mag_u32_t m_mem_clock_khz = 0;
+    mag_u32_t m_mem_bus_bits = 0;
     bool m_integrated = false;
-    double m_score = 0.0;
+    mag_f64_t m_score = 0.0;
     std::underlying_type_t<device_features::$> m_features = device_features::$::none;
     mutable std::once_flag m_init_once;
     mutable mag_status_t m_init_status = MAG_OK;

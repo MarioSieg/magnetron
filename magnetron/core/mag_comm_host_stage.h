@@ -26,12 +26,12 @@ typedef struct mag_comm_host_staged_t {
 
 extern mag_status_t mag_comm_host_stage_open(mag_error_t *err, mag_comm_host_staged_t *stage, mag_tensor_t *tensor, bool load);
 extern mag_status_t mag_comm_host_stage_commit(mag_error_t *err, mag_comm_host_staged_t *stage);
-extern mag_status_t mag_comm_host_stage_alloc(mag_error_t *err, mag_context_t *ctx, mag_dtype_t dtype, int64_t numel, mag_tensor_t **out);
-extern mag_status_t mag_comm_host_stage_borrow(mag_error_t *err, mag_context_t *ctx, void *base, mag_dtype_t dtype, int64_t numel, mag_tensor_t **out);
-extern mag_status_t mag_comm_host_stage_view(mag_error_t *err, mag_tensor_t *host, int64_t offset, int64_t numel, mag_tensor_t **out);
+extern mag_status_t mag_comm_host_stage_alloc(mag_error_t *err, mag_context_t *ctx, mag_dtype_t dtype, mag_i64_t numel, mag_tensor_t **out);
+extern mag_status_t mag_comm_host_stage_borrow(mag_error_t *err, mag_context_t *ctx, void *base, mag_dtype_t dtype, mag_i64_t numel, mag_tensor_t **out);
+extern mag_status_t mag_comm_host_stage_view(mag_error_t *err, mag_tensor_t *host, mag_i64_t offset, mag_i64_t numel, mag_tensor_t **out);
 extern mag_status_t mag_comm_host_stage_reduce(mag_error_t *err, mag_tensor_t *acc, mag_tensor_t *src, mag_reduce_op_t red_op);
-extern mag_status_t mag_comm_host_stage_reduce_range(mag_error_t *err, mag_tensor_t *acc, int64_t acc_offs, mag_tensor_t *src, int64_t src_offs, int64_t numel, mag_reduce_op_t red_op);
-extern mag_status_t mag_comm_host_stage_finalize(mag_error_t *err, mag_tensor_t *acc, mag_reduce_op_t red_op, uint32_t sz);
+extern mag_status_t mag_comm_host_stage_reduce_range(mag_error_t *err, mag_tensor_t *acc, mag_i64_t acc_offs, mag_tensor_t *src, mag_i64_t src_offs, mag_i64_t numel, mag_reduce_op_t red_op);
+extern mag_status_t mag_comm_host_stage_finalize(mag_error_t *err, mag_tensor_t *acc, mag_reduce_op_t red_op, mag_u32_t sz);
 extern void *mag_comm_stage_host_buf(mag_tensor_t *host);
 extern void mag_comm_host_stage_close(mag_comm_host_staged_t *stage);
 

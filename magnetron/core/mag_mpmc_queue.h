@@ -26,7 +26,7 @@ typedef struct mag_mpmc_queue_t {
   size_t slot_stride;
   size_t slot_align;
   size_t storage_off;
-  uint8_t *slots;
+  mag_u8_t *slots;
   mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) volatile mag_atomic64_t head;
   mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) volatile mag_atomic64_t tail;
 } mag_mpmc_queue_t;
@@ -37,7 +37,7 @@ extern MAG_EXPORT void mag_mpmc_queue_push(mag_mpmc_queue_t *q, const void *el);
 extern MAG_EXPORT bool mag_mpmc_queue_try_push(mag_mpmc_queue_t *q, const void *el);
 extern MAG_EXPORT void mag_mpmc_queue_pop(mag_mpmc_queue_t *q, void *out);
 extern MAG_EXPORT bool mag_mpmc_queue_try_pop(mag_mpmc_queue_t *q, void *out);
-extern MAG_EXPORT int64_t mag_mpmc_queue_size(mag_mpmc_queue_t *q);
+extern MAG_EXPORT mag_i64_t mag_mpmc_queue_size(mag_mpmc_queue_t *q);
 extern MAG_EXPORT bool mag_mpmc_queue_empty(mag_mpmc_queue_t *q);
 extern MAG_EXPORT size_t mag_mpmc_queue_capacity(const mag_mpmc_queue_t *q);
 

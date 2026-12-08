@@ -15,7 +15,7 @@
 #include <stdexcept>
 #include <string>
 
-#define MAG_COORDS_ITER_INTEGRAL_TYPE int
+#define MAG_COORDS_ITER_INTEGRAL_TYPE mag_i32_t
 
 #include <core/mag_backend.h>
 #include <core/mag_context.h>
@@ -34,7 +34,7 @@ extern "C" {
 }
 
 namespace mag {
-  constexpr uint32_t MAG_CUDA_BACKEND_VERSION = mag_ver_encode(0, 1, 0);
+  constexpr mag_u32_t MAG_CUDA_BACKEND_VERSION = mag_ver_encode(0, 1, 0);
 
 #define mag_cu_check(E, expr, msg) \
   do { \
@@ -81,7 +81,7 @@ namespace mag {
     __host__ __device__ constexpr coords_iter() noexcept = default;
     __host__ __device__ constexpr explicit coords_iter(const mag_coords_t &co) noexcept {
       rank = static_cast<I>(co.rank);
-      for (int64_t k=0; k < co.rank; ++k) {
+      for (mag_i64_t k=0; k < co.rank; ++k) {
         shape[k] = static_cast<I>(co.shape[k]);
         strides[k] = static_cast<I>(co.strides[k]);
       }

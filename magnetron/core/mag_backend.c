@@ -41,7 +41,7 @@ static mag_status_t mag_backend_module_dlym(mag_error_t *err, mag_dylib_t *handl
 static mag_status_t mag_backend_module_load(mag_error_t *err, mag_backend_module_t **out_mod, const char *file, mag_context_t *ctx) {
   *out_mod = NULL;
   mag_log_info("Loading backend module: '%s'", file);
-  if (mag_unlikely(!mag_utf8_validate((const uint8_t *)file, strlen(file))))
+  if (mag_unlikely(!mag_utf8_validate((const mag_u8_t *)file, strlen(file))))
     return mag_set_error(err, MAG_ERR_PARAM, "backend: module path is not valid UTF-8.");
   mag_status_t stat;
   mag_dylib_t *handle = NULL;
@@ -59,8 +59,8 @@ static mag_status_t mag_backend_module_load(mag_error_t *err, mag_backend_module
   if (mag_iserr(stat)) return stat;
 
   /* Check ABI cookie, then init backend */
-  uint32_t abi_cookie = (*(MAG_BACKEND_SYM_FN_ABI_COOKIE*)fn_abi_cookie)(); /* Call the function to get the ABI version */
-  uint32_t curr_cookie = mag_pack_abi_cookie('M', 'A', 'G', MAG_BACKEND_MODULE_ABI_VER);
+  mag_u32_t abi_cookie = (*(MAG_BACKEND_SYM_FN_ABI_COOKIE*)fn_abi_cookie)(); /* Call the function to get the ABI version */
+  mag_u32_t curr_cookie = mag_pack_abi_cookie('M', 'A', 'G', MAG_BACKEND_MODULE_ABI_VER);
   if (mag_unlikely(abi_cookie != curr_cookie)) {
     mag_dylib_close(handle);
     return mag_set_error(err, MAG_ERR_STATE, "backend: shared library '%s' has an incompatible ABI version (got 0x%08x, expected 0x%08x). Rebuild the backend against this magnetron version.", file, abi_cookie, curr_cookie);
@@ -78,16 +78,16 @@ static mag_status_t mag_backend_module_load(mag_error_t *err, mag_backend_module
   bool vtab = true;
   mag_assert2(MAG_BACKEND_MODULE_ABI_VER == 3); /* Ensure this code is updated if ABI changes */
   for (size_t i=0; i < MAG_BACKEND_VTABLE_SIZE; ++i)
-    vtab &= !!*(void **)((uint8_t *)backend + MAG_BACKEND_VTABLE_START + i*sizeof(void *));
+    vtab &= !!*(void **)((mag_u8_t *)backend + MAG_BACKEND_VTABLE_START + i*sizeof(void *));
   if (mag_unlikely(!vtab)) {
     mag_dylib_close(handle);
     return mag_set_error(err, MAG_ERR_STATE, "backend: shared library '%s' is missing required vtable function pointers (incompatible backend ABI).", file);
   }
   /* Verify runtime versions match */
-  uint32_t backend_ver = (*backend->runtime_version)(backend);
+  mag_u32_t backend_ver = (*backend->runtime_version)(backend);
   if (mag_unlikely(backend_ver != MAG_VERSION)) {
-    uint32_t b_maj = mag_ver_major(backend_ver), b_min = mag_ver_minor(backend_ver), b_pat = mag_ver_patch(backend_ver);
-    uint32_t rt_maj = mag_ver_major(MAG_VERSION), rt_min = mag_ver_minor(MAG_VERSION), rt_pat = mag_ver_patch(MAG_VERSION);
+    mag_u32_t b_maj = mag_ver_major(backend_ver), b_min = mag_ver_minor(backend_ver), b_pat = mag_ver_patch(backend_ver);
+    mag_u32_t rt_maj = mag_ver_major(MAG_VERSION), rt_min = mag_ver_minor(MAG_VERSION), rt_pat = mag_ver_patch(MAG_VERSION);
     mag_dylib_close(handle);
     return mag_set_error(err, MAG_ERR_STATE, "backend: shared library '%s' has an incompatible runtime version (got %d.%d.%d, expected %d.%d.%d).", file, b_maj, b_min, b_pat, rt_maj, rt_min, rt_pat);
   }
@@ -155,7 +155,7 @@ struct mag_backend_registry_t {
   mag_lock_t lock;
   mag_backend_module_t *backends[MAG_BACKEND_TYPE__COUNT];
   mag_atomic32_t load_state[MAG_BACKEND_TYPE__COUNT];
-  uint64_t seed;                                            /* Seed to apply to devices of backends loaded later on */
+  mag_u64_t seed;                                            /* Seed to apply to devices of backends loaded later on */
   bool has_seed;                                            /* True if a seed was set and must be replayed on lazy load */
   size_t backends_num;
 };
@@ -193,16 +193,16 @@ bool mag_device_id_eq(mag_device_id_t a, mag_device_id_t b) {
 }
 
 /* Seed all devices of a backend. */
-static void mag_backend_seed_devices(mag_backend_t *bck, uint64_t seed) {
-  uint32_t nd = (*bck->num_devices)(bck);
-  for (uint32_t i=0; i < nd; ++i) {
+static void mag_backend_seed_devices(mag_backend_t *bck, mag_u64_t seed) {
+  mag_u32_t nd = (*bck->num_devices)(bck);
+  for (mag_u32_t i=0; i < nd; ++i) {
     mag_device_t *dvc = (*bck->get_device)(bck, i);
     if (dvc) (*dvc->manual_seed)(NULL, dvc, seed);
   }
 }
 
 static void mag_backend_log_loaded(mag_backend_t *bck) {
-  uint32_t nd = (*bck->num_devices)(bck);
+  mag_u32_t nd = (*bck->num_devices)(bck);
   mag_log_info("Loaded backend: %s (Version %d.%d.%d, %u Device%s, Best Device: '%s')",
     (*bck->id)(bck),
     mag_ver_major((*bck->runtime_version)(bck)),
@@ -309,7 +309,7 @@ error:
   return stat;
 }
 
-void mag_backend_registry_manual_seed(mag_backend_registry_t *reg, uint64_t seed) {
+void mag_backend_registry_manual_seed(mag_backend_registry_t *reg, mag_u64_t seed) {
   reg->seed = seed; /* Remembered so backends loaded later on start from the same seed. */
   reg->has_seed = true;
   for (mag_backend_type_t type=MAG_BACKEND_TYPE_CPU; type < MAG_BACKEND_TYPE__COUNT; ++type)
@@ -322,8 +322,8 @@ mag_status_t mag_backend_registry_sync(mag_error_t *err, mag_backend_registry_t 
   for (mag_backend_type_t bck_type=0; bck_type < MAG_BACKEND_TYPE__COUNT; ++bck_type) {
     if (mag_atomic32_load(&reg->load_state[bck_type], MAG_MO_ACQUIRE) != MAG_BACKEND_LOAD_STATE_LOADED) continue;
     mag_backend_t *bck = reg->backends[bck_type]->backend;
-    uint32_t nd = (*bck->num_devices)(bck);
-    for (uint32_t i=0; i < nd; ++i) {
+    mag_u32_t nd = (*bck->num_devices)(bck);
+    for (mag_u32_t i=0; i < nd; ++i) {
       mag_device_t *dvc = (*bck->get_device)(bck, i);
       if (!dvc) continue;
       mag_status_t stat2 = (*dvc->sync)(err, dvc);
@@ -341,8 +341,8 @@ mag_backend_t *mag_backend_registry_get_backend(mag_backend_registry_t *reg, mag
 bool mag_backend_registry_lookup_device_id(mag_backend_registry_t *reg, mag_device_id_t id, mag_backend_t **out_bck, mag_device_t **out_dvc) {
   mag_backend_t *bck = mag_backend_registry_get_backend(reg, id.type);
   if (mag_unlikely(!bck)) return false;
-  uint32_t nd = (*bck->num_devices)(bck);
-  for (uint32_t i=0; i < nd; ++i) {
+  mag_u32_t nd = (*bck->num_devices)(bck);
+  for (mag_u32_t i=0; i < nd; ++i) {
     mag_device_t *dvc = (*bck->get_device)(bck, i);
     if (!dvc || dvc->id.device_ordinal != id.device_ordinal) continue;
     if (out_bck) *out_bck = bck;

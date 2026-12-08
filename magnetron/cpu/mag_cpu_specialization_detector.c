@@ -19,7 +19,7 @@
 extern void mag_cpu_blas_specialization_fallback(mag_kernel_registry_t *kernels); /* Generic any CPU impl */
 
 #define mag_cpu_specialization_extern(arch, flag) \
-extern uint64_t mag_cpu_blas_specialization_##arch##_##flag##_features(void); \
+extern mag_u64_t mag_cpu_blas_specialization_##arch##_##flag##_features(void); \
 extern void mag_cpu_blas_specialization_##arch##_##flag(mag_kernel_registry_t *kernels)
 
 #define mag_cpu_specialization_configure(arch, flag) \
@@ -31,7 +31,7 @@ extern void mag_cpu_blas_specialization_##arch##_##flag(mag_kernel_registry_t *k
 
 #if defined(__x86_64__) || defined(_M_X64) /* Specialized impls for x86-64 with runtime CPU detection */
 
-  static uint64_t mag_get_cpu_host_caps(const mag_context_t *ctx) { return ctx->machine.amd64_cpu_caps; }
+  static mag_u64_t mag_get_cpu_host_caps(const mag_context_t *ctx) { return ctx->machine.amd64_cpu_caps; }
 
   static const char *const mag_cpu_cap_names[MAG_AMD64_CAP__NUM] = {
   #define _(name) #name
@@ -79,7 +79,7 @@ extern void mag_cpu_blas_specialization_##arch##_##flag(mag_kernel_registry_t *k
 
 #elif defined(__aarch64__) || defined(_M_ARM64)
 
-  static uint64_t mag_get_cpu_host_caps(const mag_context_t *ctx) { return ctx->machine.arm64_cpu_caps; }
+  static mag_u64_t mag_get_cpu_host_caps(const mag_context_t *ctx) { return ctx->machine.arm64_cpu_caps; }
 
   static const char *const mag_cpu_cap_names[MAG_ARM64_CAP__NUM] = {
   #define _(name) #name
@@ -133,7 +133,7 @@ extern void mag_cpu_blas_specialization_##arch##_##flag(mag_kernel_registry_t *k
 
 #elif defined(__loongarch64) /* Loongson / Godson */
 
-  static uint64_t mag_get_cpu_host_caps(const mag_context_t *ctx) { return ctx->machine.loongarch64_cpu_caps; }
+  static mag_u64_t mag_get_cpu_host_caps(const mag_context_t *ctx) { return ctx->machine.loongarch64_cpu_caps; }
 
   static const char *const mag_cpu_cap_names[MAG_LOONGARCH64_CAP__NUM] = {
   #define _(name) #name
@@ -163,7 +163,7 @@ extern void mag_cpu_blas_specialization_##arch##_##flag(mag_kernel_registry_t *k
 
 #else
 
-static uint64_t mag_get_cpu_host_caps(const mag_context_t *ctx) { (void)ctx; return 0; }
+static mag_u64_t mag_get_cpu_host_caps(const mag_context_t *ctx) { (void)ctx; return 0; }
 
 static const char *const mag_cpu_cap_names[1] = {"NONE"};
 
@@ -174,20 +174,20 @@ const mag_cpu_specialization_t *mag_cpu_specializations(size_t *num) {
 
 #endif
 
-const char *mag_cpu_cap_name(uint32_t bit) {
+const char *mag_cpu_cap_name(mag_u32_t bit) {
   size_t num = sizeof(mag_cpu_cap_names)/sizeof(*mag_cpu_cap_names);
   return bit < num ? mag_cpu_cap_names[bit] : NULL;
 }
 
-size_t mag_cpu_format_caps(uint64_t caps, char *buf, size_t cap) {
+size_t mag_cpu_format_caps(mag_u64_t caps, char *buf, size_t cap) {
   size_t len = 0;
   if (!cap) return 0;
   *buf = '\0';
-  for (uint32_t bit=0; bit < (sizeof(caps)<<3) && caps; ++bit) {
+  for (mag_u32_t bit=0; bit < (sizeof(caps)<<3) && caps; ++bit) {
     if (!(caps & (1ull<<bit))) continue;
     caps &= ~(1ull<<bit);
     const char *name = mag_cpu_cap_name(bit);
-    int n = name ? snprintf(buf+len, cap-len, "%s%s", len ? " " : "", name) : snprintf(buf+len, cap-len, "%sbit%u", len ? " " : "", bit);
+    mag_i32_t n = name ? snprintf(buf+len, cap-len, "%s%s", len ? " " : "", name) : snprintf(buf+len, cap-len, "%sbit%u", len ? " " : "", bit);
     if (n < 0) break;
     len += (size_t)n;
     if (len >= cap) {
@@ -198,11 +198,11 @@ size_t mag_cpu_format_caps(uint64_t caps, char *buf, size_t cap) {
   return len;
 }
 
-const mag_cpu_specialization_t *mag_cpu_select_specialization(const mag_cpu_specialization_t *impls, size_t num, uint64_t host_caps) {
+const mag_cpu_specialization_t *mag_cpu_select_specialization(const mag_cpu_specialization_t *impls, size_t num, mag_u64_t host_caps) {
   for (size_t i=0; i < num; ++i) {
     const mag_cpu_specialization_t *spec = impls+i;
-    uint64_t spec_caps = (*spec->get_feature_bitset)();
-    uint64_t missing = spec_caps & ~host_caps;
+    mag_u64_t spec_caps = (*spec->get_feature_bitset)();
+    mag_u64_t missing = spec_caps & ~host_caps;
     if (mag_log_level() >= MAG_LOG_LEVEL_DEBUG) {
       char required[512], lacking[512];
       mag_cpu_format_caps(spec_caps, required, sizeof(required));
@@ -232,14 +232,14 @@ static MAG_COLDPROC void mag_log_available_specializations(const mag_cpu_special
 static const mag_cpu_specialization_t *mag_get_pinned_specialization(
   const mag_cpu_specialization_t *impls,
   size_t num,
-  uint64_t host_caps,
+  mag_u64_t host_caps,
   const char *want
 ) {
   for (size_t i=0; i < num; ++i) {
     const mag_cpu_specialization_t *spec = impls+i;
     if (!mag_specialization_name_matches(spec->name, want)) continue;
-    uint64_t spec_caps = (*spec->get_feature_bitset)();
-    uint64_t missing = spec_caps & ~host_caps;
+    mag_u64_t spec_caps = (*spec->get_feature_bitset)();
+    mag_u64_t missing = spec_caps & ~host_caps;
     if (missing) {
       char lacking[512];
       mag_cpu_format_caps(missing, lacking, sizeof(lacking));
@@ -261,7 +261,7 @@ bool mag_blas_detect_optimal_specialization(const mag_context_t *ctx, mag_kernel
   size_t num_impls=0;
   const mag_cpu_specialization_t *impls = mag_cpu_specializations(&num_impls);
   if (mag_unlikely(!num_impls || !impls)) goto fallback;
-  uint64_t host_caps = mag_get_cpu_host_caps(ctx);
+  mag_u64_t host_caps = mag_get_cpu_host_caps(ctx);
   if (mag_log_level() >= MAG_LOG_LEVEL_DEBUG) {
     char present[512];
     mag_cpu_format_caps(host_caps, present, sizeof(present));

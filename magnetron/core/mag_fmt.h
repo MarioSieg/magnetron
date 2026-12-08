@@ -24,7 +24,7 @@ typedef enum mag_format_type_t {
   MAG_FMT_PTR
 } mag_format_type_t;
 
-typedef uint32_t mag_format_flags_t; /* Flags for formatting output */
+typedef mag_u32_t mag_format_flags_t; /* Flags for formatting output */
 
 /* Format flags */
 #define MAG_FMT_F_LEFT  0x0100 /* Left-align the output */
@@ -74,9 +74,9 @@ typedef uint32_t mag_format_flags_t; /* Flags for formatting output */
 #define MAG_FMT_TENSOR_DEFAULT_LINE_WIDTH 80
 #define MAG_FMT_BUF_MAX 64
 
-extern char *mag_fmt_int64(char *p, int64_t n);
-extern char *mag_fmt_uint64(char *p, uint64_t n);
-extern char *mag_fmt_e11m52(char *p, double n, mag_format_flags_t sf);
+extern char *mag_fmt_int64(char *p, mag_i64_t n);
+extern char *mag_fmt_uint64(char *p, mag_u64_t n);
+extern char *mag_fmt_e11m52(char *p, mag_f64_t n, mag_format_flags_t sf);
 
 #ifdef __cplusplus
 }

@@ -26,7 +26,7 @@ namespace mag {
       return mag_set_error(err, MAG_ERR_PARAM, "cuda transfer: requires contiguous tensors.");
     switch (dir) {
       case MAG_TRANSFER_DIR_H2D: {
-        int ordinal = static_cast<int>(dvc->id.device_ordinal);
+        mag_i32_t ordinal = static_cast<mag_i32_t>(dvc->id.device_ordinal);
         const auto &phys_device = *static_cast<const physical_device *>(dvc->impl);
         if (mag_status_t stat = phys_device.ensure_initialized(err); mag_iserr(stat)) return stat;
         cudaStream_t stream = phys_device.stream();
@@ -48,7 +48,7 @@ namespace mag {
         return phys_device.check_index_fault(err);
       } break;
       case MAG_TRANSFER_DIR_D2H: {
-        int ordinal = static_cast<int>(dvc->id.device_ordinal);
+        mag_i32_t ordinal = static_cast<mag_i32_t>(dvc->id.device_ordinal);
         const auto &phys_device = *static_cast<const physical_device *>(dvc->impl);
         if (mag_status_t stat = phys_device.ensure_initialized(err); mag_iserr(stat)) return stat;
         cudaStream_t stream = phys_device.stream();
@@ -72,8 +72,8 @@ namespace mag {
       case MAG_TRANSFER_DIR_D2D: {
         if (mag_unlikely((src->storage->flags & MAG_STORAGE_FLAG_HOST_VISIBLE) || (dst->storage->flags & MAG_STORAGE_FLAG_HOST_VISIBLE)))
           return mag_set_error(err, MAG_ERR_PARAM, "cuda transfer: both storages must be device-local.");
-        int src_ordinal = static_cast<int>(src->meta.device->id.device_ordinal);
-        int dst_ordinal = static_cast<int>(dst->meta.device->id.device_ordinal);
+        mag_i32_t src_ordinal = static_cast<mag_i32_t>(src->meta.device->id.device_ordinal);
+        mag_i32_t dst_ordinal = static_cast<mag_i32_t>(dst->meta.device->id.device_ordinal);
         const auto &phys_device = *static_cast<const physical_device *>(dvc->impl);
         if (mag_status_t stat = phys_device.ensure_initialized(err); mag_iserr(stat)) return stat;
         cudaStream_t stream = phys_device.stream();

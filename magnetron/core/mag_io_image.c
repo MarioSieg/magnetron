@@ -34,8 +34,8 @@
 #include <stb/stb_image_resize2.h>
 #include <stb_image_write.h>
 
-mag_status_t mag_load_image(mag_error_t *err, mag_tensor_t **out, mag_context_t *ctx, const char *file, const char *channels, uint32_t resize_width, uint32_t resize_height, mag_device_id_t device) {
-  int c = !strcmp(channels, "GRAY") ? 1 : !strcmp(channels, "GRAY_ALPHA") ? 2 : !strcmp(channels, "RGB") ? 3 : !strcmp(channels, "RGBA") ? 4 : -1;
+mag_status_t mag_load_image(mag_error_t *err, mag_tensor_t **out, mag_context_t *ctx, const char *file, const char *channels, mag_u32_t resize_width, mag_u32_t resize_height, mag_device_id_t device) {
+  mag_i32_t c = !strcmp(channels, "GRAY") ? 1 : !strcmp(channels, "GRAY_ALPHA") ? 2 : !strcmp(channels, "RGB") ? 3 : !strcmp(channels, "RGBA") ? 4 : -1;
   if (mag_unlikely((unsigned)c-1 >= 4u))
     return mag_set_error(err, MAG_ERR_PARAM, "load_image: channels must be in [1, 4], but got %d.", c);
 
@@ -44,36 +44,36 @@ mag_status_t mag_load_image(mag_error_t *err, mag_tensor_t **out, mag_context_t 
   mag_tensor_t *tensor = NULL;
   mag_tensor_t *transferred = NULL;
 
-  int w, h, cf;
+  mag_i32_t w, h, cf;
   pixels = stbi_load(file, &w, &h, &cf, c);
   if (mag_unlikely(!pixels || w <= 0 || h <= 0 || c <= 0)) {
     if (pixels) stbi_image_free(pixels);
     return mag_set_error(err, MAG_ERR_IMAGE, "load_image: failed to decode image '%s': %s.", file, stbi_failure_reason() ? stbi_failure_reason() : "unsupported or corrupt image");
   }
 
-  uint32_t target_w = resize_width > 0 ? resize_width : (uint32_t)w;
-  uint32_t target_h = resize_height > 0 ? resize_height : (uint32_t)h;
-  if ((uint32_t)w != target_w || (uint32_t)h != target_h) {
+  mag_u32_t target_w = resize_width > 0 ? resize_width : (mag_u32_t)w;
+  mag_u32_t target_h = resize_height > 0 ? resize_height : (mag_u32_t)h;
+  if ((mag_u32_t)w != target_w || (mag_u32_t)h != target_h) {
     stbir_pixel_layout layout = c == 1 ? STBIR_1CHANNEL : c == 2 ? STBIR_RA : c == 3 ? STBIR_RGB : STBIR_RGBA;
-    stbi_uc *resized = stbir_resize_uint8_srgb(pixels, w, h, 0, NULL, (int)target_w, (int)target_h, 0, layout);
+    stbi_uc *resized = stbir_resize_uint8_srgb(pixels, w, h, 0, NULL, (mag_i32_t)target_w, (mag_i32_t)target_h, 0, layout);
     if (mag_unlikely(!resized)) {
       stbi_image_free(pixels);
       return mag_set_error(err, MAG_ERR_IMAGE, "load_image: failed to resize image '%s' to %ux%u.", file, target_w, target_h);
     }
     stbi_image_free(pixels);
     pixels = resized;
-    w = (int)target_w;
-    h = (int)target_h;
+    w = (mag_i32_t)target_w;
+    h = (mag_i32_t)target_h;
   }
 
-  stat = mag_empty(err, &tensor, ctx, MAG_DTYPE_UINT8, 3, (int64_t[3]){c, h, w}, mag_device(CPU, 0));
+  stat = mag_empty(err, &tensor, ctx, MAG_DTYPE_UINT8, 3, (mag_i64_t[3]){c, h, w}, mag_device(CPU, 0));
   if (mag_iserr(stat))
     goto cleanup;
 
-  uint8_t *restrict dst = (uint8_t *)mag_tensor_data_ptr_mut(tensor);
-  for (int64_t k=0; k < c; ++k) /* (W,H,C) -> (C,H,W) interleaved to planar */
-    for (int64_t j=0; j < h; ++j)
-      for (int64_t i=0; i < w; ++i)
+  mag_u8_t *restrict dst = (mag_u8_t *)mag_tensor_data_ptr_mut(tensor);
+  for (mag_i64_t k=0; k < c; ++k) /* (W,H,C) -> (C,H,W) interleaved to planar */
+    for (mag_i64_t j=0; j < h; ++j)
+      for (mag_i64_t i=0; i < w; ++i)
         dst[i + w*j + w*h*k] = pixels[k + c*i + c*w*j];
 
   if (mag_unlikely(w*h*c != mag_tensor_numel(tensor))) {
@@ -118,7 +118,7 @@ mag_status_t mag_save_image(mag_error_t *err, mag_tensor_t *tensor, const char *
   mag_status_t stat = MAG_OK;
   mag_tensor_t *host = NULL;
   mag_tensor_t *contig = NULL;
-  uint8_t *pixels = NULL;
+  mag_u8_t *pixels = NULL;
 
   stat = mag_transfer(err, &host, tensor, mag_device(CPU, 0));
   if (mag_iserr(stat))
@@ -129,37 +129,37 @@ mag_status_t mag_save_image(mag_error_t *err, mag_tensor_t *tensor, const char *
   mag_tensor_decref(host);
   host = NULL;
 
-  int64_t c = contig->meta.coords.shape[0];
-  int64_t h = contig->meta.coords.shape[1];
-  int64_t w = contig->meta.coords.shape[2];
+  mag_i64_t c = contig->meta.coords.shape[0];
+  mag_i64_t h = contig->meta.coords.shape[1];
+  mag_i64_t w = contig->meta.coords.shape[2];
 
   stat = mag_sto_sync_barrier_r(err, contig->storage); /* Sync before reading */
   if (mag_iserr(stat)) goto cleanup;
-  const uint8_t *src = (const uint8_t *)mag_tensor_data_ptr(contig);
+  const mag_u8_t *src = (const mag_u8_t *)mag_tensor_data_ptr(contig);
   pixels = (*mag_try_alloc)(NULL, w*h*c, 0);
   if (mag_unlikely(!pixels)) {
     stat = mag_set_error(err, MAG_ERR_OOM, "save_image: failed to allocate %zu bytes for pixel buffer.", (size_t)(w*h*c));
     goto cleanup;
   }
 
-  for (int64_t j=0; j < h; ++j)
-    for (int64_t i=0; i < w; ++i)
-      for (int64_t k=0; k < c; ++k)
+  for (mag_i64_t j=0; j < h; ++j)
+    for (mag_i64_t i=0; i < w; ++i)
+      for (mag_i64_t k=0; k < c; ++k)
         pixels[j*w*c + i*c + k] = src[k*w*h + j*w + i];
 
-  int ok = 0;
+  mag_i32_t ok = 0;
   if (!strcmp(ext, ".png")) {
-    ok = stbi_write_png(file, (int)w, (int)h, (int)c, pixels, (int)(w*c));
+    ok = stbi_write_png(file, (mag_i32_t)w, (mag_i32_t)h, (mag_i32_t)c, pixels, (mag_i32_t)(w*c));
   } else if (!strcmp(ext, ".jpg") || !strcmp(ext, ".jpeg")) {
     if (mag_unlikely(!(c == 1 || c == 3))) {
       stat = mag_set_error(err, MAG_ERR_PARAM, "save_image: JPEG only supports 1 or 3 channels, but got %" PRIi64 ".", c);
       goto cleanup;
     }
-    ok = stbi_write_jpg(file, (int)w, (int)h, (int)c, pixels, 100);
+    ok = stbi_write_jpg(file, (mag_i32_t)w, (mag_i32_t)h, (mag_i32_t)c, pixels, 100);
   } else if (!strcmp(ext, ".bmp")) {
-    ok = stbi_write_bmp(file, (int)w, (int)h, (int)c, pixels);
+    ok = stbi_write_bmp(file, (mag_i32_t)w, (mag_i32_t)h, (mag_i32_t)c, pixels);
   } else if (!strcmp(ext, ".tga")) {
-    ok = stbi_write_tga(file, (int)w, (int)h, (int)c, pixels);
+    ok = stbi_write_tga(file, (mag_i32_t)w, (mag_i32_t)h, (mag_i32_t)c, pixels);
   } else {
     stat = MAG_ERR_PARAM;
     goto cleanup;

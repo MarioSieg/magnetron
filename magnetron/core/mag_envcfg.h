@@ -39,14 +39,14 @@ typedef enum mag_envcfg_cpu_specialization_t {
   MAG_ENVCFG_CPU_SPECIALIZATION_PINNED    /* Pin specific */
 } mag_envcfg_cpu_specialization_t;
 extern MAG_COLDPROC MAG_EXPORT mag_envcfg_cpu_specialization_t mag_envcfg_cpu_specialization_level(const char **out_name);
-extern MAG_COLDPROC MAG_EXPORT uint32_t mag_envcfg_cpu_threads(uint32_t fallback);
-extern MAG_COLDPROC MAG_EXPORT int mag_envcfg_numa_strategy(int fallback);
-extern MAG_COLDPROC MAG_EXPORT int mag_envcfg_readahead(void);
-extern MAG_COLDPROC MAG_EXPORT uint64_t mag_envcfg_readahead_mb(uint64_t fallback);
-extern MAG_COLDPROC MAG_EXPORT int mag_envcfg_readahead_release(void);
-extern MAG_COLDPROC MAG_EXPORT int mag_envcfg_cpu_async(void);
-extern MAG_COLDPROC MAG_EXPORT uint32_t mag_envcfg_cpu_queue_depth(uint32_t fallback);
-extern MAG_COLDPROC MAG_EXPORT uint64_t mag_envcfg_cpu_queue_mb(uint64_t fallback);
+extern MAG_COLDPROC MAG_EXPORT mag_u32_t mag_envcfg_cpu_threads(mag_u32_t fallback);
+extern MAG_COLDPROC MAG_EXPORT mag_i32_t mag_envcfg_numa_strategy(mag_i32_t fallback);
+extern MAG_COLDPROC MAG_EXPORT mag_i32_t mag_envcfg_readahead(void);
+extern MAG_COLDPROC MAG_EXPORT mag_u64_t mag_envcfg_readahead_mb(mag_u64_t fallback);
+extern MAG_COLDPROC MAG_EXPORT mag_i32_t mag_envcfg_readahead_release(void);
+extern MAG_COLDPROC MAG_EXPORT mag_i32_t mag_envcfg_cpu_async(void);
+extern MAG_COLDPROC MAG_EXPORT mag_u32_t mag_envcfg_cpu_queue_depth(mag_u32_t fallback);
+extern MAG_COLDPROC MAG_EXPORT mag_u64_t mag_envcfg_cpu_queue_mb(mag_u64_t fallback);
 extern MAG_COLDPROC MAG_EXPORT bool mag_envcfg_launch_blocking(void);
 
 #ifdef __cplusplus

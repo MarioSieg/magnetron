@@ -38,7 +38,7 @@ typedef struct mag_view_meta_t {
   MAG_RC_INJECT_HEADER; /* RC Control block must be first */
 
   mag_tensor_t *base;
-  uint32_t version_snapshot;
+  mag_u32_t version_snapshot;
 } mag_view_meta_t;
 MAG_RC_OBJECT_IS_VALID(mag_view_meta_t);
 
@@ -47,8 +47,8 @@ extern mag_view_meta_t *mag_view_meta_alloc(mag_tensor_t *base);
 typedef struct mag_tensor_meta_t {
   mag_coords_t coords;          /* Contains shape + strides + rank */
   mag_device_t *device;         /* Device where the tensor is allocated. */
-  int64_t numel;                /* Number of elements in the tensor. */
-  int64_t storage_offset;       /* Offset in elements in the storage buffer for views. */
+  mag_i64_t numel;                /* Number of elements in the tensor. */
+  mag_i64_t storage_offset;       /* Offset in elements in the storage buffer for views. */
   mag_dtype_t dtype;            /* Data type of the tensor. */
   mag_tensor_flags_t flags;     /* Tensor flags. */
 } mag_tensor_meta_t;
@@ -75,13 +75,13 @@ extern mag_status_t mag_tensor_init(
   mag_context_t *ctx,
   mag_storage_buffer_t *storage,
   mag_dtype_t type,
-  int64_t rank,
-  const int64_t *shape,
+  mag_i64_t rank,
+  const mag_i64_t *shape,
   mag_device_id_t device
 );
 
 extern MAG_EXPORT bool mag_all_shapes_equal_and_contig(const mag_tensor_t **tensors, size_t n); /* Returns true if shapes are equal and all tensors are contigous */
-extern MAG_EXPORT bool mag_tensor_dense_perm_strides(const mag_tensor_t *t, int64_t *strides); /* If t is a non-contiguous dense permutation, computes the matching new tensor strides */
+extern MAG_EXPORT bool mag_tensor_dense_perm_strides(const mag_tensor_t *t, mag_i64_t *strides); /* If t is a non-contiguous dense permutation, computes the matching new tensor strides */
 
 #ifdef MAG_DEBUG
 extern void mag_leak_detector_enqueue(mag_tensor_t *t);

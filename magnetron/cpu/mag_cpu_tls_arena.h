@@ -23,7 +23,7 @@ extern "C" {
 typedef struct mag_scratch_retired_t mag_scratch_retired_t;
 
 typedef struct mag_scratch_arena_t {
-  uint8_t *base;
+  mag_u8_t *base;
   size_t cap;
   size_t pos;
   size_t hi;

@@ -33,7 +33,7 @@ static mag_slab_chunk_t *mag_fixed_pool_chunk_new(size_t block_size, size_t bloc
   if (mag_unlikely(!base)) return NULL;
   void *pos = base;
   mag_slab_chunk_t *chunk = mag_pincr(&pos, sizeof(mag_slab_chunk_t), __alignof(mag_slab_chunk_t));
-  uint8_t *bot = mag_pincr(&pos, cap_bytes, block_align);
+  mag_u8_t *bot = mag_pincr(&pos, cap_bytes, block_align);
   *chunk = (mag_slab_chunk_t) {
     .bot = bot,
     .top = bot + cap_bytes,
@@ -82,7 +82,7 @@ void *mag_slab_alloc(mag_slab_alloc_t *pool) {
   }
   mag_slab_chunk_t *chunk = pool->chunk_tail; /* 2) bump allocate from tail chunk */
   mag_assert2(chunk);
-  uint8_t *top = chunk->top-pool->block_size;
+  mag_u8_t *top = chunk->top-pool->block_size;
   if (mag_likely(top >= chunk->bot)) {
     ++pool->num_pool_hits;
     chunk->top = top;
@@ -146,7 +146,7 @@ MAG_COLDPROC void mag_slab_print_info(mag_slab_alloc_t *pool, const char *name) 
   mag_log_info("\tBlock Size: %zu B, Block Align: %zu B, Blocks/Chunk: %zu", pool->block_size, pool->block_align, pool->blocks_per_chunk);
   mag_log_info("\tChunks: %zu, Allocs: %u, Freelist Hits: %u, Pool Hits: %u", (size_t)pool->num_chunks, pool->num_allocs, pool->num_freelist_hits, pool->num_pool_hits);
   size_t capacity_bytes = pool->num_chunks*pool->blocks_per_chunk*pool->block_size;
-  double cap_val; const char *cap_unit;
+  mag_f64_t cap_val; const char *cap_unit;
   mag_humanize_memory_size(capacity_bytes, &cap_val, &cap_unit);
   mag_log_info("\tCapacity: %.03f %s", cap_val, cap_unit);
 }

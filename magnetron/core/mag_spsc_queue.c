@@ -16,7 +16,7 @@
 mag_static_assert(sizeof(mag_spsc_queue_t) >= 4*MAG_DESTRUCTIVE_INTERFERENCE_SIZE);
 mag_static_assert(offsetof(mag_spsc_queue_t, read_idx) - offsetof(mag_spsc_queue_t, write_idx) >= MAG_DESTRUCTIVE_INTERFERENCE_SIZE);
 
-static MAG_AINLINE uint8_t *mag_spsc_queue_slot(const mag_spsc_queue_t *q, size_t idx) { return q->slots + idx*q->el_sz; }
+static MAG_AINLINE mag_u8_t *mag_spsc_queue_slot(const mag_spsc_queue_t *q, size_t idx) { return q->slots + idx*q->el_sz; }
 
 bool mag_spsc_queue_init(mag_spsc_queue_t *q, size_t capacity, size_t elem_size, size_t elem_align) {
   mag_assert2(q);
@@ -38,7 +38,7 @@ bool mag_spsc_queue_init(mag_spsc_queue_t *q, size_t capacity, size_t elem_size,
   q->el_sz = elem_size;
   q->el_al = elem_align;
   q->base = base;
-  q->slots = (uint8_t *)base + pad;
+  q->slots = (mag_u8_t *)base + pad;
   mag_atomic64_store(&q->write_idx, 0, MAG_MO_RELAXED);
   mag_atomic64_store(&q->read_idx, 0, MAG_MO_RELAXED);
   q->read_idx_cache = 0;
@@ -126,8 +126,8 @@ bool mag_spsc_queue_try_pop(mag_spsc_queue_t *q, void *out) {
 }
 
 size_t mag_spsc_queue_size(mag_spsc_queue_t *q) {
-  int64_t diff = mag_atomic64_load(&q->write_idx, MAG_MO_ACQUIRE) - mag_atomic64_load(&q->read_idx, MAG_MO_ACQUIRE);
-  if (diff < 0) diff += (int64_t)q->cap;
+  mag_i64_t diff = mag_atomic64_load(&q->write_idx, MAG_MO_ACQUIRE) - mag_atomic64_load(&q->read_idx, MAG_MO_ACQUIRE);
+  if (diff < 0) diff += (mag_i64_t)q->cap;
   return diff;
 }
 

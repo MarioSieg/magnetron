@@ -30,28 +30,28 @@ typedef enum mag_opflags_t {
 } mag_opflags_t;
 
 #define MAG_OP_FLAGS_COMMON (MAG_OP_FLAG_SUPPORTS_INPLACE+MAG_OP_FLAG_SUPPORT_CPU_MULTITHREADING)
-#define MAG_OP_INOUT_DYN (UINT32_MAX-1) /* Flags flexible input/output count. Used for operations that can have arbitrary number of inputs/outputs such as split or cat. */
+#define MAG_OP_INOUT_DYN (MAG_U32_MAX-1) /* Flags flexible input/output count. Used for operations that can have arbitrary number of inputs/outputs such as split or cat. */
 
 typedef union mag_op_params_t {
   struct {
-    int64_t rank;
-    int64_t shape[MAG_MAX_DIMS];
-    int64_t strides[MAG_MAX_DIMS];
-    int64_t offset;
+    mag_i64_t rank;
+    mag_i64_t shape[MAG_MAX_DIMS];
+    mag_i64_t strides[MAG_MAX_DIMS];
+    mag_i64_t offset;
   } strided;
   struct {
-    int64_t original_axes[MAG_MAX_DIMS];
+    mag_i64_t original_axes[MAG_MAX_DIMS];
   } transpose;
   struct {
-    int64_t rank;
-    int64_t axes[MAG_MAX_DIMS];
+    mag_i64_t rank;
+    mag_i64_t axes[MAG_MAX_DIMS];
   } permute;
   struct {
-    int64_t ndims;
-    int64_t dims[MAG_MAX_DIMS];
+    mag_i64_t ndims;
+    mag_i64_t dims[MAG_MAX_DIMS];
   } flip;
   struct {
-    int64_t diag;
+    mag_i64_t diag;
   } trilu;
   struct {
     mag_scalar_t start;
@@ -61,90 +61,90 @@ typedef union mag_op_params_t {
     mag_reduce_plan_t red_plan;
   } reduction;
   struct {
-    int64_t k;
-    int64_t dim;
+    mag_i64_t k;
+    mag_i64_t dim;
     bool largest : 1;
     bool sorted : 1;
   } topk;
   struct {
-    int64_t dim;
+    mag_i64_t dim;
     bool descending : 1;
     bool stable : 1;
   } sort;
   struct {
-    int64_t minlength;
+    mag_i64_t minlength;
   } bincount;
   struct {
     bool count_only;
   } nonzero;
   struct {
-    int64_t spatial;
-    int64_t stride[3]; /* Spatial=3 is max dim for conv */
-    int64_t padding[3];
-    int64_t dilation[3];
-    int64_t output_padding[3];
-    int64_t groups;
+    mag_i64_t spatial;
+    mag_i64_t stride[3]; /* Spatial=3 is max dim for conv */
+    mag_i64_t padding[3];
+    mag_i64_t dilation[3];
+    mag_i64_t output_padding[3];
+    mag_i64_t groups;
   } conv;
   struct {
-    int64_t spatial;
-    int64_t out_size[3];
-    double scale[3];
+    mag_i64_t spatial;
+    mag_i64_t out_size[3];
+    mag_f64_t scale[3];
     mag_interp_mode_t mode : 8;
     bool align_corners : 1;
     bool antialias : 1;
   } interp;
   struct {
-    int64_t dim;
+    mag_i64_t dim;
   } cumu;
   struct {
-    int64_t dim1;
+    mag_i64_t dim1;
   } softmax;
   struct {
-    int64_t rank;
-    int64_t pre_pad[MAG_MAX_DIMS];
-    int64_t post_pad[MAG_MAX_DIMS];
+    mag_i64_t rank;
+    mag_i64_t pre_pad[MAG_MAX_DIMS];
+    mag_i64_t post_pad[MAG_MAX_DIMS];
     mag_pad_mode_t mode;
     mag_scalar_t value;
   } pad;
   struct {
-    int64_t samples;
+    mag_i64_t samples;
     bool replacement;
   } multinomial;
   struct {
-    int64_t dim;
+    mag_i64_t dim;
   } cat;
   struct {
-    int64_t dim;
-    int64_t start;
-    int64_t len;
-    int64_t step;
+    mag_i64_t dim;
+    mag_i64_t start;
+    mag_i64_t len;
+    mag_i64_t step;
   } slice;
   struct {
-    int64_t num_classes;
+    mag_i64_t num_classes;
   } one_hot;
   struct {
-    int64_t rank;
-    int64_t in_rank;
-    int64_t in_shape[MAG_MAX_DIMS];
-    int64_t out_shape[MAG_MAX_DIMS];
+    mag_i64_t rank;
+    mag_i64_t in_rank;
+    mag_i64_t in_shape[MAG_MAX_DIMS];
+    mag_i64_t out_shape[MAG_MAX_DIMS];
   } repeat;
   struct {
     bool flatten;
-    int64_t dim;
-    int64_t rank;
-    int64_t out_shape[MAG_MAX_DIMS];
-    const int64_t *counts;
-    int64_t count_len;
+    mag_i64_t dim;
+    mag_i64_t rank;
+    mag_i64_t out_shape[MAG_MAX_DIMS];
+    const mag_i64_t *counts;
+    mag_i64_t count_len;
   } repeat_interleave;
   struct {
-    int64_t dim;
+    mag_i64_t dim;
   } gather;
   struct {
-    int64_t dim;
-    double alpha;
+    mag_i64_t dim;
+    mag_f64_t alpha;
   } index_add;
   struct {
-    int64_t dim;
+    mag_i64_t dim;
   } scatter;
   struct {
     mag_scalar_t value;
@@ -158,13 +158,13 @@ typedef union mag_op_params_t {
     mag_scalar_t std;
   } normal;
   struct {
-    double p;
+    mag_f64_t p;
   } bernoulli;
   struct {
-    double eps;
-    double weight_offset;
-    double sq_scale;
-    uint32_t gated;
+    mag_f64_t eps;
+    mag_f64_t weight_offset;
+    mag_f64_t sq_scale;
+    mag_u32_t gated;
   } rms_norm;
 } mag_op_params_t;
 
@@ -298,7 +298,7 @@ mag_static_assert(MAG_OP_NOP == 0);
 mag_static_assert(MAG_OP_STRIDED_VIEW+1 == MAG_OP__NUM);
 mag_static_assert(MAG_OP__NUM <= 0xff); /* Must fit in one byte */
 
-typedef uint16_t mag_dtype_mask_t; /* Bitmask of supported dtypes, 1 bit per dtype. */
+typedef mag_u16_t mag_dtype_mask_t; /* Bitmask of supported dtypes, 1 bit per dtype. */
 mag_static_assert(MAG_DTYPE__NUM <= 16); /* Must fit in 8 bits, if this fails increase the type of dtpe_mask. */
 #define mag_dtype_bit(x) (((mag_dtype_mask_t)1)<<((x)&((sizeof(mag_dtype_mask_t)<<3)-1)))
 #define mag_dtype_mask(enume) mag_dtype_bit(MAG_DTYPE_##enume)
@@ -317,8 +317,8 @@ typedef struct mag_au_state_t mag_au_state_t;
 /* Stores operator metadata such as operation type, number of inputs and parameters, and the types of the parameters. */
 typedef struct mag_op_traits_t {
   const char *const mnemonic;
-  const uint32_t in;
-  const uint32_t out;
+  const mag_u32_t in;
+  const mag_u32_t out;
   const mag_dtype_mask_t dtype_mask;
   const mag_opflags_t flags;
   mag_status_t (*const backward)(mag_error_t *, mag_au_state_t *, mag_tensor_t **);

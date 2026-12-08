@@ -46,7 +46,7 @@ static bool mag_topo_set_push(mag_topo_set_t *set, mag_au_state_t *au) {
 
 struct mag_topo_stack_record_t {
   mag_au_state_t *node;
-  uint32_t next_child_idx;
+  mag_u32_t next_child_idx;
 };
 
 bool mag_topo_stack_init(mag_topo_stack_t *stack, size_t cap) {
@@ -89,24 +89,24 @@ void mag_topo_stack_free(mag_topo_stack_t *stack) {
   stack->cap = 0;
 }
 
-static void mag_topo_unclaim(mag_au_state_t *au, int64_t epoch) {
+static void mag_topo_unclaim(mag_au_state_t *au, mag_i64_t epoch) {
   if (!au) return;
   mag_atomic64_t expect = epoch, desire = 0;
   mag_atomic64_compare_exchange_strong(&au->topo_traversal_epoch, &expect, &desire, MAG_MO_ACQ_REL, MAG_MO_RELAXED);
 }
 
-void mag_topo_release(const mag_topo_set_t *sorted, int64_t epoch) {
+void mag_topo_release(const mag_topo_set_t *sorted, mag_i64_t epoch) {
   for (size_t i=0; i < sorted->len; ++i)
     mag_topo_unclaim(sorted->buf[i], epoch);
 }
 
-static void mag_topo_release_partial(const mag_topo_stack_t *stack, const mag_topo_set_t *sorted, int64_t epoch) {
+static void mag_topo_release_partial(const mag_topo_stack_t *stack, const mag_topo_set_t *sorted, mag_i64_t epoch) {
   mag_topo_release(sorted, epoch);
   for (size_t i=0; i < stack->len; ++i)
     mag_topo_unclaim(stack->top[i].node, epoch);
 }
 
-static int mag_topo_try_claim(mag_au_state_t *au, int64_t epoch) {
+static mag_i32_t mag_topo_try_claim(mag_au_state_t *au, mag_i64_t epoch) {
   if (mag_atomic64_load(&au->topo_traversal_epoch, MAG_MO_ACQUIRE) == epoch) return 0;
   mag_atomic64_t expect = 0, desire = epoch;
   if (mag_likely(mag_atomic64_compare_exchange_strong(&au->topo_traversal_epoch, &expect, &desire, MAG_MO_ACQ_REL, MAG_MO_RELAXED))) return 1;
@@ -122,13 +122,13 @@ mag_status_t mag_topo_sort(
   mag_au_state_t *root,
   mag_topo_stack_t *tmp_stack,
   mag_topo_set_t *out_sorted,
-  int64_t *out_epoch
+  mag_i64_t *out_epoch
 ) {
   mag_topo_stack_reset(tmp_stack);
   mag_topo_set_reset(out_sorted);
   *out_epoch = 0;
   if (mag_unlikely(!root)) return MAG_OK;
-  int64_t traversal_epoch = 1+mag_atomic64_fetch_add(&root->ctx->topo_traversal_epoch, 1, MAG_MO_RELAXED);
+  mag_i64_t traversal_epoch = 1+mag_atomic64_fetch_add(&root->ctx->topo_traversal_epoch, 1, MAG_MO_RELAXED);
   mag_status_t stat = MAG_OK;
   if (mag_unlikely(mag_topo_try_claim(root, traversal_epoch) < 0)) {
     stat = mag_topo_shared_graph_error(err);
@@ -141,7 +141,7 @@ mag_status_t mag_topo_sort(
   while (tmp_stack->len) { /* Iterative DFS */
     mag_topo_stack_record_t *top = mag_topo_stack_peek(tmp_stack);
     mag_au_state_t *au = top->node;
-    uint32_t num_children = mag_op_trait(au->op)->in;
+    mag_u32_t num_children = mag_op_trait(au->op)->in;
     if (num_children == MAG_OP_INOUT_DYN || num_children > au->num_in)
       num_children = au->num_in;
     if (top->next_child_idx >= num_children) { /* All children processed */
@@ -152,11 +152,11 @@ mag_status_t mag_topo_sort(
       }
       continue;
     }
-    uint32_t ci = top->next_child_idx++;
+    mag_u32_t ci = top->next_child_idx++;
     mag_au_state_t *child = au->in_nodes[ci];
     if (mag_unlikely(!child || !au->in[ci])) continue;
     if (au->in[ci]->meta.flags & MAG_TFLAG_REQUIRES_GRAD) {
-      int claimed = mag_topo_try_claim(child, traversal_epoch);
+      mag_i32_t claimed = mag_topo_try_claim(child, traversal_epoch);
       if (mag_unlikely(claimed < 0)) {
         stat = mag_topo_shared_graph_error(err);
         goto cleanup;

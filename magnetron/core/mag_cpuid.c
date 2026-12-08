@@ -22,38 +22,38 @@ const char *const mag_amd64_cpu_cap_names[MAG_AMD64_CAP__NUM] = {
 #undef _
 };
 
-static void mag_cpuid_ex(uint32_t (*o)[4], uint32_t eax, uint32_t ecx) {
+static void mag_cpuid_ex(mag_u32_t (*o)[4], mag_u32_t eax, mag_u32_t ecx) {
 #ifdef _WIN32
-  __cpuidex((int *)(*o), eax, ecx);
+  __cpuidex((mag_i32_t *)(*o), eax, ecx);
 #else
   __cpuid_count(eax, ecx, (*o)[0], (*o)[1], (*o)[2], (*o)[3]);
 #endif
 }
 
-static void mag_cpuid(uint32_t (*o)[4], uint32_t eax) {
+static void mag_cpuid(mag_u32_t (*o)[4], mag_u32_t eax) {
   mag_cpuid_ex(o, eax, 0);
 }
 
-static bool mag_cpuid_streq(uint32_t ebx, uint32_t ecx, uint32_t edx, const char str[12]) {
+static bool mag_cpuid_streq(mag_u32_t ebx, mag_u32_t ecx, mag_u32_t edx, const char str[12]) {
 #define mag_strbe(x) ((x)[0] | ((x)[1]<<8) | ((x)[2]<<16) | ((x)[3]<<24))
   return ebx == mag_strbe(str) && edx == mag_strbe(str+4) && ecx == mag_strbe(str+8);
 #undef mag_strbe
 }
 
-static uint64_t MAG_AINLINE mag_xgetbv(void) { /* Query extended control register value. */
+static mag_u64_t MAG_AINLINE mag_xgetbv(void) { /* Query extended control register value. */
 #ifdef _MSC_VER
   return _xgetbv(0);
 #else
-  uint32_t eax, edx;
+  mag_u32_t eax, edx;
   __asm__ __volatile__(".byte 0x0f,0x01,0xd0" : "=a"(eax), "=d"(edx) : "c"(0));
-  return (uint64_t)edx<<32 | eax;
+  return (mag_u64_t)edx<<32 | eax;
 #endif
 }
 
-void mag_probe_cpu_amd64(mag_amd64_cap_bitset_t *o, uint32_t *avx10ver) {
+void mag_probe_cpu_amd64(mag_amd64_cap_bitset_t *o, mag_u32_t *avx10ver) {
   memset(o, 0, sizeof(*o));
   #if defined(__GNUC__) || defined(__clang__) /* x86-64 should technically always have CPUID, but we prove it just in case. */
-    int has_cpuid = 0;
+    mag_i32_t has_cpuid = 0;
     __asm__ __volatile__(
       "pushfq\n"
       "popq %%rax\n"
@@ -72,15 +72,15 @@ void mag_probe_cpu_amd64(mag_amd64_cap_bitset_t *o, uint32_t *avx10ver) {
     );
     if (!has_cpuid) return; /* CPUID not supported */
   #endif
-  uint32_t id[4] = {0};
-  const uint32_t *eax = id+0, *ebx = id+1, *ecx = id+2, *edx = id+3;
+  mag_u32_t id[4] = {0};
+  const mag_u32_t *eax = id+0, *ebx = id+1, *ecx = id+2, *edx = id+3;
   mag_cpuid(&id, 0);
-  uint32_t max = *eax;
+  mag_u32_t max = *eax;
   if (mag_cpuid_streq(*ebx, *ecx, *edx, "AuthenticAMD")) *o|=mag_amd64_cap(AMD);
   else if (mag_cpuid_streq(*ebx, *ecx, *edx, "GenuineIntel")) *o|=mag_amd64_cap(INTEL);
   mag_cpuid(&id, 0x80000000);
 #define mag_captest(reg, bit, cp) if (*(reg)&(1u<<((bit)&31))) *o|=mag_amd64_cap(cp)
-  uint32_t max_ex = *eax;
+  mag_u32_t max_ex = *eax;
   if (max_ex >= 0x80000001) {
     mag_cpuid(&id, 0x80000001);
     mag_captest(ecx, 0, SSE4A);
@@ -96,7 +96,7 @@ void mag_probe_cpu_amd64(mag_amd64_cap_bitset_t *o, uint32_t *avx10ver) {
   mag_captest(edx, 25, SSE);
   mag_captest(edx, 26, SSE2);
   if (*o & mag_amd64_cap(OSXSAVE)) {
-    uint64_t cr = mag_xgetbv();
+    mag_u64_t cr = mag_xgetbv();
     if ((cr&6) == 6) {
       mag_captest(ecx, 12, FMA);
       mag_captest(ecx, 28, AVX);
@@ -127,7 +127,7 @@ void mag_probe_cpu_amd64(mag_amd64_cap_bitset_t *o, uint32_t *avx10ver) {
   }
   if (max >= 7) {
     mag_cpuid_ex(&id, 7, 0);
-    uint32_t max_sub = *eax;
+    mag_u32_t max_sub = *eax;
     if (*o & mag_amd64_cap(AVX) && (*ebx & 1u<<5))
       *o |= mag_amd64_cap(AVX2);
     mag_captest(ebx, 3, BMI1);
@@ -170,13 +170,13 @@ typedef enum mag_cpu_topology_level {
   MAG_CPU_TOPO_CORE = 2
 } mag_cpu_topology_level;
 
-static void mag_probe_cpu_core_topology(mag_amd64_cap_bitset_t caps, uint32_t (*num_cores)[MAG_MAX_CPU_TOPO_DEPTH]) {
-  uint32_t id[4] = {0};
+static void mag_probe_cpu_core_topology(mag_amd64_cap_bitset_t caps, mag_u32_t (*num_cores)[MAG_MAX_CPU_TOPO_DEPTH]) {
+  mag_u32_t id[4] = {0};
   mag_cpuid(&id, 0x0);
   if (*id >= 0xB) {
     mag_cpuid_ex(&id, 0xb, 0);
     if (*id || id[1]) {
-      for (uint32_t i=0; i < MAG_MAX_CPU_TOPO_DEPTH; ++i) {
+      for (mag_u32_t i=0; i < MAG_MAX_CPU_TOPO_DEPTH; ++i) {
         mag_cpuid_ex(&id, 0xb, i);
         mag_cpu_topology_level level = (mag_cpu_topology_level)mag_bextract(id[2], 8, 15);
         if (level == MAG_CPU_TOPO_STMT || level == MAG_CPU_TOPO_CORE)
@@ -188,12 +188,12 @@ static void mag_probe_cpu_core_topology(mag_amd64_cap_bitset_t caps, uint32_t (*
     }
   }
   if (caps & mag_amd64_cap(AMD)) {
-    int32_t ptc = 0;
+    mag_i32_t ptc = 0;
     mag_cpuid(&id, 0x1);
-    int32_t ltc = mag_bextract(id[1], 16, 23);
-    int32_t htn = mag_bextract(id[3], 28, 28);
+    mag_i32_t ltc = mag_bextract(id[1], 16, 23);
+    mag_i32_t htn = mag_bextract(id[3], 28, 28);
     mag_cpuid(&id, 0x80000000);
-    uint32_t max_leaf = *id;
+    mag_u32_t max_leaf = *id;
     if (max_leaf >= 0x80000008) {
       mag_cpuid(&id, 0x80000008);
       ptc = mag_bextract(id[2], 0, 7) + 1;
@@ -203,9 +203,9 @@ static void mag_probe_cpu_core_topology(mag_amd64_cap_bitset_t caps, uint32_t (*
       (*num_cores)[MAG_CPU_TOPO_CORE-1] = 1;
     } else if (ptc > 1) {
       mag_cpuid(&id, 1);
-      int32_t fam_ext = mag_bextract(*id, 20, 27);
-      int32_t fam = mag_bextract(*id, 8, 11);
-      int32_t dis_fam = fam;
+      mag_i32_t fam_ext = mag_bextract(*id, 20, 27);
+      mag_i32_t fam = mag_bextract(*id, 8, 11);
+      mag_i32_t dis_fam = fam;
       if (dis_fam == 0x0f) dis_fam += fam_ext;
       if (dis_fam >= 0x17 && max_leaf >= 0x8000001e) {
         mag_cpuid(&id, 0x8000001e);
@@ -218,10 +218,10 @@ static void mag_probe_cpu_core_topology(mag_amd64_cap_bitset_t caps, uint32_t (*
       (*num_cores)[MAG_CPU_TOPO_CORE-1] = ltc > 1 ? ltc : 2;
     }
   } else if (caps & mag_amd64_cap(INTEL)) {
-    int32_t ptc = 0;
+    mag_i32_t ptc = 0;
     mag_cpuid(&id, 0x1);
-    int32_t lpc = mag_bextract(id[1], 16, 23);
-    int32_t htt = mag_bextract(id[3], 28, 28);
+    mag_i32_t lpc = mag_bextract(id[1], 16, 23);
+    mag_i32_t htt = mag_bextract(id[3], 28, 28);
     mag_cpuid(&id, 0);
     if (*id >= 0x4) {
       mag_cpuid(&id, 0x4);
@@ -241,27 +241,27 @@ static void mag_probe_cpu_core_topology(mag_amd64_cap_bitset_t caps, uint32_t (*
 }
 
 void mag_probe_cpu_cache_topology(mag_amd64_cap_bitset_t caps, size_t *ol1, size_t *ol2, size_t *ol3) {
-  uint32_t levels = 0;
-  uint32_t data_cache[MAG_MAX_CPU_CACHE_DEPTH] = {0};
-  uint32_t shared_cache[MAG_MAX_CPU_CACHE_DEPTH] = {0};
-  uint32_t num_cores[MAG_MAX_CPU_TOPO_DEPTH] = {0};
+  mag_u32_t levels = 0;
+  mag_u32_t data_cache[MAG_MAX_CPU_CACHE_DEPTH] = {0};
+  mag_u32_t shared_cache[MAG_MAX_CPU_CACHE_DEPTH] = {0};
+  mag_u32_t num_cores[MAG_MAX_CPU_TOPO_DEPTH] = {0};
   mag_probe_cpu_core_topology(caps, &num_cores);
-  uint32_t id[4] = {0};
+  mag_u32_t id[4] = {0};
   if (caps & mag_amd64_cap(AMD)) {
     mag_cpuid(&id, 0x80000000);
     if (*id >= 0x8000001d) {
       levels = 0;
-      for (uint32_t leaf=0; levels < MAG_MAX_CPU_CACHE_DEPTH; ++leaf) {
+      for (mag_u32_t leaf=0; levels < MAG_MAX_CPU_CACHE_DEPTH; ++leaf) {
         mag_cpuid_ex(&id, 0x8000001d, leaf);
-        int32_t type = mag_bextract(*id, 0, 4);
+        mag_i32_t type = mag_bextract(*id, 0, 4);
         if (!type) break;
         if (type == 0x2) continue;
-        int32_t assoc = mag_bextract(*id, 9, 9);
-        int32_t sharing = mag_bextract(*id, 14, 25)+1;
-        int32_t ways = mag_bextract(id[1], 22, 31)+1;
-        int32_t partitions = mag_bextract(id[1], 12, 21)+1;
-        int32_t line = mag_bextract(id[1], 0, 11)+1;
-        int32_t sets = id[2]+1;
+        mag_i32_t assoc = mag_bextract(*id, 9, 9);
+        mag_i32_t sharing = mag_bextract(*id, 14, 25)+1;
+        mag_i32_t ways = mag_bextract(id[1], 22, 31)+1;
+        mag_i32_t partitions = mag_bextract(id[1], 12, 21)+1;
+        mag_i32_t line = mag_bextract(id[1], 0, 11)+1;
+        mag_i32_t sets = id[2]+1;
         data_cache[levels] = line*partitions*ways;
         if (!assoc) data_cache[levels] *= sets;
         if (leaf > 0) {
@@ -275,34 +275,34 @@ void mag_probe_cpu_cache_topology(mag_amd64_cap_bitset_t caps, size_t *ol1, size
     } else if (*id >= 0x80000006) {
       levels = 1;
       mag_cpuid(&id, 0x80000005);
-      int32_t l1dc = mag_bextract(id[2], 24, 31);
+      mag_i32_t l1dc = mag_bextract(id[2], 24, 31);
       *data_cache = l1dc<<10;
       *shared_cache = 1;
       mag_cpuid(&id, 0x80000006);
-      int32_t l2 = mag_bextract(id[2], 12, 15);
+      mag_i32_t l2 = mag_bextract(id[2], 12, 15);
       if (l2 > 0) {
         levels = 2;
-        int32_t l2s = mag_bextract(id[2], 16, 31);
+        mag_i32_t l2s = mag_bextract(id[2], 16, 31);
         data_cache[1] = l2s<<10;
         shared_cache[1] = 1;
       }
-      int32_t l3 = mag_bextract(id[3], 12, 15);
+      mag_i32_t l3 = mag_bextract(id[3], 12, 15);
       if (l3 > 0) {
         levels = 3;
-        int32_t l3s = mag_bextract(id[3], 18, 31);
+        mag_i32_t l3s = mag_bextract(id[3], 18, 31);
         data_cache[2] = l3s<<19;
         shared_cache[2] = num_cores[1];
       }
     }
   } else if (caps & mag_amd64_cap(INTEL)) {
-    uint32_t smt_width = *num_cores;
-    uint32_t logical_cores = num_cores[1];
-    for (uint32_t i=0; levels < MAG_MAX_CPU_CACHE_DEPTH; ++i) {
+    mag_u32_t smt_width = *num_cores;
+    mag_u32_t logical_cores = num_cores[1];
+    for (mag_u32_t i=0; levels < MAG_MAX_CPU_CACHE_DEPTH; ++i) {
       mag_cpuid_ex(&id, 0x4, i);
-      uint32_t type = mag_bextract(*id, 0, 4);
+      mag_u32_t type = mag_bextract(*id, 0, 4);
       if (!type) break;
       if (type == 1 || type == 3) {
-        uint32_t actual_logical_cores = mag_bextract(*id, 14, 25)+1;
+        mag_u32_t actual_logical_cores = mag_bextract(*id, 14, 25)+1;
         if (logical_cores != 0) actual_logical_cores = mag_vmin(actual_logical_cores, logical_cores);
         mag_assert2(actual_logical_cores);
         data_cache[levels] =
@@ -344,7 +344,7 @@ const char *const mag_arm64_cpu_cap_names[MAG_ARM64_CAP__NUM] = {
 };
 #undef _
 
-void mag_probe_cpu_arm64(mag_arm64_cap_bitset_t *o, int64_t *sve_width) {
+void mag_probe_cpu_arm64(mag_arm64_cap_bitset_t *o, mag_i64_t *sve_width) {
   *o = MAG_ARM64_CAP_NONE;
 #ifdef __linux__
   unsigned long hwcap = getauxval(AT_HWCAP);
@@ -388,7 +388,7 @@ void mag_probe_cpu_arm64(mag_arm64_cap_bitset_t *o, int64_t *sve_width) {
   *sve_width = 0; /* NYI */
 #elif defined(__APPLE__)
   *o |= mag_arm64_cap(NEON);  /* AArch64 baseline */
-  int v = 0;
+  mag_i32_t v = 0;
   size_t n = sizeof(v);
   bool has_fp16 = false;
   v = 0; n = sizeof(v);
@@ -434,8 +434,8 @@ void mag_probe_cpu_arm64(mag_arm64_cap_bitset_t *o, int64_t *sve_width) {
 void mag_probe_cpu_cache_topology(mag_arm64_cap_bitset_t caps, size_t *ol1, size_t *ol2, size_t *ol3) {
 #ifdef __APPLE__
   size_t sz;
-  uint64_t v = 0;
-  uint32_t pcores = 0;
+  mag_u64_t v = 0;
+  mag_u32_t pcores = 0;
   sz = sizeof(pcores);
   if (sysctlbyname("hw.perflevel0.physicalcpu", &pcores, &sz, NULL, 0) != 0) {
     sz = sizeof(pcores);
@@ -473,27 +473,27 @@ const char *const mag_loongarch64_cpu_cap_names[MAG_LOONGARCH64_CAP__NUM] = {
 
 void mag_probe_cpu_loongarch64(mag_loongarch64_cap_bitset_t *o) {
   unsigned long hwcap = getauxval(AT_HWCAP);
-  uint32_t cfg = 0;
+  mag_u32_t cfg = 0;
   __asm__ __volatile__("cpucfg %0,%1\n" : "=r"(cfg) : "r"(0x2));
   if ((cfg&(1u<<6)) && (hwcap&(1u<<4))) *o|=mag_loongarch64_cap(LSX);
   if ((cfg&(1u<<7)) && (hwcap&(1u<<5))) *o|=mag_loongarch64_cap(LASX);
 }
 
 void mag_probe_cpu_cache_topology(mag_loongarch64_cap_bitset_t caps, size_t *ol1, size_t *ol2, size_t *ol3) {
-  uint32_t cfg = 0;
+  mag_u32_t cfg = 0;
   __asm__ __volatile__("cpucfg %0,%1\n" : "=r"(cfg) : "r"(0x10));
   if (cfg & 0x0004) {
-    uint32_t cfg2 = 0;
+    mag_u32_t cfg2 = 0;
     __asm__ __volatile__("cpucfg %0,%1\n" : "=r"(cfg2) : "r"(0x12));
     *ol1 = ((cfg2&0xffff)+1)*(1ull<<((cfg2&0x7f000000)>>24))*(1ull<<((cfg2&0xff0000)>>16));
   }
   if (cfg & 0x0008) {
-    uint32_t cfg2 = 0;
+    mag_u32_t cfg2 = 0;
     __asm__ __volatile__("cpucfg %0,%1\n" : "=r"(cfg2) : "r"(0x13)); 
     *ol2 = ((cfg2&0xffff)+1)*(1ull<<((cfg2&0x7f000000)>>24))*(1ull<<((cfg2&0xff0000)>>16));
   }
   if (cfg & 0x0400) {
-    uint32_t cfg2 = 0;
+    mag_u32_t cfg2 = 0;
     __asm__ __volatile__("cpucfg %0,%1\n" : "=r"(cfg2) : "r"(0x14)); 
     *ol3 = ((cfg2&0xffff)+1)*(1ull<<((cfg2&0x7f000000)>>24))*(1ull<<((cfg2&0xff0000)>>16));
   }

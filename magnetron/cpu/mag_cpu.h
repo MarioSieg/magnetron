@@ -37,8 +37,8 @@ typedef struct mag_cpu_device_t {
   mag_lock_t submit_lock;
   mag_cpu_stream_t *stream;
   mag_thread_pool_t *pool;
-  uint32_t num_allocated_workers;
-  uint32_t num_core_workers;
+  mag_u32_t num_allocated_workers;
+  mag_u32_t num_core_workers;
   mag_kernel_registry_t kernels;
   mag_philox4x32_stream_t primary_prng;
   mag_numa_node_controller_t numa_ctrl;

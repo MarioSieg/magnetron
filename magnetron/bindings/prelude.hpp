@@ -130,21 +130,21 @@ namespace mag::bindings {
   static_assert(sizeof(tensor_wrapper) == sizeof(mag_tensor_t *), "tensor_wrapper should have the same size as a raw pointer.");
 
   struct fixed_dim_vec final {
-    std::array<int64_t, MAG_MAX_DIMS> dims {};
-    int64_t numel = 0;
+    std::array<mag_i64_t, MAG_MAX_DIMS> dims {};
+    mag_i64_t numel = 0;
 
     constexpr fixed_dim_vec() noexcept = default;
-    explicit fixed_dim_vec(size_t count, int64_t value = 0) {
+    explicit fixed_dim_vec(size_t count, mag_i64_t value = 0) {
       if (mag_unlikely(count > MAG_MAX_DIMS))
         throw nb::value_error(("too many dimensions, must be <= " + std::to_string(MAG_MAX_DIMS)).c_str());
       std::fill_n(dims.begin(), count, value);
-      numel = static_cast<int64_t>(count);
+      numel = static_cast<mag_i64_t>(count);
     }
-    fixed_dim_vec(std::initializer_list<int64_t> init) {
+    fixed_dim_vec(std::initializer_list<mag_i64_t> init) {
       if (mag_unlikely(init.size() > MAG_MAX_DIMS))
         throw nb::value_error(("too many dimensions, must be <= " + std::to_string(MAG_MAX_DIMS)).c_str());
       std::copy(init.begin(), init.end(), dims.begin());
-      numel = static_cast<int64_t>(init.size());
+      numel = static_cast<mag_i64_t>(init.size());
     }
     template <typename It, typename = std::enable_if_t<!std::is_integral_v<It>>> /* Guard so (count, value) never resolves here */
     fixed_dim_vec(It first, It last) {
@@ -152,24 +152,24 @@ namespace mag::bindings {
       if (mag_unlikely(count > MAG_MAX_DIMS))
         throw nb::value_error(("too many dimensions, must be <= " + std::to_string(MAG_MAX_DIMS)).c_str());
       std::copy(first, last, dims.begin());
-      numel = static_cast<int64_t>(count);
+      numel = static_cast<mag_i64_t>(count);
     }
 
-    [[nodiscard]] int64_t *data() noexcept { return dims.data(); }
-    [[nodiscard]] const int64_t *data() const noexcept { return dims.data(); }
+    [[nodiscard]] mag_i64_t *data() noexcept { return dims.data(); }
+    [[nodiscard]] const mag_i64_t *data() const noexcept { return dims.data(); }
     [[nodiscard]] size_t size() const noexcept { return static_cast<size_t>(numel); }
-    [[nodiscard]] int64_t rank() const noexcept { return numel; }
+    [[nodiscard]] mag_i64_t rank() const noexcept { return numel; }
     [[nodiscard]] bool empty() const noexcept { return numel == 0; }
-    [[nodiscard]] int64_t *begin() noexcept { return dims.data(); }
-    [[nodiscard]] int64_t *end() noexcept { return dims.data()+numel; }
-    [[nodiscard]] const int64_t *begin() const noexcept { return dims.data(); }
-    [[nodiscard]] const int64_t *end() const noexcept { return dims.data()+numel; }
-    [[nodiscard]] int64_t &operator[](size_t i) noexcept { return dims[i]; }
-    [[nodiscard]] int64_t operator[](size_t i) const noexcept { return dims[i]; }
-    [[nodiscard]] int64_t &front() noexcept { return dims[0]; }
-    [[nodiscard]] int64_t &back() noexcept { return dims[numel-1]; }
-    [[nodiscard]] int64_t front() const noexcept { return dims[0]; }
-    [[nodiscard]] int64_t back() const noexcept { return dims[numel-1]; }
+    [[nodiscard]] mag_i64_t *begin() noexcept { return dims.data(); }
+    [[nodiscard]] mag_i64_t *end() noexcept { return dims.data()+numel; }
+    [[nodiscard]] const mag_i64_t *begin() const noexcept { return dims.data(); }
+    [[nodiscard]] const mag_i64_t *end() const noexcept { return dims.data()+numel; }
+    [[nodiscard]] mag_i64_t &operator[](size_t i) noexcept { return dims[i]; }
+    [[nodiscard]] mag_i64_t operator[](size_t i) const noexcept { return dims[i]; }
+    [[nodiscard]] mag_i64_t &front() noexcept { return dims[0]; }
+    [[nodiscard]] mag_i64_t &back() noexcept { return dims[numel-1]; }
+    [[nodiscard]] mag_i64_t front() const noexcept { return dims[0]; }
+    [[nodiscard]] mag_i64_t back() const noexcept { return dims[numel-1]; }
     void clear() noexcept { numel = 0; }
     void pop_back() {
       if (mag_unlikely(!numel))
@@ -177,27 +177,27 @@ namespace mag::bindings {
       --numel;
     }
 
-    void emplace_back(int64_t x) {
+    void emplace_back(mag_i64_t x) {
       if (mag_unlikely(numel >= MAG_MAX_DIMS))
         throw nb::value_error(("too many dimensions, must be <= " + std::to_string(MAG_MAX_DIMS)).c_str());
       dims[numel++] = x;
     }
 
     template <typename It>
-    int64_t *insert(const int64_t *pos, It first, It last) {
+    mag_i64_t *insert(const mag_i64_t *pos, It first, It last) {
       auto at = static_cast<size_t>(pos - dims.data());
       auto count = static_cast<size_t>(std::distance(first, last));
       if (mag_unlikely(size() + count > MAG_MAX_DIMS))
         throw nb::value_error(("too many dimensions, must be <= " + std::to_string(MAG_MAX_DIMS)).c_str());
-      std::array<int64_t, MAG_MAX_DIMS> src {}; /* Copy first so inserting a range of *this is safe */
+      std::array<mag_i64_t, MAG_MAX_DIMS> src {}; /* Copy first so inserting a range of *this is safe */
       std::copy(first, last, src.begin());
       std::copy_backward(dims.begin()+at, dims.begin()+numel, dims.begin()+numel+count);
       std::copy_n(src.begin(), count, dims.begin()+at);
-      numel += static_cast<int64_t>(count);
+      numel += static_cast<mag_i64_t>(count);
       return dims.data()+at;
     }
 
-    void assign(const int64_t *p, int64_t count) {
+    void assign(const mag_i64_t *p, mag_i64_t count) {
       if (count > MAG_MAX_DIMS)
         throw nb::value_error(("too many dimensions, must be <= " + std::to_string(MAG_MAX_DIMS)).c_str());
       std::copy_n(p, count, dims.begin());
@@ -208,24 +208,24 @@ namespace mag::bindings {
     [[nodiscard]] std::vector<T> to_vec() const {
       std::vector<T> out {};
       out.reserve(static_cast<size_t>(numel));
-      for (int64_t i=0; i < numel; ++i) out.emplace_back(static_cast<T>(dims[i]));
+      for (mag_i64_t i=0; i < numel; ++i) out.emplace_back(static_cast<T>(dims[i]));
       return out;
     }
   };
 
   struct reduction_axes final {
-    std::vector<int64_t> storage {};
-    const int64_t *ptr = nullptr;
-    int64_t rank = 0;
+    std::vector<mag_i64_t> storage {};
+    const mag_i64_t *ptr = nullptr;
+    mag_i64_t rank = 0;
   };
 
-  [[nodiscard]] extern nb::tuple tuple_from_i64_span(const int64_t *p, Py_ssize_t n);
+  [[nodiscard]] extern nb::tuple tuple_from_i64_span(const mag_i64_t *p, Py_ssize_t n);
   [[nodiscard]] extern tensor_wrapper tensor_from_py_scalar(nb::handle obj, mag_dtype_t dt, mag_device_id_t device);
   [[nodiscard]] extern tensor_wrapper normalize_rhs_to_tensor(const tensor_wrapper &lhs, nb::handle rhs);
   extern void promote_ops(std::initializer_list<tensor_wrapper *> ops);
   [[nodiscard]] extern fixed_dim_vec parse_shape_from_args(const nb::args &args);
   [[nodiscard]] extern fixed_dim_vec parse_i64_dims(const nb::args &args, const char *what);
-  [[nodiscard]] extern std::vector<int64_t> parse_i64_list_handle(nb::handle h, const char *what);
+  [[nodiscard]] extern std::vector<mag_i64_t> parse_i64_list_handle(nb::handle h, const char *what);
   [[nodiscard]] extern reduction_axes parse_reduction_axes(nb::handle dim_h);
   [[nodiscard]] extern mag_scalar_t scalar_from_py_number(nb::handle h);
   [[nodiscard]] extern nb::object py_scalar_from_mag_scalar(const mag_scalar_t &scalar);
@@ -234,10 +234,10 @@ namespace mag::bindings {
   [[nodiscard]] extern std::optional<mag_device_id_t> parse_device_id_str(const std::string &str, bool *out_has_ordinal = nullptr);
   [[nodiscard]] extern std::optional<mag_device_id_t> resolve_device_id_str(const std::string &str);
   extern void validate_shape(const fixed_dim_vec &shape);
-  extern void validate_shape(const std::vector<int64_t> &shape);
+  extern void validate_shape(const std::vector<mag_i64_t> &shape);
   extern void validate_shape_infer_one(const fixed_dim_vec &shape, const char *op);
 
-  constexpr int64_t gil_release_numel_threshold = 1000;
+  constexpr mag_i64_t gil_release_numel_threshold = 1000;
 
   template <typename F>
   [[nodiscard]] mag_status_t invoke_no_gil(F &&fn) noexcept(std::is_nothrow_invocable_r_v<mag_status_t, F>) {
@@ -291,7 +291,7 @@ namespace mag::bindings {
 namespace nanobind::detail { // Specialization for magnetron's half precision types
   template <> struct dtype_traits<mag_float16_t> {
     static constexpr dlpack::dtype value {
-      static_cast<uint8_t>(dlpack::dtype_code::Float),
+      static_cast<mag_u8_t>(dlpack::dtype_code::Float),
       16,
       1
     };
@@ -299,7 +299,7 @@ namespace nanobind::detail { // Specialization for magnetron's half precision ty
   };
   template <> struct dtype_traits<mag_bfloat16_t> {
     static constexpr dlpack::dtype value {
-      static_cast<uint8_t>(dlpack::dtype_code::Bfloat),
+      static_cast<mag_u8_t>(dlpack::dtype_code::Bfloat),
       16,
       1
     };
@@ -307,7 +307,7 @@ namespace nanobind::detail { // Specialization for magnetron's half precision ty
   };
   template <> struct dtype_traits<mag_float8_e4m3fn_t> {
     static constexpr dlpack::dtype value {
-      static_cast<uint8_t>(dlpack::dtype_code::Float8_E4M3FN),
+      static_cast<mag_u8_t>(dlpack::dtype_code::Float8_E4M3FN),
       8,
       1
     };

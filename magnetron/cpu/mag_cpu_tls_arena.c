@@ -16,7 +16,7 @@
 
 struct mag_scratch_retired_t {
   mag_scratch_retired_t *next;
-  uint8_t *base;
+  mag_u8_t *base;
 };
 
 static void mag_scratch_arena_free_retired(mag_scratch_arena_t *arena) {
@@ -30,8 +30,8 @@ static void mag_scratch_arena_free_retired(mag_scratch_arena_t *arena) {
   arena->retired = NULL;
 }
 
-static uint8_t *mag_scratch_arena_block_alloc(size_t nc) {
-  uint8_t *blk = (*mag_try_alloc)(NULL, nc, MAG_MM_SCRATCH_ALIGN);
+static mag_u8_t *mag_scratch_arena_block_alloc(size_t nc) {
+  mag_u8_t *blk = (*mag_try_alloc)(NULL, nc, MAG_MM_SCRATCH_ALIGN);
   #ifndef _MSC_VER
     if (blk) blk = __builtin_assume_aligned(blk, MAG_MM_SCRATCH_ALIGN);
   #endif
@@ -43,7 +43,7 @@ bool mag_scratch_arena_reserve(mag_scratch_arena_t *arena, size_t nb) {
   size_t nc = arena->cap ? arena->cap : 4096;
   while (nc < nb) nc = nc < 1<<20 ? nc<<1 : nc+(nc>>1);
   nc = (nc + 4095)&~4095;
-  uint8_t *grown = mag_scratch_arena_block_alloc(nc);
+  mag_u8_t *grown = mag_scratch_arena_block_alloc(nc);
   if (mag_unlikely(!grown)) return false;
   if (arena->base) {
     if (arena->pos) {

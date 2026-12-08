@@ -29,7 +29,7 @@
 
 namespace mag::bindings {
   struct profile_record final {
-    uint64_t calls = 0;
+    mag_u64_t calls = 0;
     std::chrono::nanoseconds total {};
     std::chrono::nanoseconds max {};
   };

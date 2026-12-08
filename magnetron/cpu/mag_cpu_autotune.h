@@ -20,13 +20,13 @@ extern "C" {
 #endif
 
 typedef struct mag_op_thread_scaling_info {
-  double growth;
-  int64_t thread_treshold;
-  int64_t grain;
+  mag_f64_t growth;
+  mag_i64_t thread_treshold;
+  mag_i64_t grain;
 } mag_op_thread_scaling_info;
 extern mag_op_thread_scaling_info mag_cpu_get_op_thread_scaling_info(mag_opcode_t op);
 
-extern uint32_t mag_cpu_tune_eager_intra_op_worker_count(const mag_command_t *cmd, mag_device_t *dvc);
+extern mag_u32_t mag_cpu_tune_eager_intra_op_worker_count(const mag_command_t *cmd, mag_device_t *dvc);
 
 #ifdef __cplusplus
 }

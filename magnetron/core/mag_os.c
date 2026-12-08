@@ -26,7 +26,7 @@
 #ifdef __APPLE__
 #include <sys/sysctl.h>
 #if __MAC_OS_X_VERSION_MIN_REQUIRED >= 101200
-extern int getentropy(void *buf, size_t len);
+extern mag_i32_t getentropy(void *buf, size_t len);
 #endif
 #endif
 #endif
@@ -74,7 +74,7 @@ bool mag_os_sample_crypto_entropy(void *buf, size_t len) {
   }
   return (*mag_win32_prgr_fn)(buf, (ULONG)len);
 #else
-  int fd = open("/dev/urandom", O_RDONLY|O_CLOEXEC);
+  mag_i32_t fd = open("/dev/urandom", O_RDONLY|O_CLOEXEC);
   if (mag_unlikely(fd == -1)) return false;
   ssize_t n = read(fd, buf, len);
   (void)close(fd);
@@ -82,7 +82,7 @@ bool mag_os_sample_crypto_entropy(void *buf, size_t len) {
 #endif
 }
 
-uint64_t mag_os_boot_uid(void) {
+mag_u64_t mag_os_boot_uid(void) {
   char buf[512] = {0};
   size_t n=0;
   if (gethostname(buf, 255) == 0) { /* TODO: win32 */

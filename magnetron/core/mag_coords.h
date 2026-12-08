@@ -19,39 +19,39 @@ extern "C" {
 #endif
 
 typedef struct mag_coords_t {
-  int64_t rank;
-  int64_t shape[MAG_MAX_DIMS];
-  int64_t strides[MAG_MAX_DIMS];
+  mag_i64_t rank;
+  mag_i64_t shape[MAG_MAX_DIMS];
+  mag_i64_t strides[MAG_MAX_DIMS];
 } mag_coords_t;
 
 #define MAG_FMT_DIM_BUF_SIZE (8 + MAG_MAX_DIMS*sizeof("-9223372036854775808, "))
 
-extern bool mag_coords_broadcast_shape(const mag_coords_t *x, const mag_coords_t *y, int64_t *dims, int64_t *rank);
-extern bool mag_coords_broadcast_multi_shape(const mag_coords_t **x, size_t n, int64_t *dims, int64_t *rank);
+extern bool mag_coords_broadcast_shape(const mag_coords_t *x, const mag_coords_t *y, mag_i64_t *dims, mag_i64_t *rank);
+extern bool mag_coords_broadcast_multi_shape(const mag_coords_t **x, size_t n, mag_i64_t *dims, mag_i64_t *rank);
 extern bool mag_coords_shape_cmp(const mag_coords_t *x, const mag_coords_t *y);
 extern bool mag_coords_strides_cmp(const mag_coords_t *x, const mag_coords_t *y);
 extern bool mag_coords_can_broadcast(const mag_coords_t *x, const mag_coords_t *y);
 extern bool mag_coords_transposed(const mag_coords_t *x);
 extern bool mag_coords_permuted(const mag_coords_t *x);
 extern bool mag_coords_contiguous(const mag_coords_t *x);
-extern MAG_EXPORT void mag_fmt_shape(char (*buf)[MAG_FMT_DIM_BUF_SIZE], const int64_t (*dims)[MAG_MAX_DIMS], int64_t rank);
+extern MAG_EXPORT void mag_fmt_shape(char (*buf)[MAG_FMT_DIM_BUF_SIZE], const mag_i64_t (*dims)[MAG_MAX_DIMS], mag_i64_t rank);
 
 extern MAG_EXPORT mag_status_t mag_solve_view_strides(
   mag_error_t *err,
-  int64_t (*out_new_strides)[MAG_MAX_DIMS],
-  const int64_t *old_shape,
-  const int64_t *old_strides,
-  int64_t old_rank,
-  const int64_t *new_shape,
-  int64_t new_rank
+  mag_i64_t (*out_new_strides)[MAG_MAX_DIMS],
+  const mag_i64_t *old_shape,
+  const mag_i64_t *old_strides,
+  mag_i64_t old_rank,
+  const mag_i64_t *new_shape,
+  mag_i64_t new_rank
 );
 
 extern MAG_EXPORT mag_status_t mag_infer_missing_dim(
   mag_error_t *err,
-  int64_t (*out)[MAG_MAX_DIMS],
-  const int64_t *dims,
-  int64_t rank,
-  int64_t numel
+  mag_i64_t (*out)[MAG_MAX_DIMS],
+  const mag_i64_t *dims,
+  mag_i64_t rank,
+  mag_i64_t numel
 );
 
 typedef enum mag_mat_layout_type_t {

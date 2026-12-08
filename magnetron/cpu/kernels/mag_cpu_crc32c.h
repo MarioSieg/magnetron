@@ -18,9 +18,9 @@
 
 #if defined(__SSE4_2__) && defined(__CRC32__) && (defined(__PCLMUL__) || defined(__PCLMULQDQ__))
 
-static uint32_t mag_xnmodp(uint64_t n) {
-  uint64_t stack = ~(uint64_t)1;
-  uint32_t acc, low;
+static mag_u32_t mag_xnmodp(mag_u64_t n) {
+  mag_u64_t stack = ~(mag_u64_t)1;
+  mag_u32_t acc, low;
   for (; n > 191; n = (n >> 1) - 16) {
     stack = (stack << 1) + (n & 1);
   }
@@ -31,17 +31,17 @@ static uint32_t mag_xnmodp(uint64_t n) {
   }
   while ((low = stack & 1), stack >>= 1) {
     __m128i x = _mm_cvtsi32_si128(acc);
-    uint64_t y = _mm_cvtsi128_si64(_mm_clmulepi64_si128(x, x, 0));
+    mag_u64_t y = _mm_cvtsi128_si64(_mm_clmulepi64_si128(x, x, 0));
     acc = _mm_crc32_u64(0, y << low);
   }
   return acc;
 }
 
-MAG_AINLINE static __m128i mag_cmuls(uint32_t a, uint32_t b) {
+MAG_AINLINE static __m128i mag_cmuls(mag_u32_t a, mag_u32_t b) {
   return _mm_clmulepi64_si128(_mm_cvtsi32_si128(a), _mm_cvtsi32_si128(b), 0);
 }
 
-MAG_AINLINE static __m128i mag_crcshift(uint32_t crc, size_t nbytes) {
+MAG_AINLINE static __m128i mag_crcshift(mag_u32_t crc, size_t nbytes) {
   return mag_cmuls(crc, mag_xnmodp(nbytes*8 - 33));
 }
 
@@ -52,22 +52,22 @@ MAG_AINLINE static __m128i mag_crcshift(uint32_t crc, size_t nbytes) {
 #define mag_clmullo(a, b) (_mm512_clmulepi64_epi128((a), (b), 0))
 #define mag_clmulhi(a, b) (_mm512_clmulepi64_epi128((a), (b), 17))
 
-static uint32_t mag_crc32c(const void *buffer, size_t len) {
-  const uint8_t *buf = buffer;
-  uint32_t crc0 = ~0u;
+static mag_u32_t mag_crc32c(const void *buffer, size_t len) {
+  const mag_u8_t *buf = buffer;
+  mag_u32_t crc0 = ~0u;
   for (; len && ((uintptr_t)buf & 7); --len) {
     crc0 = _mm_crc32_u8(crc0, *buf++);
   }
   while (((uintptr_t)buf & 56) && len >= 8) {
-    crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)buf);
+    crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)buf);
     buf += 8;
     len -= 8;
   }
   if (len >= 208) {
     size_t blk = (len - 8)/200;
     size_t klen = blk*8;
-    const uint8_t *buf2 = buf + 0;
-    uint64_t vc;
+    const mag_u8_t *buf2 = buf + 0;
+    mag_u64_t vc;
     __m128i z0;
     __m512i x0 = _mm512_loadu_si512((const void *)buf2), y0;
     __m512i x1 = _mm512_loadu_si512((const void *)(buf2 + 64)), y1;
@@ -86,7 +86,7 @@ static uint32_t mag_crc32c(const void *buffer, size_t len) {
       x0 = _mm512_ternarylogic_epi64(x0, y0, _mm512_loadu_si512((const void *)buf2), 0x96);
       x1 = _mm512_ternarylogic_epi64(x1, y1, _mm512_loadu_si512((const void *)(buf2 + 64)), 0x96);
       x2 = _mm512_ternarylogic_epi64(x2, y2, _mm512_loadu_si512((const void *)(buf2 + 128)), 0x96);
-      crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)buf);
+      crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)buf);
       buf += 8;
       buf2 += 192;
       len -= 200;
@@ -97,7 +97,7 @@ static uint32_t mag_crc32c(const void *buffer, size_t len) {
     x1 = x2;
     y0 = mag_clmullo(x0, k), x0 = mag_clmulhi(x0, k);
     x0 = _mm512_ternarylogic_epi64(x0, y0, x1, 0x96);
-    crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)buf);
+    crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)buf);
     buf += 8;
     vc = 0;
     k = _mm512_setr_epi32(0x1c291d04, 0, 0xddc0152b, 0, 0x3da6d0cb, 0, 0xba4fc28e, 0, 0xf20c0dfe, 0, 0x493c7d27, 0, 0, 0, 0, 0);
@@ -106,20 +106,20 @@ static uint32_t mag_crc32c(const void *buffer, size_t len) {
     z0 = _mm_ternarylogic_epi64(_mm512_castsi512_si128(y0), _mm512_extracti32x4_epi32(y0, 1), _mm512_extracti32x4_epi32(y0, 2), 0x96);
     z0 = _mm_xor_si128(z0, _mm512_extracti32x4_epi32(x0, 3));
     vc ^= _mm_extract_epi64(mag_crcshift(_mm_crc32_u64(_mm_crc32_u64(0, _mm_extract_epi64(z0, 0)), _mm_extract_epi64(z0, 1)), klen*1 + 8), 0);
-    crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)buf ^ vc), buf += 8;
+    crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)buf ^ vc), buf += 8;
     len -= 8;
   }
   if (len >= 32) {
     size_t klen = ((len - 8)/24)*8;
-    uint32_t crc1 = 0;
-    uint32_t crc2 = 0;
+    mag_u32_t crc1 = 0;
+    mag_u32_t crc2 = 0;
     __m128i vc0;
     __m128i vc1;
-    uint64_t vc;
+    mag_u64_t vc;
     do {
-      crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)buf);
-      crc1 = _mm_crc32_u64(crc1, *(const uint64_t *)(buf + klen));
-      crc2 = _mm_crc32_u64(crc2, *(const uint64_t *)(buf + klen*2));
+      crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)buf);
+      crc1 = _mm_crc32_u64(crc1, *(const mag_u64_t *)(buf + klen));
+      crc2 = _mm_crc32_u64(crc2, *(const mag_u64_t *)(buf + klen*2));
       buf += 8;
       len -= 24;
     } while (len >= 32);
@@ -128,11 +128,11 @@ static uint32_t mag_crc32c(const void *buffer, size_t len) {
     vc = _mm_extract_epi64(_mm_xor_si128(vc0, vc1), 0);
     buf += klen*2;
     crc0 = crc2;
-    crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)buf ^ vc), buf += 8;
+    crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)buf ^ vc), buf += 8;
     len -= 8;
   }
   for (; len >= 8; buf += 8, len -= 8) {
-    crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)buf);
+    crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)buf);
   }
   for (; len; --len) {
     crc0 = _mm_crc32_u8(crc0, *buf++);
@@ -145,27 +145,27 @@ static uint32_t mag_crc32c(const void *buffer, size_t len) {
 #define mag_clmullo(a, b) (_mm_clmulepi64_si128((a), (b), 0))
 #define mag_clmulhi(a, b) (_mm_clmulepi64_si128((a), (b), 17))
 
-static uint32_t mag_crc32c(const void *buffer, size_t len) {
-  const uint8_t *buf = buffer;
-  uint32_t crc0 = ~0u;
+static mag_u32_t mag_crc32c(const void *buffer, size_t len) {
+  const mag_u8_t *buf = buffer;
+  mag_u32_t crc0 = ~0u;
   for (; len && (uintptr_t)buf & 7; --len) crc0 = _mm_crc32_u8(crc0, *buf++);
   if (((uintptr_t)buf & 8) && len >= 8) {
-    crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)buf);
+    crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)buf);
     buf += 8;
     len -= 8;
   }
   if (len >= 240) {
-    const uint8_t *end = buf + len;
+    const mag_u8_t *end = buf + len;
     size_t blk = (len - 0)/240;
     size_t klen = blk*32;
-    const uint8_t *buf2 = buf + klen*3;
-    const uint8_t *limit = buf + klen - 64;
-    uint32_t crc1 = 0;
-    uint32_t crc2 = 0;
+    const mag_u8_t *buf2 = buf + klen*3;
+    const mag_u8_t *limit = buf + klen - 64;
+    mag_u32_t crc1 = 0;
+    mag_u32_t crc2 = 0;
     __m128i vc0;
     __m128i vc1;
     __m128i vc2;
-    uint64_t vc;
+    mag_u64_t vc;
     __m128i x0 = _mm_loadu_si128((const __m128i *)buf2), y0;
     __m128i x1 = _mm_loadu_si128((const __m128i *)(buf2 + 16)), y1;
     __m128i x2 = _mm_loadu_si128((const __m128i *)(buf2 + 32)), y2;
@@ -197,18 +197,18 @@ static uint32_t mag_crc32c(const void *buffer, size_t len) {
       x6 = _mm_ternarylogic_epi64(x6, y6, _mm_loadu_si128((const __m128i *)(buf2 + 96)), 0x96);
       x7 = _mm_ternarylogic_epi64(x7, y7, _mm_loadu_si128((const __m128i *)(buf2 + 112)), 0x96);
       x8 = _mm_ternarylogic_epi64(x8, y8, _mm_loadu_si128((const __m128i *)(buf2 + 128)), 0x96);
-      crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)buf);
-      crc1 = _mm_crc32_u64(crc1, *(const uint64_t *)(buf + klen));
-      crc2 = _mm_crc32_u64(crc2, *(const uint64_t *)(buf + klen*2));
-      crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)(buf + 8));
-      crc1 = _mm_crc32_u64(crc1, *(const uint64_t *)(buf + klen + 8));
-      crc2 = _mm_crc32_u64(crc2, *(const uint64_t *)(buf + klen*2 + 8));
-      crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)(buf + 16));
-      crc1 = _mm_crc32_u64(crc1, *(const uint64_t *)(buf + klen + 16));
-      crc2 = _mm_crc32_u64(crc2, *(const uint64_t *)(buf + klen*2 + 16));
-      crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)(buf + 24));
-      crc1 = _mm_crc32_u64(crc1, *(const uint64_t *)(buf + klen + 24));
-      crc2 = _mm_crc32_u64(crc2, *(const uint64_t *)(buf + klen*2 + 24));
+      crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)buf);
+      crc1 = _mm_crc32_u64(crc1, *(const mag_u64_t *)(buf + klen));
+      crc2 = _mm_crc32_u64(crc2, *(const mag_u64_t *)(buf + klen*2));
+      crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)(buf + 8));
+      crc1 = _mm_crc32_u64(crc1, *(const mag_u64_t *)(buf + klen + 8));
+      crc2 = _mm_crc32_u64(crc2, *(const mag_u64_t *)(buf + klen*2 + 8));
+      crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)(buf + 16));
+      crc1 = _mm_crc32_u64(crc1, *(const mag_u64_t *)(buf + klen + 16));
+      crc2 = _mm_crc32_u64(crc2, *(const mag_u64_t *)(buf + klen*2 + 16));
+      crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)(buf + 24));
+      crc1 = _mm_crc32_u64(crc1, *(const mag_u64_t *)(buf + klen + 24));
+      crc2 = _mm_crc32_u64(crc2, *(const mag_u64_t *)(buf + klen*2 + 24));
       buf += 32;
       buf2 += 144;
     }
@@ -232,18 +232,18 @@ static uint32_t mag_crc32c(const void *buffer, size_t len) {
     k = _mm_setr_epi32(0x740eef02, 0, 0x9e4addf8, 0);
     y0 = mag_clmullo(x0, k), x0 = mag_clmulhi(x0, k);
     x0 = _mm_ternarylogic_epi64(x0, y0, x4, 0x96);
-    crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)buf);
-    crc1 = _mm_crc32_u64(crc1, *(const uint64_t *)(buf + klen));
-    crc2 = _mm_crc32_u64(crc2, *(const uint64_t *)(buf + klen*2));
-    crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)(buf + 8));
-    crc1 = _mm_crc32_u64(crc1, *(const uint64_t *)(buf + klen + 8));
-    crc2 = _mm_crc32_u64(crc2, *(const uint64_t *)(buf + klen*2 + 8));
-    crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)(buf + 16));
-    crc1 = _mm_crc32_u64(crc1, *(const uint64_t *)(buf + klen + 16));
-    crc2 = _mm_crc32_u64(crc2, *(const uint64_t *)(buf + klen*2 + 16));
-    crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)(buf + 24));
-    crc1 = _mm_crc32_u64(crc1, *(const uint64_t *)(buf + klen + 24));
-    crc2 = _mm_crc32_u64(crc2, *(const uint64_t *)(buf + klen*2 + 24));
+    crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)buf);
+    crc1 = _mm_crc32_u64(crc1, *(const mag_u64_t *)(buf + klen));
+    crc2 = _mm_crc32_u64(crc2, *(const mag_u64_t *)(buf + klen*2));
+    crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)(buf + 8));
+    crc1 = _mm_crc32_u64(crc1, *(const mag_u64_t *)(buf + klen + 8));
+    crc2 = _mm_crc32_u64(crc2, *(const mag_u64_t *)(buf + klen*2 + 8));
+    crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)(buf + 16));
+    crc1 = _mm_crc32_u64(crc1, *(const mag_u64_t *)(buf + klen + 16));
+    crc2 = _mm_crc32_u64(crc2, *(const mag_u64_t *)(buf + klen*2 + 16));
+    crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)(buf + 24));
+    crc1 = _mm_crc32_u64(crc1, *(const mag_u64_t *)(buf + klen + 24));
+    crc2 = _mm_crc32_u64(crc2, *(const mag_u64_t *)(buf + klen*2 + 24));
     vc0 = mag_crcshift(crc0, klen*2 + blk*144);
     vc1 = mag_crcshift(crc1, klen + blk*144);
     vc2 = mag_crcshift(crc2, 0 + blk*144);
@@ -253,7 +253,7 @@ static uint32_t mag_crc32c(const void *buffer, size_t len) {
     buf = buf2;
     len = end - buf;
   }
-  for (; len >= 8; buf += 8, len -= 8) crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)buf);
+  for (; len >= 8; buf += 8, len -= 8) crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)buf);
   for (; len; --len) crc0 = _mm_crc32_u8(crc0, *buf++);
   return ~crc0;
 }
@@ -263,26 +263,26 @@ static uint32_t mag_crc32c(const void *buffer, size_t len) {
 #define mag_clmullo(a, b) (_mm_clmulepi64_si128((a), (b), 0))
 #define mag_clmulhi(a, b) (_mm_clmulepi64_si128((a), (b), 17))
 
-static uint32_t mag_crc32c(const void *buffer, size_t len) {
-  const uint8_t *buf = buffer;
-  uint32_t crc0 = ~0u;
+static mag_u32_t mag_crc32c(const void *buffer, size_t len) {
+  const mag_u8_t *buf = buffer;
+  mag_u32_t crc0 = ~0u;
   for (; len && ((uintptr_t)buf & 7); --len) {
     crc0 = _mm_crc32_u8(crc0, *buf++);
   }
   if (((uintptr_t)buf & 8) && len >= 8) {
-    crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)buf);
+    crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)buf);
     buf += 8;
     len -= 8;
   }
   if (len >= 208) {
     size_t blk = (len - 8)/200;
     size_t klen = blk*24;
-    const uint8_t *buf2 = buf + 0;
-    uint32_t crc1 = 0;
-    uint32_t crc2 = 0;
+    const mag_u8_t *buf2 = buf + 0;
+    mag_u32_t crc1 = 0;
+    mag_u32_t crc2 = 0;
     __m128i vc0;
     __m128i vc1;
-    uint64_t vc;
+    mag_u64_t vc;
     __m128i x0 = _mm_loadu_si128((const __m128i *)buf2), y0;
     __m128i x1 = _mm_loadu_si128((const __m128i *)(buf2 + 16)), y1;
     __m128i x2 = _mm_loadu_si128((const __m128i *)(buf2 + 32)), y2;
@@ -315,15 +315,15 @@ static uint32_t mag_crc32c(const void *buffer, size_t len) {
       y5 = _mm_xor_si128(y5, _mm_loadu_si128((const __m128i *)(buf2 + 80))), x5 = _mm_xor_si128(x5, y5);
       y6 = _mm_xor_si128(y6, _mm_loadu_si128((const __m128i *)(buf2 + 96))), x6 = _mm_xor_si128(x6, y6);
       y7 = _mm_xor_si128(y7, _mm_loadu_si128((const __m128i *)(buf2 + 112))), x7 = _mm_xor_si128(x7, y7);
-      crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)buf);
-      crc1 = _mm_crc32_u64(crc1, *(const uint64_t *)(buf + klen));
-      crc2 = _mm_crc32_u64(crc2, *(const uint64_t *)(buf + klen*2));
-      crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)(buf + 8));
-      crc1 = _mm_crc32_u64(crc1, *(const uint64_t *)(buf + klen + 8));
-      crc2 = _mm_crc32_u64(crc2, *(const uint64_t *)(buf + klen*2 + 8));
-      crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)(buf + 16));
-      crc1 = _mm_crc32_u64(crc1, *(const uint64_t *)(buf + klen + 16));
-      crc2 = _mm_crc32_u64(crc2, *(const uint64_t *)(buf + klen*2 + 16));
+      crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)buf);
+      crc1 = _mm_crc32_u64(crc1, *(const mag_u64_t *)(buf + klen));
+      crc2 = _mm_crc32_u64(crc2, *(const mag_u64_t *)(buf + klen*2));
+      crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)(buf + 8));
+      crc1 = _mm_crc32_u64(crc1, *(const mag_u64_t *)(buf + klen + 8));
+      crc2 = _mm_crc32_u64(crc2, *(const mag_u64_t *)(buf + klen*2 + 8));
+      crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)(buf + 16));
+      crc1 = _mm_crc32_u64(crc1, *(const mag_u64_t *)(buf + klen + 16));
+      crc2 = _mm_crc32_u64(crc2, *(const mag_u64_t *)(buf + klen*2 + 16));
       buf += 24;
       buf2 += 128;
       len -= 200;
@@ -345,15 +345,15 @@ static uint32_t mag_crc32c(const void *buffer, size_t len) {
     k = _mm_setr_epi32(0x740eef02, 0, 0x9e4addf8, 0);
     y0 = mag_clmullo(x0, k), x0 = mag_clmulhi(x0, k);
     y0 = _mm_xor_si128(y0, x4), x0 = _mm_xor_si128(x0, y0);
-    crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)buf);
-    crc1 = _mm_crc32_u64(crc1, *(const uint64_t *)(buf + klen));
-    crc2 = _mm_crc32_u64(crc2, *(const uint64_t *)(buf + klen*2));
-    crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)(buf + 8));
-    crc1 = _mm_crc32_u64(crc1, *(const uint64_t *)(buf + klen + 8));
-    crc2 = _mm_crc32_u64(crc2, *(const uint64_t *)(buf + klen*2 + 8));
-    crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)(buf + 16));
-    crc1 = _mm_crc32_u64(crc1, *(const uint64_t *)(buf + klen + 16));
-    crc2 = _mm_crc32_u64(crc2, *(const uint64_t *)(buf + klen*2 + 16));
+    crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)buf);
+    crc1 = _mm_crc32_u64(crc1, *(const mag_u64_t *)(buf + klen));
+    crc2 = _mm_crc32_u64(crc2, *(const mag_u64_t *)(buf + klen*2));
+    crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)(buf + 8));
+    crc1 = _mm_crc32_u64(crc1, *(const mag_u64_t *)(buf + klen + 8));
+    crc2 = _mm_crc32_u64(crc2, *(const mag_u64_t *)(buf + klen*2 + 8));
+    crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)(buf + 16));
+    crc1 = _mm_crc32_u64(crc1, *(const mag_u64_t *)(buf + klen + 16));
+    crc2 = _mm_crc32_u64(crc2, *(const mag_u64_t *)(buf + klen*2 + 16));
     buf += 24;
     vc0 = mag_crcshift(crc0, klen*2 + 8);
     vc1 = mag_crcshift(crc1, klen + 8);
@@ -361,10 +361,10 @@ static uint32_t mag_crc32c(const void *buffer, size_t len) {
     vc ^= _mm_extract_epi64(mag_crcshift(_mm_crc32_u64(_mm_crc32_u64(0, _mm_extract_epi64(x0, 0)), _mm_extract_epi64(x0, 1)), klen*3 + 8), 0);
     buf += klen*2;
     crc0 = crc2;
-    crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)buf ^ vc), buf += 8;
+    crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)buf ^ vc), buf += 8;
     len -= 8;
   }
-  for (; len >= 8; buf += 8, len -= 8) crc0 = _mm_crc32_u64(crc0, *(const uint64_t *)buf);
+  for (; len >= 8; buf += 8, len -= 8) crc0 = _mm_crc32_u64(crc0, *(const mag_u64_t *)buf);
   for (; len; --len) crc0 = _mm_crc32_u8(crc0, *buf++);
   return ~crc0;
 }
@@ -394,7 +394,7 @@ MAG_AINLINE static uint64x2_t mag_clmulhi(uint64x2_t a, uint64x2_t b, uint64x2_t
   return r;
 }
 
-MAG_AINLINE static uint64x2_t mag_clmuls(uint32_t a, uint32_t b) {
+MAG_AINLINE static uint64x2_t mag_clmuls(mag_u32_t a, mag_u32_t b) {
   uint64x2_t r;
   __asm__ __volatile__(
     "pmull %0.1q, %1.1d, %2.1d\n"
@@ -405,9 +405,9 @@ MAG_AINLINE static uint64x2_t mag_clmuls(uint32_t a, uint32_t b) {
   return r;
 }
 
-static uint32_t mag_xnmodp(uint64_t n) {
-  uint64_t stack = ~(uint64_t)1;
-  uint32_t acc, low;
+static mag_u32_t mag_xnmodp(mag_u64_t n) {
+  mag_u64_t stack = ~(mag_u64_t)1;
+  mag_u32_t acc, low;
   for (; n > 191; n = (n >> 1) - 16) {
     stack = (stack << 1) + (n & 1);
   }
@@ -418,72 +418,72 @@ static uint32_t mag_xnmodp(uint64_t n) {
   }
   while ((low = stack & 1), stack >>= 1) {
     poly8x8_t x = vreinterpret_p8_u64(vmov_n_u64(acc));
-    uint64_t y = vgetq_lane_u64(vreinterpretq_u64_p16(vmull_p8(x, x)), 0);
+    mag_u64_t y = vgetq_lane_u64(vreinterpretq_u64_p16(vmull_p8(x, x)), 0);
     acc = __crc32cd(0, y << low);
   }
   return acc;
 }
 
-MAG_AINLINE static uint64x2_t mag_crc_shift(uint32_t crc, size_t nbytes) {
+MAG_AINLINE static uint64x2_t mag_crc_shift(mag_u32_t crc, size_t nbytes) {
   return mag_clmuls(crc, mag_xnmodp(nbytes * 8 - 33));
 }
 
-static uint32_t mag_crc32c(const void *buffer, size_t len) {
-  const uint8_t *buf = buffer;
-  uint32_t crc0 = ~0u;
+static mag_u32_t mag_crc32c(const void *buffer, size_t len) {
+  const mag_u8_t *buf = buffer;
+  mag_u32_t crc0 = ~0u;
   for (; len && ((uintptr_t)buf & 7); --len) crc0 = __crc32cb(crc0, *buf++);
   if (((uintptr_t)buf & 8) && len >= 8) {
-    crc0 = __crc32cd(crc0, *(const uint64_t *)buf);
+    crc0 = __crc32cd(crc0, *(const mag_u64_t *)buf);
     buf += 8;
     len -= 8;
   }
   if (len >= 112) {
-    const uint8_t *end = buf + len;
+    const mag_u8_t *end = buf + len;
     size_t blk = (len - 0) / 112;
     size_t klen = blk * 16;
-    const uint8_t *buf2 = buf + klen * 4;
-    const uint8_t *limit = buf + klen - 32;
-    uint32_t crc1 = 0;
-    uint32_t crc2 = 0;
-    uint32_t crc3 = 0;
+    const mag_u8_t *buf2 = buf + klen * 4;
+    const mag_u8_t *limit = buf + klen - 32;
+    mag_u32_t crc1 = 0;
+    mag_u32_t crc2 = 0;
+    mag_u32_t crc3 = 0;
     uint64x2_t vc0;
     uint64x2_t vc1;
     uint64x2_t vc2;
     uint64x2_t vc3;
-    uint64_t vc;
-    uint64x2_t x0 = vld1q_u64((const uint64_t *)buf2), y0;
-    uint64x2_t x1 = vld1q_u64((const uint64_t *)(buf2 + 16)), y1;
-    uint64x2_t x2 = vld1q_u64((const uint64_t *)(buf2 + 32)), y2;
+    mag_u64_t vc;
+    uint64x2_t x0 = vld1q_u64((const mag_u64_t *)buf2), y0;
+    uint64x2_t x1 = vld1q_u64((const mag_u64_t *)(buf2 + 16)), y1;
+    uint64x2_t x2 = vld1q_u64((const mag_u64_t *)(buf2 + 32)), y2;
     uint64x2_t k;
-    { static const uint64_t mag_alignas(16) k_[] = {0x1c291d04, 0xddc0152b}; k = vld1q_u64(k_); }
+    { static const mag_u64_t mag_alignas(16) k_[] = {0x1c291d04, 0xddc0152b}; k = vld1q_u64(k_); }
     buf2 += 48;
     while (buf <= limit) {
-      y0 = mag_clmullo(x0, k, vld1q_u64((const uint64_t *)buf2)), x0 = mag_clmulhi(x0, k, y0);
-      y1 = mag_clmullo(x1, k, vld1q_u64((const uint64_t *)(buf2 + 16))), x1 = mag_clmulhi(x1, k, y1);
-      y2 = mag_clmullo(x2, k, vld1q_u64((const uint64_t *)(buf2 + 32))), x2 = mag_clmulhi(x2, k, y2);
-      crc0 = __crc32cd(crc0, *(const uint64_t *)buf);
-      crc1 = __crc32cd(crc1, *(const uint64_t *)(buf + klen));
-      crc2 = __crc32cd(crc2, *(const uint64_t *)(buf + klen * 2));
-      crc3 = __crc32cd(crc3, *(const uint64_t *)(buf + klen * 3));
-      crc0 = __crc32cd(crc0, *(const uint64_t *)(buf + 8));
-      crc1 = __crc32cd(crc1, *(const uint64_t *)(buf + klen + 8));
-      crc2 = __crc32cd(crc2, *(const uint64_t *)(buf + klen * 2 + 8));
-      crc3 = __crc32cd(crc3, *(const uint64_t *)(buf + klen * 3 + 8));
+      y0 = mag_clmullo(x0, k, vld1q_u64((const mag_u64_t *)buf2)), x0 = mag_clmulhi(x0, k, y0);
+      y1 = mag_clmullo(x1, k, vld1q_u64((const mag_u64_t *)(buf2 + 16))), x1 = mag_clmulhi(x1, k, y1);
+      y2 = mag_clmullo(x2, k, vld1q_u64((const mag_u64_t *)(buf2 + 32))), x2 = mag_clmulhi(x2, k, y2);
+      crc0 = __crc32cd(crc0, *(const mag_u64_t *)buf);
+      crc1 = __crc32cd(crc1, *(const mag_u64_t *)(buf + klen));
+      crc2 = __crc32cd(crc2, *(const mag_u64_t *)(buf + klen * 2));
+      crc3 = __crc32cd(crc3, *(const mag_u64_t *)(buf + klen * 3));
+      crc0 = __crc32cd(crc0, *(const mag_u64_t *)(buf + 8));
+      crc1 = __crc32cd(crc1, *(const mag_u64_t *)(buf + klen + 8));
+      crc2 = __crc32cd(crc2, *(const mag_u64_t *)(buf + klen * 2 + 8));
+      crc3 = __crc32cd(crc3, *(const mag_u64_t *)(buf + klen * 3 + 8));
       buf += 16;
       buf2 += 48;
     }
-    { static const uint64_t mag_alignas(16) k_[] = {0xf20c0dfe, 0x493c7d27}; k = vld1q_u64(k_); }
+    { static const mag_u64_t mag_alignas(16) k_[] = {0xf20c0dfe, 0x493c7d27}; k = vld1q_u64(k_); }
     y0 = mag_clmullo(x0, k, x1), x0 = mag_clmulhi(x0, k, y0);
     x1 = x2;
     y0 = mag_clmullo(x0, k, x1), x0 = mag_clmulhi(x0, k, y0);
-    crc0 = __crc32cd(crc0, *(const uint64_t *)buf);
-    crc1 = __crc32cd(crc1, *(const uint64_t *)(buf + klen));
-    crc2 = __crc32cd(crc2, *(const uint64_t *)(buf + klen * 2));
-    crc3 = __crc32cd(crc3, *(const uint64_t *)(buf + klen * 3));
-    crc0 = __crc32cd(crc0, *(const uint64_t *)(buf + 8));
-    crc1 = __crc32cd(crc1, *(const uint64_t *)(buf + klen + 8));
-    crc2 = __crc32cd(crc2, *(const uint64_t *)(buf + klen * 2 + 8));
-    crc3 = __crc32cd(crc3, *(const uint64_t *)(buf + klen * 3 + 8));
+    crc0 = __crc32cd(crc0, *(const mag_u64_t *)buf);
+    crc1 = __crc32cd(crc1, *(const mag_u64_t *)(buf + klen));
+    crc2 = __crc32cd(crc2, *(const mag_u64_t *)(buf + klen * 2));
+    crc3 = __crc32cd(crc3, *(const mag_u64_t *)(buf + klen * 3));
+    crc0 = __crc32cd(crc0, *(const mag_u64_t *)(buf + 8));
+    crc1 = __crc32cd(crc1, *(const mag_u64_t *)(buf + klen + 8));
+    crc2 = __crc32cd(crc2, *(const mag_u64_t *)(buf + klen * 2 + 8));
+    crc3 = __crc32cd(crc3, *(const mag_u64_t *)(buf + klen * 3 + 8));
     vc0 = mag_crc_shift(crc0, klen * 3 + blk * 48);
     vc1 = mag_crc_shift(crc1, klen * 2 + blk * 48);
     vc2 = mag_crc_shift(crc2, klen + blk * 48);
@@ -495,46 +495,46 @@ static uint32_t mag_crc32c(const void *buffer, size_t len) {
     len = end - buf;
   }
   if (len >= 32) {
-    uint64x2_t x0 = vld1q_u64((const uint64_t *)buf), y0;
-    uint64x2_t x1 = vld1q_u64((const uint64_t *)(buf + 16)), y1;
+    uint64x2_t x0 = vld1q_u64((const mag_u64_t *)buf), y0;
+    uint64x2_t x1 = vld1q_u64((const mag_u64_t *)(buf + 16)), y1;
     uint64x2_t k;
-    { static const uint64_t mag_alignas(16) k_[] = {0x3da6d0cb, 0xba4fc28e}; k = vld1q_u64(k_); }
+    { static const mag_u64_t mag_alignas(16) k_[] = {0x3da6d0cb, 0xba4fc28e}; k = vld1q_u64(k_); }
     x0 = veorq_u64((uint64x2_t){crc0, 0}, x0);
     buf += 32;
     len -= 32;
     while (len >= 32) {
-      y0 = mag_clmullo(x0, k, vld1q_u64((const uint64_t *)buf)), x0 = mag_clmulhi(x0, k, y0);
-      y1 = mag_clmullo(x1, k, vld1q_u64((const uint64_t *)(buf + 16))), x1 = mag_clmulhi(x1, k, y1);
+      y0 = mag_clmullo(x0, k, vld1q_u64((const mag_u64_t *)buf)), x0 = mag_clmulhi(x0, k, y0);
+      y1 = mag_clmullo(x1, k, vld1q_u64((const mag_u64_t *)(buf + 16))), x1 = mag_clmulhi(x1, k, y1);
       buf += 32;
       len -= 32;
     }
-    { static const uint64_t mag_alignas(16) k_[] = {0xf20c0dfe, 0x493c7d27}; k = vld1q_u64(k_); }
+    { static const mag_u64_t mag_alignas(16) k_[] = {0xf20c0dfe, 0x493c7d27}; k = vld1q_u64(k_); }
     y0 = mag_clmullo(x0, k, x1), x0 = mag_clmulhi(x0, k, y0);
     crc0 = __crc32cd(0, vgetq_lane_u64(x0, 0));
     crc0 = __crc32cd(crc0, vgetq_lane_u64(x0, 1));
   }
-  for (; len >= 8; buf += 8, len -= 8) crc0 = __crc32cd(crc0, *(const uint64_t *)buf);
+  for (; len >= 8; buf += 8, len -= 8) crc0 = __crc32cd(crc0, *(const mag_u64_t *)buf);
   for (; len; --len) crc0 = __crc32cb(crc0, *buf++);
   return ~crc0;
 }
 
 #elif defined(__aarch64__) && defined(__ARM_FEATURE_CRC32)
 
-static uint32_t mag_crc32c(const void *buffer, size_t len) {
-  const uint8_t *buf = buffer;
-  uint32_t crc = ~0u;
+static mag_u32_t mag_crc32c(const void *buffer, size_t len) {
+  const mag_u8_t *buf = buffer;
+  mag_u32_t crc = ~0u;
   for (; len && ((uintptr_t)buf & 7); --len) crc = __crc32cb(crc, *buf++);
-  for (; len >= 8; buf += 8, len -= 8) crc = __crc32cd(crc, *(const uint64_t*)buf);
+  for (; len >= 8; buf += 8, len -= 8) crc = __crc32cd(crc, *(const mag_u64_t*)buf);
   for (; len; --len) crc = __crc32cb(crc, *buf++);
   return ~crc;
 }
 
 #else
 
-static uint32_t mag_crc32c(const void *buffer, size_t len) {
-  const uint8_t *buf = buffer;
-  uint32_t crc0 = ~0u;
-  extern const uint32_t mag_crc32c_lut[256];
+static mag_u32_t mag_crc32c(const void *buffer, size_t len) {
+  const mag_u8_t *buf = buffer;
+  mag_u32_t crc0 = ~0u;
+  extern const mag_u32_t mag_crc32c_lut[256];
   for (size_t i=0; i < len; ++i)
     crc0 = (crc0>>8) ^ mag_crc32c_lut[buf[i] ^ (crc0&0xff)];
   return ~crc0;

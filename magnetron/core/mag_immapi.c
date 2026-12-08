@@ -131,9 +131,9 @@ mag_status_t mag_imm_finalize(mag_imm_t *i, mag_tensor_t **out, mag_tensor_t *t)
   mag_tensor_t *mag__##name(mag_imm_t *i, mag_tensor_t *x, mag_tensor_t *y) { mag_imm_exec(i, x && y, mag_##name(i->err_sink, &r_, x, y)); }
 
 #define mag_imm_def_reduce(name) \
-  mag_tensor_t *mag__##name(mag_imm_t *i, mag_tensor_t *x, const int64_t *dims, int64_t rank, bool keepdim) { mag_imm_exec(i, x != NULL, mag_##name(i->err_sink, &r_, x, dims, rank, keepdim)); }
+  mag_tensor_t *mag__##name(mag_imm_t *i, mag_tensor_t *x, const mag_i64_t *dims, mag_i64_t rank, bool keepdim) { mag_imm_exec(i, x != NULL, mag_##name(i->err_sink, &r_, x, dims, rank, keepdim)); }
 
-mag_tensor_t *mag__scalar(mag_imm_t *i, mag_tensor_t *like, double v) {
+mag_tensor_t *mag__scalar(mag_imm_t *i, mag_tensor_t *like, mag_f64_t v) {
   mag_imm_exec(i, like != NULL, mag_scalar_const(i->err_sink, &r_, like->ctx, like->meta.dtype, mag_scalar_from_float64(v), mag_tensor_device_id(like)));
 }
 
@@ -141,15 +141,15 @@ mag_tensor_t *mag__scalar_of(mag_imm_t *i, mag_context_t *ctx, mag_dtype_t type,
   mag_imm_exec(i, true, mag_scalar_const(i->err_sink, &r_, ctx, type, v, device));
 }
 
-mag_tensor_t *mag__full(mag_imm_t *i, mag_context_t *ctx, mag_dtype_t type, int64_t rank, const int64_t *shape, mag_scalar_t v, mag_device_id_t device) {
+mag_tensor_t *mag__full(mag_imm_t *i, mag_context_t *ctx, mag_dtype_t type, mag_i64_t rank, const mag_i64_t *shape, mag_scalar_t v, mag_device_id_t device) {
   mag_imm_exec(i, true, mag_full(i->err_sink, &r_, ctx, type, rank, shape, v, device));
 }
 
-mag_tensor_t *mag__full_like(mag_imm_t *i, mag_tensor_t *like, double v) {
+mag_tensor_t *mag__full_like(mag_imm_t *i, mag_tensor_t *like, mag_f64_t v) {
   mag_imm_exec(i, like != NULL, mag_full_like(i->err_sink, &r_, like, mag_scalar_from_float64(v)));
 }
 
-mag_tensor_t *mag__zeros(mag_imm_t *i, mag_context_t *ctx, mag_dtype_t type, int64_t rank, const int64_t *shape, mag_device_id_t device) {
+mag_tensor_t *mag__zeros(mag_imm_t *i, mag_context_t *ctx, mag_dtype_t type, mag_i64_t rank, const mag_i64_t *shape, mag_device_id_t device) {
   mag_imm_exec(i, true, mag_zeros(i->err_sink, &r_, ctx, type, rank, shape, device));
 }
 
@@ -157,7 +157,7 @@ mag_imm_def_unary(zeros_like)
 mag_imm_def_unary(ones_like)
 mag_imm_def_unary(empty_like)
 
-mag_tensor_t *mag__arange(mag_imm_t *i, mag_context_t *ctx, mag_dtype_t type, int64_t start, int64_t end, int64_t step, mag_device_id_t device) {
+mag_tensor_t *mag__arange(mag_imm_t *i, mag_context_t *ctx, mag_dtype_t type, mag_i64_t start, mag_i64_t end, mag_i64_t step, mag_device_id_t device) {
   mag_imm_exec(i, true, mag_arange(i->err_sink, &r_, ctx, type, mag_scalar_from_int64(start), mag_scalar_from_int64(end), mag_scalar_from_int64(step), device));
 }
 
@@ -208,21 +208,21 @@ mag_imm_def_binary(repeat_back)
 
 typedef mag_tensor_t *(mag_imm_binop_t)(mag_imm_t *, mag_tensor_t *, mag_tensor_t *);
 
-static mag_tensor_t *mag_imm_binop_scalar(mag_imm_t *i, mag_imm_binop_t *op, mag_tensor_t *x, double v, bool scalar_lhs) {
+static mag_tensor_t *mag_imm_binop_scalar(mag_imm_t *i, mag_imm_binop_t *op, mag_tensor_t *x, mag_f64_t v, bool scalar_lhs) {
   if (!mag_imm_live(i, x != NULL)) return NULL;
   mag_tensor_t *c = mag__scalar(i, x, v);
   return scalar_lhs ? (*op)(i, c, x) : (*op)(i, x, c);
 }
 
-mag_tensor_t *mag__adds(mag_imm_t *i, mag_tensor_t *x, double v) { return mag_imm_binop_scalar(i, &mag__add, x, v, false); }
-mag_tensor_t *mag__subs(mag_imm_t *i, mag_tensor_t *x, double v) { return mag_imm_binop_scalar(i, &mag__sub, x, v, false); }
-mag_tensor_t *mag__rsubs(mag_imm_t *i, double v, mag_tensor_t *x) { return mag_imm_binop_scalar(i, &mag__sub, x, v, true); }
-mag_tensor_t *mag__muls(mag_imm_t *i, mag_tensor_t *x, double v) { return mag_imm_binop_scalar(i, &mag__mul, x, v, false); }
-mag_tensor_t *mag__divs(mag_imm_t *i, mag_tensor_t *x, double v) { return mag_imm_binop_scalar(i, &mag__div, x, v, false); }
-mag_tensor_t *mag__eqs(mag_imm_t *i, mag_tensor_t *x, double v) { return mag_imm_binop_scalar(i, &mag__eq, x, v, false); }
-mag_tensor_t *mag__lts(mag_imm_t *i, mag_tensor_t *x, double v) { return mag_imm_binop_scalar(i, &mag__lt, x, v, false); }
-mag_tensor_t *mag__gts(mag_imm_t *i, mag_tensor_t *x, double v) { return mag_imm_binop_scalar(i, &mag__gt, x, v, false); }
-mag_tensor_t *mag__clamp_mins(mag_imm_t *i, mag_tensor_t *x, double v) { return mag_imm_binop_scalar(i, &mag__max, x, v, false); }
+mag_tensor_t *mag__adds(mag_imm_t *i, mag_tensor_t *x, mag_f64_t v) { return mag_imm_binop_scalar(i, &mag__add, x, v, false); }
+mag_tensor_t *mag__subs(mag_imm_t *i, mag_tensor_t *x, mag_f64_t v) { return mag_imm_binop_scalar(i, &mag__sub, x, v, false); }
+mag_tensor_t *mag__rsubs(mag_imm_t *i, mag_f64_t v, mag_tensor_t *x) { return mag_imm_binop_scalar(i, &mag__sub, x, v, true); }
+mag_tensor_t *mag__muls(mag_imm_t *i, mag_tensor_t *x, mag_f64_t v) { return mag_imm_binop_scalar(i, &mag__mul, x, v, false); }
+mag_tensor_t *mag__divs(mag_imm_t *i, mag_tensor_t *x, mag_f64_t v) { return mag_imm_binop_scalar(i, &mag__div, x, v, false); }
+mag_tensor_t *mag__eqs(mag_imm_t *i, mag_tensor_t *x, mag_f64_t v) { return mag_imm_binop_scalar(i, &mag__eq, x, v, false); }
+mag_tensor_t *mag__lts(mag_imm_t *i, mag_tensor_t *x, mag_f64_t v) { return mag_imm_binop_scalar(i, &mag__lt, x, v, false); }
+mag_tensor_t *mag__gts(mag_imm_t *i, mag_tensor_t *x, mag_f64_t v) { return mag_imm_binop_scalar(i, &mag__gt, x, v, false); }
+mag_tensor_t *mag__clamp_mins(mag_imm_t *i, mag_tensor_t *x, mag_f64_t v) { return mag_imm_binop_scalar(i, &mag__max, x, v, false); }
 
 mag_tensor_t *mag__where(mag_imm_t *i, mag_tensor_t *cond, mag_tensor_t *x, mag_tensor_t *y) {
   mag_imm_exec(i, cond && x && y, mag_where(i->err_sink, &r_, cond, x, y));
@@ -239,52 +239,52 @@ mag_imm_def_reduce(any)
 mag_imm_def_reduce(argmax)
 mag_imm_def_reduce(argmin)
 
-mag_tensor_t *mag__cusum(mag_imm_t *i, mag_tensor_t *x, int64_t dim) { mag_imm_exec(i, x != NULL, mag_cusum(i->err_sink, &r_, x, dim)); }
-mag_tensor_t *mag__cuprod(mag_imm_t *i, mag_tensor_t *x, int64_t dim) { mag_imm_exec(i, x != NULL, mag_cuprod(i->err_sink, &r_, x, dim)); }
-mag_tensor_t *mag__reshape(mag_imm_t *i, mag_tensor_t *x, const int64_t *dims, int64_t rank) { mag_imm_exec(i, x != NULL, mag_reshape(i->err_sink, &r_, x, dims, rank)); }
-mag_tensor_t *mag__view(mag_imm_t *i, mag_tensor_t *x, const int64_t *dims, int64_t rank) { mag_imm_exec(i, x != NULL, mag_view(i->err_sink, &r_, x, dims, rank)); }
-mag_tensor_t *mag__transpose(mag_imm_t *i, mag_tensor_t *x, int64_t dim1, int64_t dim2) { mag_imm_exec(i, x != NULL, mag_transpose(i->err_sink, &r_, x, dim1, dim2)); }
-mag_tensor_t *mag__permute(mag_imm_t *i, mag_tensor_t *x, const int64_t *dims, int64_t rank) { mag_imm_exec(i, x != NULL, mag_permute(i->err_sink, &r_, x, dims, rank)); }
-mag_tensor_t *mag__unsqueeze(mag_imm_t *i, mag_tensor_t *x, int64_t dim) { mag_imm_exec(i, x != NULL, mag_unsqueeze(i->err_sink, &r_, x, dim)); }
-mag_tensor_t *mag__squeeze_dim(mag_imm_t *i, mag_tensor_t *x, int64_t dim) { mag_imm_exec(i, x != NULL, mag_squeeze_dim(i->err_sink, &r_, x, dim)); }
-mag_tensor_t *mag__movedim(mag_imm_t *i, mag_tensor_t *x, int64_t src, int64_t dst) { mag_imm_exec(i, x != NULL, mag_movedim(i->err_sink, &r_, x, src, dst)); }
-mag_tensor_t *mag__narrow(mag_imm_t *i, mag_tensor_t *x, int64_t dim, int64_t start, int64_t length) { mag_imm_exec(i, x != NULL, mag_narrow(i->err_sink, &r_, x, dim, start, length)); }
-mag_tensor_t *mag__flip(mag_imm_t *i, mag_tensor_t *x, const int64_t *dims, int64_t ndims) { mag_imm_exec(i, x != NULL, mag_flip(i->err_sink, &r_, x, dims, ndims)); }
-mag_tensor_t *mag__expand(mag_imm_t *i, mag_tensor_t *x, int64_t rank, const int64_t *shape) { mag_imm_exec(i, x != NULL, mag_expand(i->err_sink, &r_, x, rank, shape)); }
-mag_tensor_t *mag__broadcast(mag_imm_t *i, mag_tensor_t *x, int64_t rank, const int64_t *shape) { mag_imm_exec(i, x != NULL, mag_broadcast(i->err_sink, &r_, x, rank, shape)); }
-mag_tensor_t *mag__repeat(mag_imm_t *i, mag_tensor_t *x, const int64_t *repeats, int64_t num_reps) { mag_imm_exec(i, x != NULL, mag_repeat(i->err_sink, &r_, x, repeats, num_reps)); }
+mag_tensor_t *mag__cusum(mag_imm_t *i, mag_tensor_t *x, mag_i64_t dim) { mag_imm_exec(i, x != NULL, mag_cusum(i->err_sink, &r_, x, dim)); }
+mag_tensor_t *mag__cuprod(mag_imm_t *i, mag_tensor_t *x, mag_i64_t dim) { mag_imm_exec(i, x != NULL, mag_cuprod(i->err_sink, &r_, x, dim)); }
+mag_tensor_t *mag__reshape(mag_imm_t *i, mag_tensor_t *x, const mag_i64_t *dims, mag_i64_t rank) { mag_imm_exec(i, x != NULL, mag_reshape(i->err_sink, &r_, x, dims, rank)); }
+mag_tensor_t *mag__view(mag_imm_t *i, mag_tensor_t *x, const mag_i64_t *dims, mag_i64_t rank) { mag_imm_exec(i, x != NULL, mag_view(i->err_sink, &r_, x, dims, rank)); }
+mag_tensor_t *mag__transpose(mag_imm_t *i, mag_tensor_t *x, mag_i64_t dim1, mag_i64_t dim2) { mag_imm_exec(i, x != NULL, mag_transpose(i->err_sink, &r_, x, dim1, dim2)); }
+mag_tensor_t *mag__permute(mag_imm_t *i, mag_tensor_t *x, const mag_i64_t *dims, mag_i64_t rank) { mag_imm_exec(i, x != NULL, mag_permute(i->err_sink, &r_, x, dims, rank)); }
+mag_tensor_t *mag__unsqueeze(mag_imm_t *i, mag_tensor_t *x, mag_i64_t dim) { mag_imm_exec(i, x != NULL, mag_unsqueeze(i->err_sink, &r_, x, dim)); }
+mag_tensor_t *mag__squeeze_dim(mag_imm_t *i, mag_tensor_t *x, mag_i64_t dim) { mag_imm_exec(i, x != NULL, mag_squeeze_dim(i->err_sink, &r_, x, dim)); }
+mag_tensor_t *mag__movedim(mag_imm_t *i, mag_tensor_t *x, mag_i64_t src, mag_i64_t dst) { mag_imm_exec(i, x != NULL, mag_movedim(i->err_sink, &r_, x, src, dst)); }
+mag_tensor_t *mag__narrow(mag_imm_t *i, mag_tensor_t *x, mag_i64_t dim, mag_i64_t start, mag_i64_t length) { mag_imm_exec(i, x != NULL, mag_narrow(i->err_sink, &r_, x, dim, start, length)); }
+mag_tensor_t *mag__flip(mag_imm_t *i, mag_tensor_t *x, const mag_i64_t *dims, mag_i64_t ndims) { mag_imm_exec(i, x != NULL, mag_flip(i->err_sink, &r_, x, dims, ndims)); }
+mag_tensor_t *mag__expand(mag_imm_t *i, mag_tensor_t *x, mag_i64_t rank, const mag_i64_t *shape) { mag_imm_exec(i, x != NULL, mag_expand(i->err_sink, &r_, x, rank, shape)); }
+mag_tensor_t *mag__broadcast(mag_imm_t *i, mag_tensor_t *x, mag_i64_t rank, const mag_i64_t *shape) { mag_imm_exec(i, x != NULL, mag_broadcast(i->err_sink, &r_, x, rank, shape)); }
+mag_tensor_t *mag__repeat(mag_imm_t *i, mag_tensor_t *x, const mag_i64_t *repeats, mag_i64_t num_reps) { mag_imm_exec(i, x != NULL, mag_repeat(i->err_sink, &r_, x, repeats, num_reps)); }
 
-mag_tensor_t *mag__pad(mag_imm_t *i, mag_tensor_t *x, const int64_t *pad, int64_t pad_len, mag_pad_mode_t mode, mag_scalar_t value) {
+mag_tensor_t *mag__pad(mag_imm_t *i, mag_tensor_t *x, const mag_i64_t *pad, mag_i64_t pad_len, mag_pad_mode_t mode, mag_scalar_t value) {
   mag_imm_exec(i, x != NULL, mag_pad(i->err_sink, &r_, x, pad, pad_len, mode, value));
 }
 
-mag_tensor_t *mag__strided_view(mag_imm_t *i, mag_tensor_t *base, int64_t rank, const int64_t *shape, const int64_t *strides, int64_t offset) {
+mag_tensor_t *mag__strided_view(mag_imm_t *i, mag_tensor_t *base, mag_i64_t rank, const mag_i64_t *shape, const mag_i64_t *strides, mag_i64_t offset) {
   mag_imm_exec(i, base != NULL, mag_strided_view(i->err_sink, &r_, base->ctx, base, rank, shape, strides, offset));
 }
 
-mag_tensor_t *mag__cat(mag_imm_t *i, mag_tensor_t **tensors, size_t count, int64_t dim) {
+mag_tensor_t *mag__cat(mag_imm_t *i, mag_tensor_t **tensors, size_t count, mag_i64_t dim) {
   bool all = tensors != NULL;
   for (size_t j=0; all && j < count; ++j) all = tensors[j] != NULL;
   mag_imm_exec(i, all, mag_cat(i->err_sink, &r_, tensors, count, dim));
 }
 
-bool mag__split(mag_imm_t *i, mag_tensor_t **outs, int64_t num_splits, mag_tensor_t *x, int64_t split_size, int64_t dim) {
-  for (int64_t j=0; j < num_splits; ++j) outs[j] = NULL;
+bool mag__split(mag_imm_t *i, mag_tensor_t **outs, mag_i64_t num_splits, mag_tensor_t *x, mag_i64_t split_size, mag_i64_t dim) {
+  for (mag_i64_t j=0; j < num_splits; ++j) outs[j] = NULL;
   if (!mag_imm_live(i, x != NULL)) return false;
   if (!mag_imm_check(i, mag_split(i->err_sink, outs, num_splits, x, split_size, dim))) return false;
-  for (int64_t j=0; j < num_splits; ++j) mag_imm_adopt(i, outs[j]);
+  for (mag_i64_t j=0; j < num_splits; ++j) mag_imm_adopt(i, outs[j]);
   return true;
 }
 
-mag_tensor_t *mag__gather(mag_imm_t *i, mag_tensor_t *x, int64_t dim, mag_tensor_t *idx) {
+mag_tensor_t *mag__gather(mag_imm_t *i, mag_tensor_t *x, mag_i64_t dim, mag_tensor_t *idx) {
   mag_imm_exec(i, x && idx, mag_gather(i->err_sink, &r_, x, dim, idx));
 }
 
-mag_tensor_t *mag__scatter(mag_imm_t *i, mag_tensor_t *x, int64_t dim, mag_tensor_t *idx, mag_tensor_t *src) {
+mag_tensor_t *mag__scatter(mag_imm_t *i, mag_tensor_t *x, mag_i64_t dim, mag_tensor_t *idx, mag_tensor_t *src) {
   mag_imm_exec(i, x && idx && src, mag_scatter(i->err_sink, &r_, x, dim, idx, src));
 }
 
-mag_tensor_t *mag__scatter_add(mag_imm_t *i, mag_tensor_t *x, int64_t dim, mag_tensor_t *idx, mag_tensor_t *src) {
+mag_tensor_t *mag__scatter_add(mag_imm_t *i, mag_tensor_t *x, mag_i64_t dim, mag_tensor_t *idx, mag_tensor_t *src) {
   mag_imm_exec(i, x && idx && src, mag_scatter_add(i->err_sink, &r_, x, dim, idx, src));
 }
 
@@ -292,11 +292,11 @@ bool mag__fill_(mag_imm_t *i, mag_tensor_t *x, mag_scalar_t v) {
   return mag_imm_live(i, x != NULL) && mag_imm_check(i, mag_fill_(i->err_sink, x, v));
 }
 
-bool mag__scatter_add_(mag_imm_t *i, mag_tensor_t *x, int64_t dim, mag_tensor_t *idx, mag_tensor_t *src) {
+bool mag__scatter_add_(mag_imm_t *i, mag_tensor_t *x, mag_i64_t dim, mag_tensor_t *idx, mag_tensor_t *src) {
   return mag_imm_live(i, x && idx && src) && mag_imm_check(i, mag_scatter_add_(i->err_sink, x, dim, idx, src));
 }
 
-bool mag__index_add_(mag_imm_t *i, mag_tensor_t *x, int64_t dim, mag_tensor_t *idx, mag_tensor_t *src, double alpha) {
+bool mag__index_add_(mag_imm_t *i, mag_tensor_t *x, mag_i64_t dim, mag_tensor_t *idx, mag_tensor_t *src, mag_f64_t alpha) {
   return mag_imm_live(i, x && idx && src) && mag_imm_check(i, mag_index_add_(i->err_sink, x, dim, idx, src, alpha));
 }
 

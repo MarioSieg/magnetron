@@ -25,23 +25,23 @@ namespace mag::bindings {
   template <typename... Args>
   [[nodiscard]] static mag_dtype_t ndarray_dtype_to_mag_dtype(const nb::ndarray<Args...> &arr) {
     /* MAG_DTYPE_FLOAT64 not yet in magnetron; float64 arrays rejected below */
-    if (arr.dtype() == nb::dtype<float>()) return MAG_DTYPE_FLOAT32;
+    if (arr.dtype() == nb::dtype<mag_f32_t>()) return MAG_DTYPE_FLOAT32;
     if (arr.dtype() == nb::dtype<mag_float16_t>()) return MAG_DTYPE_FLOAT16;
     if (arr.dtype() == nb::dtype<mag_bfloat16_t>()) return MAG_DTYPE_BFLOAT16;
     if (arr.dtype() == nb::dtype<mag_float8_e4m3fn_t>()) return MAG_DTYPE_FLOAT8_E4M3FN;
     if (arr.dtype() == nb::dtype<bool>()) return MAG_DTYPE_BOOLEAN;
-    if (arr.dtype() == nb::dtype<uint8_t>()) return MAG_DTYPE_UINT8;
-    if (arr.dtype() == nb::dtype<int8_t>()) return MAG_DTYPE_INT8;
-    if (arr.dtype() == nb::dtype<uint16_t>()) return MAG_DTYPE_UINT16;
-    if (arr.dtype() == nb::dtype<int16_t>()) return MAG_DTYPE_INT16;
-    if (arr.dtype() == nb::dtype<uint32_t>()) return MAG_DTYPE_UINT32;
-    if (arr.dtype() == nb::dtype<int32_t>()) return MAG_DTYPE_INT32;
-    if (arr.dtype() == nb::dtype<uint64_t>()) return MAG_DTYPE_UINT64;
-    if (arr.dtype() == nb::dtype<int64_t>()) return MAG_DTYPE_INT64;
+    if (arr.dtype() == nb::dtype<mag_u8_t>()) return MAG_DTYPE_UINT8;
+    if (arr.dtype() == nb::dtype<mag_i8_t>()) return MAG_DTYPE_INT8;
+    if (arr.dtype() == nb::dtype<mag_u16_t>()) return MAG_DTYPE_UINT16;
+    if (arr.dtype() == nb::dtype<mag_i16_t>()) return MAG_DTYPE_INT16;
+    if (arr.dtype() == nb::dtype<mag_u32_t>()) return MAG_DTYPE_UINT32;
+    if (arr.dtype() == nb::dtype<mag_i32_t>()) return MAG_DTYPE_INT32;
+    if (arr.dtype() == nb::dtype<mag_u64_t>()) return MAG_DTYPE_UINT64;
+    if (arr.dtype() == nb::dtype<mag_i64_t>()) return MAG_DTYPE_INT64;
     return MAG_DTYPE__NUM;
   }
 
-  static int mag_borrow_release_pending(void *usr) {
+  static mag_i32_t mag_borrow_release_pending(void *usr) {
     Py_DECREF(static_cast<PyObject *>(usr));
     return 0;
   }
@@ -123,7 +123,7 @@ namespace mag::bindings {
     if (!nb::isinstance<nb::int_>(handle) && !nb::isinstance<nb::float_>(handle) && !nb::isinstance<nb::bool_>(handle)
         && !nb::isinstance<nb::sequence>(handle) && !nb::isinstance<tensor_wrapper>(handle)
         && nb::hasattr(handle, "dtype") && nb::hasattr(handle, "item") && nb::hasattr(handle, "ndim")
-        && nb::cast<int64_t>(handle.attr("ndim")) == 0
+        && nb::cast<mag_i64_t>(handle.attr("ndim")) == 0
         && ![&] {
              nb::ndarray<nb::ro, nb::c_contig, nb::device::cpu> probe;
              return nb::try_cast(handle, probe);
@@ -178,7 +178,7 @@ namespace mag::bindings {
       mag_dtype_t target_dtype = dtype.v != MAG_DTYPE__NUM ? dtype.v : elem_dtype;
       fixed_dim_vec shape {};
       for (size_t i=0; i < arr.ndim(); ++i)
-        shape.emplace_back(static_cast<int64_t>(arr.shape(i)));
+        shape.emplace_back(static_cast<mag_i64_t>(arr.shape(i)));
       mag_context_t *ctx = get_ctx();
       mag_error_t err {};
       if (!copy) {
@@ -221,7 +221,7 @@ namespace mag::bindings {
               const_cast<void *>(arr.data()), /* Writes are prevented via host_writable for read-only sources */
               arr.nbytes(),
               elem_dtype,
-              static_cast<int64_t>(shape.size()),
+              static_cast<mag_i64_t>(shape.size()),
               shape.data(),
               host_writable,
               &mag_borrow_release_cb,
@@ -241,7 +241,7 @@ namespace mag::bindings {
       }
       mag_tensor_t *raw = nullptr;
       if (shape.empty()) throw_if_error(mag_empty_scalar(&err, &raw, ctx, elem_dtype, cpu_dvc_id), err);
-      else throw_if_error(mag_empty(&err, &raw, ctx, elem_dtype, static_cast<int64_t>(shape.size()), shape.data(), cpu_dvc_id), err);
+      else throw_if_error(mag_empty(&err, &raw, ctx, elem_dtype, static_cast<mag_i64_t>(shape.size()), shape.data(), cpu_dvc_id), err);
       on_scope_exit defer_raw([raw] { mag_tensor_decref(raw); });
       maybe_set_requires_grad(ctx, raw, requires_grad);
       size_t numel = std::accumulate(shape.begin(), shape.end(), static_cast<size_t>(1), std::multiplies<>());
@@ -275,7 +275,7 @@ namespace mag::bindings {
         size_t n = nb::len(seq);
         if (n == 0)
           throw nb::value_error("Tensor() does not support empty lists; use Tensor.empty(shape, ...)");
-        shape.emplace_back(static_cast<int64_t>(n));
+        shape.emplace_back(static_cast<mag_i64_t>(n));
         tmp = seq[0];
       }
       stack.emplace_back(cur);
@@ -285,9 +285,9 @@ namespace mag::bindings {
         auto &i = idx_stack.back();
         if (nb::isinstance<nb::sequence>(top) && !nb::isinstance<nb::str>(top) && !nb::isinstance<tensor_wrapper>(top)) {
           auto s = nb::cast<nb::sequence>(top);
-          auto n = static_cast<int64_t>(nb::len(s));
-          int64_t depth = static_cast<int64_t>(stack.size()) - 1;
-          if (mag_unlikely(depth < static_cast<int64_t>(shape.size()) && n != shape[static_cast<size_t>(depth)])) {
+          auto n = static_cast<mag_i64_t>(nb::len(s));
+          mag_i64_t depth = static_cast<mag_i64_t>(stack.size()) - 1;
+          if (mag_unlikely(depth < static_cast<mag_i64_t>(shape.size()) && n != shape[static_cast<size_t>(depth)])) {
             std::ostringstream ss;
             ss << "Tensor(): inconsistent (ragged) nested sequence length at depth "
                << depth << ": expected " << shape[static_cast<size_t>(depth)]
@@ -339,26 +339,26 @@ namespace mag::bindings {
     mag_tensor_t *raw = nullptr;
     mag_error_t err {};
     if (shape.empty()) throw_if_error(mag_empty_scalar(&err, &raw, ctx, wide, cpu_dvc_id), err);
-    else throw_if_error(mag_empty(&err, &raw, ctx, wide, static_cast<int64_t>(shape.size()), shape.data(), cpu_dvc_id), err);
+    else throw_if_error(mag_empty(&err, &raw, ctx, wide, static_cast<mag_i64_t>(shape.size()), shape.data(), cpu_dvc_id), err);
     on_scope_exit defer_raw([raw] { mag_tensor_decref(raw); });
     maybe_set_requires_grad(ctx, raw, requires_grad);
     size_t n = flat_h.size();
     if (kind == Kind::Float) {
-      std::vector<float> buf(n);
-      std::transform(flat_h.begin(), flat_h.end(), buf.begin(), [](const nb::object &h) { return static_cast<float>(nb::cast<double>(h)); });
-      throw_if_error(mag_copy_raw_(&err, raw, buf.data(), buf.size() * sizeof(float)), err);
+      std::vector<mag_f32_t> buf(n);
+      std::transform(flat_h.begin(), flat_h.end(), buf.begin(), [](const nb::object &h) { return static_cast<mag_f32_t>(nb::cast<mag_f64_t>(h)); });
+      throw_if_error(mag_copy_raw_(&err, raw, buf.data(), buf.size() * sizeof(mag_f32_t)), err);
     } else if (kind == Kind::SInt) {
-      std::vector<int64_t> buf(n);
-      std::transform(flat_h.begin(), flat_h.end(), buf.begin(), [](const nb::object &h) { return nb::cast<int64_t>(h); });
-      throw_if_error(mag_copy_raw_(&err, raw, buf.data(), buf.size() * sizeof(int64_t)), err);
+      std::vector<mag_i64_t> buf(n);
+      std::transform(flat_h.begin(), flat_h.end(), buf.begin(), [](const nb::object &h) { return nb::cast<mag_i64_t>(h); });
+      throw_if_error(mag_copy_raw_(&err, raw, buf.data(), buf.size() * sizeof(mag_i64_t)), err);
     } else if (kind == Kind::UInt) {
-      std::vector<uint64_t> buf(n);
-      std::transform(flat_h.begin(), flat_h.end(), buf.begin(), [](const nb::object &h) { return nb::cast<uint64_t>(h); });
-      throw_if_error(mag_copy_raw_(&err, raw, buf.data(), buf.size() * sizeof(uint64_t)), err);
+      std::vector<mag_u64_t> buf(n);
+      std::transform(flat_h.begin(), flat_h.end(), buf.begin(), [](const nb::object &h) { return nb::cast<mag_u64_t>(h); });
+      throw_if_error(mag_copy_raw_(&err, raw, buf.data(), buf.size() * sizeof(mag_u64_t)), err);
     } else {
-      std::vector<uint8_t> buf(n);
-      std::transform(flat_h.begin(), flat_h.end(), buf.begin(), [](const nb::object &h) { return static_cast<uint8_t>(nb::cast<bool>(h) ? 1 : 0); });
-      throw_if_error(mag_copy_raw_(&err, raw, buf.data(), buf.size() * sizeof(uint8_t)), err);
+      std::vector<mag_u8_t> buf(n);
+      std::transform(flat_h.begin(), flat_h.end(), buf.begin(), [](const nb::object &h) { return static_cast<mag_u8_t>(nb::cast<bool>(h) ? 1 : 0); });
+      throw_if_error(mag_copy_raw_(&err, raw, buf.data(), buf.size() * sizeof(mag_u8_t)), err);
     }
     mag_tensor_t *typed_cpu = nullptr;
     if (wide == dtype.v) {
@@ -383,10 +383,10 @@ namespace mag::bindings {
     return {dt, *dev};
   }
 
-  using window_fn = mag_status_t (mag_error_t *, mag_tensor_t **, mag_context_t *, mag_dtype_t, int64_t, bool, mag_device_id_t);
+  using window_fn = mag_status_t (mag_error_t *, mag_tensor_t **, mag_context_t *, mag_dtype_t, mag_i64_t, bool, mag_device_id_t);
 
   template <window_fn *Fn>
-  [[nodiscard]] static tensor_wrapper simple_window(int64_t n, bool periodic, const std::optional<dtype_wrapper> &dtype, const std::optional<std::string> &device, bool requires_grad) {
+  [[nodiscard]] static tensor_wrapper simple_window(mag_i64_t n, bool periodic, const std::optional<dtype_wrapper> &dtype, const std::optional<std::string> &device, bool requires_grad) {
     auto [dt, dev] = resolve_window_opts(dtype, device);
     mag_context_t *ctx = get_ctx();
     tensor_wrapper out = call_op(Fn, ctx, dt, n, periodic, dev);
@@ -424,7 +424,7 @@ namespace mag::bindings {
         std::optional<mag_device_id_t> device_id = kw_device_id_or_default(kwargs);
         if (!device_id) throw std::runtime_error {"Invalid device id"};
         fixed_dim_vec shape = shape_from_args_or_kw("empty", args, kwargs);
-        tensor_wrapper out = shape.empty() ? call_op(mag_empty_scalar, ctx, dt.v, *device_id) : call_op(mag_empty, ctx, dt.v, static_cast<int64_t>(shape.size()), shape.data(), *device_id);
+        tensor_wrapper out = shape.empty() ? call_op(mag_empty_scalar, ctx, dt.v, *device_id) : call_op(mag_empty, ctx, dt.v, static_cast<mag_i64_t>(shape.size()), shape.data(), *device_id);
         maybe_set_requires_grad(ctx, *out, requires_grad);
         return out;
       },
@@ -470,7 +470,7 @@ namespace mag::bindings {
         fixed_dim_vec shape = shape_from_args_or_kw("full", args, kwargs);
         validate_shape(shape);
         mag_scalar_t s = scalar_from_py_number(fill_value);
-        tensor_wrapper out = call_op(mag_full, ctx, dt.v, static_cast<int64_t>(shape.size()), shape.data(), s, *device_id);
+        tensor_wrapper out = call_op(mag_full, ctx, dt.v, static_cast<mag_i64_t>(shape.size()), shape.data(), s, *device_id);
         maybe_set_requires_grad(ctx, *out, requires_grad);
         return out;
       },
@@ -498,7 +498,7 @@ namespace mag::bindings {
         if (!device_id) throw std::runtime_error {"Invalid device id"};
         fixed_dim_vec shape = shape_from_args_or_kw("zeros", args, kwargs);
         validate_shape(shape);
-        tensor_wrapper out = call_op(mag_zeros, ctx, dt.v, static_cast<int64_t>(shape.size()), shape.data(), *device_id);
+        tensor_wrapper out = call_op(mag_zeros, ctx, dt.v, static_cast<mag_i64_t>(shape.size()), shape.data(), *device_id);
         maybe_set_requires_grad(ctx, *out, requires_grad);
         return out;
       },
@@ -525,7 +525,7 @@ namespace mag::bindings {
         if (!device_id) throw std::runtime_error {"Invalid device id"};
         fixed_dim_vec shape = shape_from_args_or_kw("ones", args, kwargs);
         validate_shape(shape);
-        tensor_wrapper out = call_op(mag_ones, ctx, dt.v, static_cast<int64_t>(shape.size()), shape.data(), *device_id);
+        tensor_wrapper out = call_op(mag_ones, ctx, dt.v, static_cast<mag_i64_t>(shape.size()), shape.data(), *device_id);
         maybe_set_requires_grad(ctx, *out, requires_grad);
         return out;
       },
@@ -554,7 +554,7 @@ namespace mag::bindings {
         mag_scalar_t high = kwargs.contains(intern_key(high)) ? scalar_from_py_number(kwargs[intern_key(high)]) : mag_scalar_from_float64(1.0);
         fixed_dim_vec shape = shape_from_args_or_kw("uniform", args, kwargs);
         validate_shape(shape);
-        tensor_wrapper out = call_op(mag_uniform, ctx, dt.v, static_cast<int64_t>(shape.size()), shape.data(), low, high, *device_id);
+        tensor_wrapper out = call_op(mag_uniform, ctx, dt.v, static_cast<mag_i64_t>(shape.size()), shape.data(), low, high, *device_id);
         maybe_set_requires_grad(ctx, *out, requires_grad);
         return out;
       },
@@ -585,7 +585,7 @@ namespace mag::bindings {
         mag_scalar_t std = kwargs.contains(intern_key(std)) ? scalar_from_py_number(kwargs[intern_key(std)]) : mag_scalar_from_float64(1.0);
         fixed_dim_vec shape = shape_from_args_or_kw("normal", args, kwargs);
         validate_shape(shape);
-        tensor_wrapper out = call_op(mag_normal, ctx, dt.v, static_cast<int64_t>(shape.size()), shape.data(), mean, std, *device_id);
+        tensor_wrapper out = call_op(mag_normal, ctx, dt.v, static_cast<mag_i64_t>(shape.size()), shape.data(), mean, std, *device_id);
         maybe_set_requires_grad(ctx, *out, requires_grad);
         return out;
       },
@@ -607,14 +607,14 @@ namespace mag::bindings {
     cls.attr("bernoulli") = nb::cpp_function(
       [](nb::args args, nb::kwargs kwargs) -> tensor_wrapper {
         check_kwargs("bernoulli", kwargs, {"shape", "p", "device", "requires_grad"});
-        auto p = kwargs.contains(intern_key(p)) ? nb::cast<double>(kwargs[intern_key(p)]) : 0.5;
+        auto p = kwargs.contains(intern_key(p)) ? nb::cast<mag_f64_t>(kwargs[intern_key(p)]) : 0.5;
         bool requires_grad = kw_requires_grad_or(kwargs, false);
         std::optional<mag_device_id_t> device_id = kw_device_id_or_default(kwargs);
         if (!device_id) throw std::runtime_error {"Invalid device id"};
         fixed_dim_vec shape = shape_from_args_or_kw("bernoulli", args, kwargs);
         validate_shape(shape);
         mag_context_t *ctx = get_ctx();
-        tensor_wrapper out = call_op(mag_bernoulli, ctx, static_cast<int64_t>(shape.size()), shape.data(), p, *device_id);
+        tensor_wrapper out = call_op(mag_bernoulli, ctx, static_cast<mag_i64_t>(shape.size()), shape.data(), p, *device_id);
         maybe_set_requires_grad(ctx, *out, requires_grad);
         return out;
       },
@@ -623,7 +623,7 @@ namespace mag::bindings {
     cls.attr("bernoulli_like") = nb::cpp_function(
       [](const tensor_wrapper &like, nb::kwargs kwargs) -> tensor_wrapper {
         check_kwargs("bernoulli_like", kwargs, {"p"});
-        double p = kwargs.contains(intern_key(p)) ? nb::cast<double>(kwargs[intern_key(p)]) : 0.5;
+        mag_f64_t p = kwargs.contains(intern_key(p)) ? nb::cast<mag_f64_t>(kwargs[intern_key(p)]) : 0.5;
         return call_op(mag_bernoulli_like, *like, p);
       },
       "Binary tensor like input from Bernoulli(p). Kwargs: p."
@@ -699,11 +699,11 @@ namespace mag::bindings {
             throw nb::type_error("linspace() missing required argument 'end'");
           end_h = kwargs.contains(intern_key(end)) ? kwargs[intern_key(end)] : kwargs[intern_key(stop)];
         }
-        int64_t steps = 100;
+        mag_i64_t steps = 100;
         if (steps_h.is_valid())
-          steps = nb::cast<int64_t>(steps_h);
+          steps = nb::cast<mag_i64_t>(steps_h);
         else if (kwargs.contains(intern_key(steps)))
-          steps = nb::cast<int64_t>(kwargs[intern_key(steps)]);
+          steps = nb::cast<mag_i64_t>(kwargs[intern_key(steps)]);
         dtype_wrapper dtype = kwargs.contains(intern_key(dtype)) ? nb::cast<dtype_wrapper>(kwargs[intern_key(dtype)]) : dtype_wrapper{mag_ctx_default_dtype(get_ctx())};
         bool requires_grad = kw_requires_grad_or(kwargs, false);
         std::optional<mag_device_id_t> device_id = kw_device_id_or_default(kwargs);
@@ -728,8 +728,8 @@ namespace mag::bindings {
         }
         if (args.size() == 0 && !kwargs.contains(intern_key(n)))
           throw nb::type_error("eye() missing required argument 'n'");
-        int64_t n = args.size() >= 1 ? nb::cast<int64_t>(args[0]) : nb::cast<int64_t>(kwargs[intern_key(n)]);
-        int64_t m = args.size() >= 2 ? nb::cast<int64_t>(args[1]) : (kwargs.contains(intern_key(m)) ? nb::cast<int64_t>(kwargs[intern_key(m)]) : n);
+        mag_i64_t n = args.size() >= 1 ? nb::cast<mag_i64_t>(args[0]) : nb::cast<mag_i64_t>(kwargs[intern_key(n)]);
+        mag_i64_t m = args.size() >= 2 ? nb::cast<mag_i64_t>(args[1]) : (kwargs.contains(intern_key(m)) ? nb::cast<mag_i64_t>(kwargs[intern_key(m)]) : n);
         if (n < 0 || m < 0)
           throw nb::value_error("eye(): n and m must be >= 0");
         dtype_wrapper dtype = kwargs.contains(intern_key(dtype)) ? nb::cast<dtype_wrapper>(kwargs[intern_key(dtype)]) : dtype_wrapper{mag_ctx_default_dtype(get_ctx())};
@@ -809,7 +809,7 @@ namespace mag::bindings {
       "Create coordinate grids from 1D tensors. Supports Tensor.meshgrid(x, y), Tensor.meshgrid([x, y]), or Tensor.meshgrid(tensors=[x, y]). Kwargs: indexing='ij'."
     );
     cls.attr("rand_perm") = nb::cpp_function(
-      [](int64_t n, nb::kwargs kwargs) -> tensor_wrapper {
+      [](mag_i64_t n, nb::kwargs kwargs) -> tensor_wrapper {
         check_kwargs("rand_perm", kwargs, {"dtype", "device", "requires_grad"});
         dtype_wrapper dt = kw_dtype_or(kwargs, dtype_wrapper{MAG_DTYPE_INT64});
         bool requires_grad = kw_requires_grad_or(kwargs, false);
@@ -825,7 +825,7 @@ namespace mag::bindings {
     cls.attr("load_image") = nb::cpp_function([](const std::string &path, nb::kwargs kwargs) -> tensor_wrapper {
         check_kwargs("load_image", kwargs, {"channels", "resize_to", "device"});
         std::string channels = "RGB";
-        uint32_t rw = 0, rh = 0;
+        mag_u32_t rw = 0, rh = 0;
         if (kwargs.contains(intern_key(channels)))
           channels = nb::cast<std::string>(kwargs[intern_key(channels)]);
         std::transform(channels.begin(), channels.end(), channels.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
@@ -842,8 +842,8 @@ namespace mag::bindings {
             oss << "resize_to must be (w, h), got tuple of size " << t.size();
             throw nb::value_error(oss.str().c_str());
           }
-          rw = static_cast<uint32_t>(nb::cast<int64_t>(t[0]));
-          rh = static_cast<uint32_t>(nb::cast<int64_t>(t[1]));
+          rw = static_cast<mag_u32_t>(nb::cast<mag_i64_t>(t[0]));
+          rh = static_cast<mag_u32_t>(nb::cast<mag_i64_t>(t[1]));
         }
         std::optional<mag_device_id_t> device_id = kw_device_id_or_default(kwargs);
         if (!device_id) throw std::runtime_error {"Invalid device id"};
@@ -864,7 +864,7 @@ namespace mag::bindings {
         std::optional<mag_device_id_t> device_id = kw_device_id_or_default(kwargs);
         if (!device_id) throw std::runtime_error {"Invalid device id"};
         mag_context_t *ctx = get_ctx();
-        uint32_t sample_rate = 0;
+        mag_u32_t sample_rate = 0;
         tensor_wrapper out = call_op(mag_load_audio, ctx, path.c_str(), &sample_rate, *device_id);
         return nb::make_tuple(out, sample_rate);
       },
@@ -879,23 +879,23 @@ namespace mag::bindings {
        if (nb::len(shape_seq) != nb::len(strides_seq))
          throw nb::value_error("shape and strides length mismatch");
        fixed_dim_vec shape, strides;
-       for (auto &&h : shape_seq) shape.emplace_back(nb::cast<int64_t>(h));
-       for (auto &&h : strides_seq) strides.emplace_back(nb::cast<int64_t>(h));
+       for (auto &&h : shape_seq) shape.emplace_back(nb::cast<mag_i64_t>(h));
+       for (auto &&h : strides_seq) strides.emplace_back(nb::cast<mag_i64_t>(h));
        validate_shape(shape);
-       int64_t offset = 0;
+       mag_i64_t offset = 0;
        if (kwargs.contains(intern_key(offset)))
-         offset = nb::cast<int64_t>(kwargs[intern_key(offset)]);
+         offset = nb::cast<mag_i64_t>(kwargs[intern_key(offset)]);
        if (kwargs.contains(intern_key(storage_offset)))
-         offset = nb::cast<int64_t>(kwargs[intern_key(storage_offset)]);
+         offset = nb::cast<mag_i64_t>(kwargs[intern_key(storage_offset)]);
        mag_context_t *ctx = get_ctx();
-       return call_op(mag_strided_view, ctx, *base, static_cast<int64_t>(shape.size()), shape.data(), strides.data(), offset);
+       return call_op(mag_strided_view, ctx, *base, static_cast<mag_i64_t>(shape.size()), shape.data(), strides.data(), offset);
      },
      "View of base with given shape and strides. Kwargs: offset/storage_offset."
    );
     cls.def_static("hann_window", &simple_window<mag_hann_window>,
       "n"_a, "periodic"_a = true, nb::kw_only(), "dtype"_a = nb::none(), "device"_a = nb::none(), "requires_grad"_a = false,
       "1-D Hann window of length n. periodic=True for spectral analysis, False for a symmetric filter window.");
-    cls.def_static("hamming_window", [](int64_t n, bool periodic, double alpha, double beta, const std::optional<dtype_wrapper> &dtype, const std::optional<std::string> &device, bool requires_grad) -> tensor_wrapper {
+    cls.def_static("hamming_window", [](mag_i64_t n, bool periodic, mag_f64_t alpha, mag_f64_t beta, const std::optional<dtype_wrapper> &dtype, const std::optional<std::string> &device, bool requires_grad) -> tensor_wrapper {
       auto [dt, dev] = resolve_window_opts(dtype, device);
       mag_context_t *ctx = get_ctx();
       tensor_wrapper out = call_op(mag_hamming_window, ctx, dt, n, periodic, alpha, beta, dev);
@@ -909,7 +909,7 @@ namespace mag::bindings {
     cls.def_static("bartlett_window", &simple_window<mag_bartlett_window>,
       "n"_a, "periodic"_a = true, nb::kw_only(), "dtype"_a = nb::none(), "device"_a = nb::none(), "requires_grad"_a = false,
       "1-D Bartlett (triangular) window of length n. periodic=True for spectral analysis, False for a symmetric filter window.");
-    cls.def_static("kaiser_window", [](int64_t n, double beta, bool periodic, const std::optional<dtype_wrapper> &dtype, const std::optional<std::string> &device, bool requires_grad) -> tensor_wrapper {
+    cls.def_static("kaiser_window", [](mag_i64_t n, mag_f64_t beta, bool periodic, const std::optional<dtype_wrapper> &dtype, const std::optional<std::string> &device, bool requires_grad) -> tensor_wrapper {
       auto [dt, dev] = resolve_window_opts(dtype, device);
       mag_context_t *ctx = get_ctx();
       tensor_wrapper out = call_op(mag_kaiser_window, ctx, dt, n, beta, periodic, dev);

@@ -38,7 +38,7 @@ typedef enum mag_storage_flags_t {
   MAG_STORAGE_FLAG_HOST_ALIASED = 1<<3,    /* Storage is host-aliased outside Magnetron (for example numpy array). */
 } mag_storage_flags_t;
 
-typedef uint64_t mag_sync_barrier_seq_t; /* Storage command sequence */
+typedef mag_u64_t mag_sync_barrier_seq_t; /* Storage command sequence */
 #define MAG_SYNC_BARRIER_NONE 0
 
 /* Buffer interface on a compute device */
@@ -48,14 +48,14 @@ struct mag_storage_buffer_t {
   mag_context_t *ctx;                     /* Owning context */
   mag_device_t *device;                   /* Device where the buffer is allocated on */
   mag_storage_flags_t flags;              /* Storage buffer flags. */
-  uint32_t alignment;                     /* Alignment of buffer. */
+  mag_u32_t alignment;                     /* Alignment of buffer. */
   uintptr_t base;                         /* Pointer to buffer on device. Might point to GPU or any other device memory. */
   size_t size;                            /* Size of buffer in bytes. */
   mag_sync_barrier_seq_t prev_write_seq;      /* Async devices: last cmd seq no writing this storage, MAG_SYNC_BARRIER_NONE if none, prod only */
   mag_sync_barrier_seq_t prev_acc_seq;        /* Async devices: last cmd seq no reading or writing this storage, MAG_SYNC_BARRIER_NONE if none, prod only. */
   mag_alignas(MAG_CPU_BUF_INTRUSIVE_CAP) union {
     void *impl;                                             /* Backend specific storage buffer implementation, if any. */
-    mag_alignas(MAG_CPU_BUF_INTRUSIVE_CAP) uint8_t intrusive_storage[MAG_CPU_BUF_INTRUSIVE_CAP]; /* (CPU only) Intrusive inline st */
+    mag_alignas(MAG_CPU_BUF_INTRUSIVE_CAP) mag_u8_t intrusive_storage[MAG_CPU_BUF_INTRUSIVE_CAP]; /* (CPU only) Intrusive inline st */
   } aux;
 };
 MAG_RC_OBJECT_IS_VALID(mag_storage_buffer_t);
@@ -65,9 +65,9 @@ mag_static_assert(offsetof(mag_storage_buffer_t, aux) % MAG_CPU_BUF_MIN_REQ_ALIG
 typedef struct mag_command_t {
   mag_opcode_t op;
   mag_tensor_t **in;
-  uint32_t num_in;
+  mag_u32_t num_in;
   mag_tensor_t **out;
-  uint32_t num_out;
+  mag_u32_t num_out;
   const mag_op_params_t *params;
 } mag_command_t;
 
@@ -85,7 +85,7 @@ struct mag_device_t {
   mag_device_flags_t flags;                                                                                                     /* Device flags. */
   mag_status_t (*submit)(mag_error_t *err, mag_device_t *dvc, const mag_command_t *cmd);                                        /* Submit a command to the device for execution. */
   mag_status_t (*alloc_storage)(mag_error_t *err, mag_device_t *dvc, mag_storage_buffer_t **out, size_t size);                  /* Allocate a storage buffer on the device. */
-  void (*manual_seed)(mag_error_t *err, mag_device_t *dvc, uint64_t seed);                                                      /* Manually seed the device's RNG. */
+  void (*manual_seed)(mag_error_t *err, mag_device_t *dvc, mag_u64_t seed);                                                      /* Manually seed the device's RNG. */
   mag_status_t (*transfer)(mag_error_t *err, mag_device_t *dvc, mag_transfer_dir_t dir, mag_tensor_t *src, mag_tensor_t *dst);  /* Transfer data between host and device or between devices. */
   mag_status_t (*sync)(mag_error_t *err, mag_device_t *dvc);                                                                    /* Wait for all commands to finish. */
   mag_status_t (*materialization_barrier)(mag_error_t *err, mag_device_t *dvc, mag_sync_barrier_seq_t seq);                     /* Wait for command 'seq' to finish. */
@@ -101,12 +101,12 @@ struct mag_backend_t {
   /* !!! VTABLE - only function pointers below till end end, respect/update AG_BACKEND_VTABLE_* on changes */
   mag_status_t (*init)(mag_error_t *err, mag_backend_t *self, mag_context_t *ctx);
   mag_status_t (*shutdown)(mag_error_t *err, mag_backend_t *self);
-  uint32_t (*backend_version)(mag_backend_t *bck);
-  uint32_t (*runtime_version)(mag_backend_t *bck);
+  mag_u32_t (*backend_version)(mag_backend_t *bck);
+  mag_u32_t (*runtime_version)(mag_backend_t *bck);
   const char *(*id)(mag_backend_t *bck);
-  uint32_t (*num_devices)(mag_backend_t *bck);
-  uint32_t (*best_device_id)(mag_backend_t *bck);
-  mag_device_t *(*get_device)(mag_backend_t *bck, uint32_t idx);
+  mag_u32_t (*num_devices)(mag_backend_t *bck);
+  mag_u32_t (*best_device_id)(mag_backend_t *bck);
+  mag_device_t *(*get_device)(mag_backend_t *bck, mag_u32_t idx);
 };
 #define MAG_BACKEND_VTABLE_START offsetof(mag_backend_t, init)
 #define MAG_BACKEND_VTABLE_SIZE ((sizeof(mag_backend_t) - MAG_BACKEND_VTABLE_START)/sizeof(void *))
@@ -122,7 +122,7 @@ mag_static_assert((MAG_BACKEND_VTABLE_START/sizeof(void *)) + MAG_BACKEND_VTABLE
 #define MAG_BACKEND_SYM_ABI_COOKIE mag_backend_module_hook_abi_cookie
 #define MAG_BACKEND_SYM_FN_ABI_COOKIE mag_backend_sym_fn_name(MAG_BACKEND_SYM_ABI_COOKIE)
 #define MAG_BACKEND_SYM_NAME_ABI_COOKIE MAG_STRINGIZE(MAG_BACKEND_SYM_ABI_COOKIE)
-typedef uint32_t (MAG_BACKEND_SYM_FN_ABI_COOKIE)(void);
+typedef mag_u32_t (MAG_BACKEND_SYM_FN_ABI_COOKIE)(void);
 
 #define MAG_BACKEND_SYM_INIT mag_backend_module_hook_init
 #define MAG_BACKEND_SYM_FN_INIT mag_backend_sym_fn_name(MAG_BACKEND_SYM_INIT)
@@ -135,7 +135,7 @@ typedef mag_status_t (MAG_BACKEND_SYM_FN_INIT)(mag_error_t *, mag_backend_t **, 
 typedef mag_status_t (MAG_BACKEND_SYM_FN_SHUTDOWN)(mag_error_t *, mag_backend_t *);
 
 #define mag_backend_decl_interface() \
-  extern MAG_EXPORT uint32_t MAG_BACKEND_SYM_ABI_COOKIE(void); \
+  extern MAG_EXPORT mag_u32_t MAG_BACKEND_SYM_ABI_COOKIE(void); \
   extern MAG_EXPORT mag_status_t MAG_BACKEND_SYM_INIT(mag_error_t *, mag_backend_t **, mag_context_t *); \
   extern MAG_EXPORT mag_status_t MAG_BACKEND_SYM_SHUTDOWN(mag_error_t *, mag_backend_t *)
 
@@ -145,7 +145,7 @@ extern MAG_EXPORT mag_status_t mag_backend_registry_init(mag_error_t *err, mag_c
 extern MAG_EXPORT mag_backend_t *mag_backend_registry_get_backend(mag_backend_registry_t *reg, mag_backend_type_t type);
 extern MAG_EXPORT bool mag_backend_registry_lookup_device_id(mag_backend_registry_t *reg, mag_device_id_t id, mag_backend_t **out_bck, mag_device_t **out_dvc);
 extern MAG_EXPORT bool mag_backend_registry_best_device(mag_backend_registry_t *reg, mag_backend_type_t type, mag_backend_t **out_bck, mag_device_t **out_dvc);
-extern MAG_EXPORT void mag_backend_registry_manual_seed(mag_backend_registry_t *reg, uint64_t seed);
+extern MAG_EXPORT void mag_backend_registry_manual_seed(mag_backend_registry_t *reg, mag_u64_t seed);
 extern MAG_EXPORT mag_status_t mag_backend_registry_sync(mag_error_t *err, mag_backend_registry_t *reg);    /* Sync all devices of all loaded backends - basicall mag_ctx_sync() */
 extern MAG_EXPORT mag_status_t mag_backend_registry_shutdown(mag_error_t *err, mag_backend_registry_t *reg);
 

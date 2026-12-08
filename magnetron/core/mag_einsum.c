@@ -37,28 +37,28 @@
 
 mag_static_assert(MAG_EIN_STR_BUF_LEN >= MAG_EIN_NUM_LETTERS+sizeof("...")-1+1);
 
-static int mag_ein_label_id(char c) {
+static mag_i32_t mag_ein_label_id(char c) {
   if (c >= 'a' && c <= 'z') return c - 'a';
   if (c >= 'A' && c <= 'Z') return 26 + (c - 'A');
   mag_assert(false, "einsum: invalid label character '%c'.", c);
   return -1;
 }
 
-static MAG_AINLINE int mag_ein_ctz64(uint64_t x) {
+static MAG_AINLINE mag_i32_t mag_ein_ctz64(mag_u64_t x) {
 #if defined(__GNUC__) || defined(__clang__)
   return __builtin_ctzll((unsigned long long)x);
 #elif defined(_MSC_VER)
   unsigned long i;
   _BitScanForward64(&i, x);
-  return (int)i;
+  return (mag_i32_t)i;
 #else
-  int n=0;
+  mag_i32_t n=0;
   while (!(x&1)) { x >>= 1; ++n; }
   return n;
 #endif
 }
 
-typedef uint64_t mag_ein_charset_t;
+typedef mag_u64_t mag_ein_charset_t;
 #define mag_ein_charset_add_bit(set, id) ((set)|=(1ull<<(id)))
 #define mag_ein_charset_add(set, c) mag_ein_charset_add_bit(set, mag_ein_label_id(c))
 #define mag_ein_charset_has_bit(set, id) ((set)&(1ull<<(id)))
@@ -71,7 +71,7 @@ typedef struct mag_ein_str_t { char buf[MAG_EIN_STR_BUF_LEN]; } mag_ein_str_t;
 
 typedef struct mag_parsed_ein_t {
   mag_ein_str_t inputs[MAG_EIN_MAX_INPUTS];
-  uint32_t num_inputs;
+  mag_u32_t num_inputs;
   bool has_output;
   mag_ein_str_t output;
 } mag_parsed_ein_t;
@@ -93,9 +93,9 @@ typedef struct mag_ein_path_heuristics_t {
 
 typedef struct mag_ein_path_node_t {
   mag_ein_subscript_t inputs[MAG_EIN_NODE_MAX_INPUTS];
-  uint32_t num_inputs;
+  mag_u32_t num_inputs;
   mag_ein_subscript_t output;
-  uint32_t positions[MAG_EIN_NODE_MAX_INPUTS];
+  mag_u32_t positions[MAG_EIN_NODE_MAX_INPUTS];
 } mag_ein_path_node_t;
 
 typedef struct mag_ein_plan_scratch_t {
@@ -105,22 +105,22 @@ typedef struct mag_ein_plan_scratch_t {
 } mag_ein_plan_scratch_t;
 
 typedef struct mag_ein_dim_map_t {
-  int64_t dims[MAG_EIN_NUM_LETTERS];
+  mag_i64_t dims[MAG_EIN_NUM_LETTERS];
   mag_ein_charset_t present;
 } mag_ein_dim_map_t;
 
 typedef struct mag_ein_axes_t {
-  int64_t v[MAG_EIN_MAX_SPEC];
-  int64_t n;
+  mag_i64_t v[MAG_EIN_MAX_SPEC];
+  mag_i64_t n;
 } mag_ein_axes_t;
 
 typedef struct mag_ein_pair_t {
-  uint32_t x;
-  uint32_t y;
+  mag_u32_t x;
+  mag_u32_t y;
   mag_ein_charset_t k12;
   size_t flops;
   size_t size12;
-  int64_t removed;
+  mag_i64_t removed;
 } mag_ein_pair_t;
 
 typedef struct mag_ein_keep_ctx_t {
@@ -132,7 +132,7 @@ typedef struct mag_ein_keep_ctx_t {
 
 typedef struct mag_ein_char_axis_t {
   char c;
-  int64_t ax;
+  mag_i64_t ax;
 } mag_ein_char_axis_t;
 
 static void mag_ein_remove_spaces(char *s) {
@@ -158,7 +158,7 @@ static mag_status_t mag_ein_parse(
     snprintf(out->output.buf, sizeof(out->output.buf), "%s", rhs);
   } else {
     lhs = subscripts;
-    int counts[MAG_EIN_ASCII_TABLE_SIZE] = {0};
+    mag_i32_t counts[MAG_EIN_ASCII_TABLE_SIZE] = {0};
     bool has_ellipsis = false;
     for (const char *p=subscripts; *p; ++p) {
       if (*p == ',') continue;
@@ -198,9 +198,9 @@ static mag_status_t mag_ein_parse(
     mag_ein_str_t *input = out->inputs+idx;
     snprintf(input->buf, sizeof(input->buf), "%s", tok);
   }
-  if (mag_unlikely(!(num_inputs < UINT32_MAX)))
+  if (mag_unlikely(!(num_inputs < MAG_U32_MAX)))
     return mag_set_error(err, MAG_ERR_EINSUM, "einsum: too many input subscripts.");
-  out->num_inputs = (uint32_t)num_inputs;
+  out->num_inputs = (mag_u32_t)num_inputs;
   if (mag_unlikely(!(idx == num_inputs)))
     return mag_set_error(err, MAG_ERR_EINSUM, "einsum: input subscript list contains an empty entry.");
   out->has_output = arrow != NULL;
@@ -214,7 +214,7 @@ static mag_status_t mag_ein_check_alnum_and_expand_ellipsis(
   size_t operand_idx,
   const char *remaining_chars,
   size_t remaining_len,
-  int64_t *max_ellipsis_len
+  mag_i64_t *max_ellipsis_len
 ) {
   bool ellipsis = false;
   size_t pre_count=0;
@@ -235,9 +235,9 @@ static mag_status_t mag_ein_check_alnum_and_expand_ellipsis(
     else ++pre_count;
   }
   if (!ellipsis) return MAG_OK;
-  int64_t ellipsis_len;
+  mag_i64_t ellipsis_len;
   if (operand) {
-    ellipsis_len = operand->meta.coords.rank-(int64_t)pre_count-(int64_t)post_count;
+    ellipsis_len = operand->meta.coords.rank-(mag_i64_t)pre_count-(mag_i64_t)post_count;
     char shape_fmt[MAG_FMT_DIM_BUF_SIZE];
     if (mag_unlikely(ellipsis_len < 0))
       mag_fmt_shape(&shape_fmt, &operand->meta.coords.shape, operand->meta.coords.rank);
@@ -282,9 +282,9 @@ static size_t mag_ein_term_size_set(mag_ein_charset_t term, const mag_ein_dim_ma
   return size;
 }
 
-static size_t mag_ein_flop_count(mag_ein_charset_t term, bool inner, uint32_t num_terms, const mag_ein_dim_map_t *dim_map) {
+static size_t mag_ein_flop_count(mag_ein_charset_t term, bool inner, mag_u32_t num_terms, const mag_ein_dim_map_t *dim_map) {
   size_t size = mag_ein_term_size_set(term, dim_map);
-  uint32_t op_factor = 1;
+  mag_u32_t op_factor = 1;
   if ((num_terms-1) > op_factor) op_factor = num_terms-1;
   if (inner) op_factor += 1;
   return size*(size_t)op_factor;
@@ -292,17 +292,17 @@ static size_t mag_ein_flop_count(mag_ein_charset_t term, bool inner, uint32_t nu
 
 static void mag_ein_compute_cost_and_scaling(
   const mag_ein_subscript_t *inputs,
-  uint32_t num_inputs,
+  mag_u32_t num_inputs,
   const mag_ein_subscript_t *output,
   const mag_ein_dim_map_t *dim_map,
   size_t *out_cost,
   size_t *out_scaling
 ) {
   mag_ein_charset_t contractions = 0;
-  for (uint32_t i=0; i < num_inputs; ++i)
+  for (mag_u32_t i=0; i < num_inputs; ++i)
     contractions = mag_ein_charset_union(contractions, inputs[i].charset);
   bool inner = false;
-  for (int id=0; id < MAG_EIN_NUM_LETTERS; ++id) {
+  for (mag_i32_t id=0; id < MAG_EIN_NUM_LETTERS; ++id) {
     if (mag_ein_charset_has_bit(contractions, id) && !(mag_ein_charset_has_bit(output->charset, id))) {
       inner = true;
       break;
@@ -317,19 +317,19 @@ static void mag_ein_compute_cost_and_scaling(
   *out_scaling = (size_t)mag_ein_chatset_len(contractions);
 }
 
-static void mag_ein_axes_push(mag_ein_axes_t *xs, int64_t v) { xs->v[xs->n++] = v; }
-static int64_t mag_ein_find_axis(const char *s, char c) {
+static void mag_ein_axes_push(mag_ein_axes_t *xs, mag_i64_t v) { xs->v[xs->n++] = v; }
+static mag_i64_t mag_ein_find_axis(const char *s, char c) {
   const char *p = strchr(s, c);
   return p ? p-s : -1;
 }
 
-static int64_t mag_ein_shape_prod(
+static mag_i64_t mag_ein_shape_prod(
   const mag_tensor_t *x,
   const mag_ein_axes_t *axes
 ) {
-  int64_t r=1;
-  const int64_t *shape = x->meta.coords.shape;
-  for (int64_t i=0; i < axes->n; ++i)
+  mag_i64_t r=1;
+  const mag_i64_t *shape = x->meta.coords.shape;
+  for (mag_i64_t i=0; i < axes->n; ++i)
     r *= shape[axes->v[i]];
   return r;
 }
@@ -341,19 +341,19 @@ static mag_tensor_t *mag_ein_transpose_reshape_for_dot(
   const mag_ein_axes_t *j_axes,
   const mag_ein_axes_t *k_axes
 ) {
-  int64_t reorder[MAG_EIN_MAX_SPEC];
-  int64_t reorder_n = 0;
-  for (int64_t i=0; i < i_axes->n; ++i)
+  mag_i64_t reorder[MAG_EIN_MAX_SPEC];
+  mag_i64_t reorder_n = 0;
+  for (mag_i64_t i=0; i < i_axes->n; ++i)
     reorder[reorder_n++] = i_axes->v[i];
-  for (int64_t i=0; i < j_axes->n; ++i)
+  for (mag_i64_t i=0; i < j_axes->n; ++i)
     reorder[reorder_n++] = j_axes->v[i];
-  for (int64_t i=0; i < k_axes->n; ++i)
+  for (mag_i64_t i=0; i < k_axes->n; ++i)
     reorder[reorder_n++] = k_axes->v[i];
   if (!mag_imm_ok(s)) return NULL;
-  int64_t shape[MAG_EIN_MAX_SPEC];
-  int64_t rank = 0;
-  const int64_t *x_shape = x->meta.coords.shape;
-  for (int64_t i=0; i < i_axes->n; ++i)
+  mag_i64_t shape[MAG_EIN_MAX_SPEC];
+  mag_i64_t rank = 0;
+  const mag_i64_t *x_shape = x->meta.coords.shape;
+  for (mag_i64_t i=0; i < i_axes->n; ++i)
     shape[rank++] = x_shape[i_axes->v[i]];
   shape[rank++] = mag_ein_shape_prod(x, j_axes);
   shape[rank++] = mag_ein_shape_prod(x, k_axes);
@@ -370,26 +370,26 @@ static void mag_ein_broadcast_contract_dims(
   const mag_ein_axes_t *b_contract
 ) {
   *out_a = *out_b = NULL;
-  int64_t a_rank = mag_tensor_rank(a);
-  int64_t b_rank = mag_tensor_rank(b);
-  int64_t a_shape[MAG_EIN_MAX_SPEC];
-  int64_t b_shape[MAG_EIN_MAX_SPEC];
+  mag_i64_t a_rank = mag_tensor_rank(a);
+  mag_i64_t b_rank = mag_tensor_rank(b);
+  mag_i64_t a_shape[MAG_EIN_MAX_SPEC];
+  mag_i64_t b_shape[MAG_EIN_MAX_SPEC];
   memcpy(a_shape, a->meta.coords.shape, (size_t)a_rank * sizeof(a_shape[0]));
   memcpy(b_shape, b->meta.coords.shape, (size_t)b_rank * sizeof(b_shape[0]));
   if (mag_unlikely(!(a_contract->n == b_contract->n))) {
     mag_imm_check(s, mag_set_error(s->err_sink, MAG_ERR_EINSUM, "einsum: internal error, contract axis count mismatch."));
     return;
   }
-  for (int64_t i=0; i < a_contract->n; ++i) {
-    int64_t aa = a_contract->v[i];
-    int64_t ba = b_contract->v[i];
-    int64_t da = a_shape[aa];
-    int64_t db = b_shape[ba];
+  for (mag_i64_t i=0; i < a_contract->n; ++i) {
+    mag_i64_t aa = a_contract->v[i];
+    mag_i64_t ba = b_contract->v[i];
+    mag_i64_t da = a_shape[aa];
+    mag_i64_t db = b_shape[ba];
     if (mag_unlikely(!(da == db || da == 1 || db == 1))) {
       mag_imm_check(s, mag_set_error(s->err_sink, MAG_ERR_EINSUM, "einsum: cannot broadcast contracting dimensions of size %" PRIi64 " and %" PRIi64 ".", da, db));
       return;
     }
-    int64_t d = da > db ? da : db;
+    mag_i64_t d = da > db ? da : db;
     a_shape[aa] = d;
     b_shape[ba] = d;
   }
@@ -419,15 +419,15 @@ static mag_status_t mag_ein_batch_tensordot(
   mag_tensor_t *br = mag_ein_transpose_reshape_for_dot(&s, b_bcast, b_batch, b_contract, b_concat);
   mag_tensor_t *mm = mag__matmul(&s, ar, br);
   if (!mm) return mag_imm_end(&s);
-  int64_t out_shape[MAG_EIN_MAX_SPEC];
-  int64_t out_rank = 0;
-  const int64_t *sa = a_bcast->meta.coords.shape;
-  const int64_t *sb = b_bcast->meta.coords.shape;
-  for (int64_t i=0; i < a_batch->n; ++i)
+  mag_i64_t out_shape[MAG_EIN_MAX_SPEC];
+  mag_i64_t out_rank = 0;
+  const mag_i64_t *sa = a_bcast->meta.coords.shape;
+  const mag_i64_t *sb = b_bcast->meta.coords.shape;
+  for (mag_i64_t i=0; i < a_batch->n; ++i)
     out_shape[out_rank++] = sa[a_batch->v[i]];
-  for (int64_t i=0; i < a_concat->n; ++i)
+  for (mag_i64_t i=0; i < a_concat->n; ++i)
     out_shape[out_rank++] = sa[a_concat->v[i]];
-  for (int64_t i=0; i < b_concat->n; ++i)
+  for (mag_i64_t i=0; i < b_concat->n; ++i)
     out_shape[out_rank++] = sb[b_concat->v[i]];
   mag_imm_collect(&s, mark, mm, NULL);
   return mag_imm_finalize(&s, out, mag__reshape(&s, mm, out_shape, out_rank));
@@ -442,59 +442,59 @@ static mag_status_t mag_ein_dot_node(mag_error_t *err, mag_tensor_t **out, mag_e
   mag_ein_axes_t b_contract = {0};
   mag_ein_axes_t b_batch = {0};
   mag_ein_axes_t b_concat = {0};
-  for (int64_t i=0; in_a->str.buf[i]; ++i) {
+  for (mag_i64_t i=0; in_a->str.buf[i]; ++i) {
     char c=in_a->str.buf[i];
-    int id = mag_ein_label_id(c);
+    mag_i32_t id = mag_ein_label_id(c);
     if (!(mag_ein_charset_has_bit(node->output.charset, id))) mag_ein_axes_push(&a_contract, i);
     else if (mag_ein_charset_has_bit(in_b->charset, id)) mag_ein_axes_push(&a_batch, i);
     else mag_ein_axes_push(&a_concat, i);
   }
-  for (int64_t i=0; i < a_contract.n; ++i) {
-    int64_t ax = mag_ein_find_axis(in_b->str.buf, in_a->str.buf[a_contract.v[i]]);
+  for (mag_i64_t i=0; i < a_contract.n; ++i) {
+    mag_i64_t ax = mag_ein_find_axis(in_b->str.buf, in_a->str.buf[a_contract.v[i]]);
     if (mag_unlikely(!(ax >= 0)))
       return mag_set_error(err, MAG_ERR_EINSUM, "einsum: internal error, contract axis not found.");
     mag_ein_axes_push(&b_contract, ax);
   }
-  for (int64_t i=0; i < a_batch.n; ++i) {
-    int64_t ax = mag_ein_find_axis(in_b->str.buf, in_a->str.buf[a_batch.v[i]]);
+  for (mag_i64_t i=0; i < a_batch.n; ++i) {
+    mag_i64_t ax = mag_ein_find_axis(in_b->str.buf, in_a->str.buf[a_batch.v[i]]);
     if (mag_unlikely(!(ax >= 0)))
       return mag_set_error(err, MAG_ERR_EINSUM, "einsum: internal error, batch axis not found.");
     mag_ein_axes_push(&b_batch, ax);
   }
-  for (int64_t i=0; in_b->str.buf[i]; ++i) {
-    int id = mag_ein_label_id(in_b->str.buf[i]);
+  for (mag_i64_t i=0; in_b->str.buf[i]; ++i) {
+    mag_i32_t id = mag_ein_label_id(in_b->str.buf[i]);
     if (mag_ein_charset_has_bit(node->output.charset, id) && !(mag_ein_charset_has_bit(in_a->charset, id)))
       mag_ein_axes_push(&b_concat, i);
   }
   mag_tensor_t *a = operands[node->positions[0]];
   mag_tensor_t *b = operands[node->positions[1]];
-  int64_t char_map[MAG_EIN_NUM_LETTERS];
-  for (int i=0; i < MAG_EIN_NUM_LETTERS; ++i)
+  mag_i64_t char_map[MAG_EIN_NUM_LETTERS];
+  for (mag_i32_t i=0; i < MAG_EIN_NUM_LETTERS; ++i)
     char_map[i] = -1;
-  int64_t out_axis = 0;
-  for (int64_t i=0; i < a_batch.n; ++i)
+  mag_i64_t out_axis = 0;
+  for (mag_i64_t i=0; i < a_batch.n; ++i)
     char_map[mag_ein_label_id(in_a->str.buf[a_batch.v[i]])] = out_axis++;
-  for (int64_t i=0; i < a_concat.n; ++i)
+  for (mag_i64_t i=0; i < a_concat.n; ++i)
     char_map[mag_ein_label_id(in_a->str.buf[a_concat.v[i]])] = out_axis++;
-  for (int64_t i=0; i < b_concat.n; ++i)
+  for (mag_i64_t i=0; i < b_concat.n; ++i)
     char_map[mag_ein_label_id(in_b->str.buf[b_concat.v[i]])] = out_axis++;
   mag_tensor_t *td = NULL;
   mag_status_t stat = mag_ein_batch_tensordot(err, &td, a, b, &a_contract, &a_batch, &a_concat, &b_contract, &b_batch, &b_concat);
   if (mag_iserr(stat)) return stat;
-  int64_t out_rank = (int64_t)strlen(node->output.str.buf);
+  mag_i64_t out_rank = (mag_i64_t)strlen(node->output.str.buf);
   if (out_rank <= 1) {
     *out = td;
     return MAG_OK;
   }
-  int64_t reorder[MAG_EIN_MAX_SPEC];
-  for (int64_t i=0; i < out_rank; ++i) {
-    int id = mag_ein_label_id(node->output.str.buf[i]);
+  mag_i64_t reorder[MAG_EIN_MAX_SPEC];
+  for (mag_i64_t i=0; i < out_rank; ++i) {
+    mag_i32_t id = mag_ein_label_id(node->output.str.buf[i]);
     if (mag_unlikely(!(char_map[id] >= 0)))
       return mag_set_error(err, MAG_ERR_EINSUM, "einsum: internal error, output reorder label missing.");
     reorder[i] = char_map[id];
   }
   bool identity = true;
-  for (int64_t i=0; i < out_rank; ++i) {
+  for (mag_i64_t i=0; i < out_rank; ++i) {
     if (reorder[i] != i) {
       identity = false;
       break;
@@ -513,9 +513,9 @@ static mag_status_t mag_ein_dot_node(mag_error_t *err, mag_tensor_t **out, mag_e
   return MAG_OK;
 }
 
-static void mag_ein_keep_ctx_init(mag_ein_keep_ctx_t *ctx, const mag_ein_charset_t *terms, uint32_t n, mag_ein_charset_t output) {
+static void mag_ein_keep_ctx_init(mag_ein_keep_ctx_t *ctx, const mag_ein_charset_t *terms, mag_u32_t n, mag_ein_charset_t output) {
   mag_ein_charset_t s1=0, s2=0, s3=0;
-  for (uint32_t i=0; i < n; ++i) {
+  for (mag_u32_t i=0; i < n; ++i) {
     s3 |= s2&terms[i];
     s2 |= s1&terms[i];
     s1 |= terms[i];
@@ -533,8 +533,8 @@ static mag_ein_charset_t mag_ein_keep_set(const mag_ein_keep_ctx_t *ctx, mag_ein
 static void mag_ein_assess_pair(
   mag_ein_pair_t *p,
   const mag_ein_charset_t *terms,
-  uint32_t x,
-  uint32_t y,
+  mag_u32_t x,
+  mag_u32_t y,
   const mag_ein_keep_ctx_t *keep_ctx,
   const mag_ein_dim_map_t *dim_map
 ) {
@@ -549,11 +549,11 @@ static void mag_ein_assess_pair(
   p->k12 = k12;
   p->flops = mag_ein_flop_count(either, inner, 2, dim_map);
   p->size12 = mag_ein_term_size_set(k12, dim_map);
-  p->removed = (int64_t)mag_ein_term_size_set(tx, dim_map) + (int64_t)mag_ein_term_size_set(ty, dim_map) - (int64_t)p->size12;
+  p->removed = (mag_i64_t)mag_ein_term_size_set(tx, dim_map) + (mag_i64_t)mag_ein_term_size_set(ty, dim_map) - (mag_i64_t)p->size12;
 }
 
-static void mag_ein_terms_contract(mag_ein_charset_t *terms, uint32_t *n, uint32_t x, uint32_t y, mag_ein_charset_t k12) {
-  if (x > y) mag_swap(uint32_t, x, y);
+static void mag_ein_terms_contract(mag_ein_charset_t *terms, mag_u32_t *n, mag_u32_t x, mag_u32_t y, mag_ein_charset_t k12) {
+  if (x > y) mag_swap(mag_u32_t, x, y);
   memmove(terms+y, terms+y+1, (size_t)(*n-y-1)*sizeof(*terms));
   --*n;
   memmove(terms+x, terms+x+1, (size_t)(*n-x-1)*sizeof(*terms));
@@ -563,21 +563,21 @@ static void mag_ein_terms_contract(mag_ein_charset_t *terms, uint32_t *n, uint32
 
 static void mag_ein_greedy_path(
   const mag_ein_charset_t *terms_src,
-  uint32_t n_src,
+  mag_u32_t n_src,
   mag_ein_charset_t output,
   const mag_ein_dim_map_t *dim_map,
   mag_ein_pair_t *out_pairs
 ) {
   mag_ein_charset_t terms[MAG_EIN_MAX_INPUTS];
   memcpy(terms, terms_src, (size_t)n_src*sizeof(*terms));
-  uint32_t n = n_src;
-  for (uint32_t step=0; step < n_src-1; ++step) {
+  mag_u32_t n = n_src;
+  for (mag_u32_t step=0; step < n_src-1; ++step) {
     mag_ein_keep_ctx_t keep_ctx;
     mag_ein_keep_ctx_init(&keep_ctx, terms, n, output);
     mag_ein_pair_t best = {0};
     bool found = false;
-    for (uint32_t i=0; i < n; ++i) {
-      for (uint32_t j=i+1; j < n; ++j) {
+    for (mag_u32_t i=0; i < n; ++i) {
+      for (mag_u32_t j=i+1; j < n; ++j) {
         if (!(terms[i] & terms[j])) continue;
         mag_ein_pair_t p;
         mag_ein_assess_pair(&p, terms, i, j, &keep_ctx, dim_map);
@@ -588,8 +588,8 @@ static void mag_ein_greedy_path(
       }
     }
     if (!found) {
-      for (uint32_t i=0; i < n; ++i) {
-        for (uint32_t j=i+1; j < n; ++j) {
+      for (mag_u32_t i=0; i < n; ++i) {
+        for (mag_u32_t j=i+1; j < n; ++j) {
           mag_ein_pair_t p;
           mag_ein_assess_pair(&p, terms, i, j, &keep_ctx, dim_map);
           if (!found || p.size12 < best.size12 || (p.size12 == best.size12 && p.flops < best.flops)) {
@@ -613,7 +613,7 @@ typedef struct mag_ein_bb_cand_t {
 typedef struct mag_ein_bb_t {
   const mag_ein_dim_map_t *dim_map;
   mag_ein_charset_t output;
-  uint32_t nbranch;
+  mag_u32_t nbranch;
   size_t best_flops;
   size_t best_size;
   size_t best_progress[MAG_EIN_BB_MAX_INPUTS];
@@ -633,12 +633,12 @@ static bool mag_ein_bb_cand_before(const mag_ein_bb_cand_t *a, const mag_ein_bb_
 static void mag_ein_bb_assess(
   mag_ein_bb_t *bb,
   mag_ein_bb_cand_t *cands,
-  uint32_t *nc,
+  mag_u32_t *nc,
   const mag_ein_charset_t *terms,
-  uint32_t x,
-  uint32_t y,
+  mag_u32_t x,
+  mag_u32_t y,
   const mag_ein_keep_ctx_t *keep_ctx,
-  uint32_t depth,
+  mag_u32_t depth,
   size_t flops,
   size_t size
 ) {
@@ -652,7 +652,7 @@ static void mag_ein_bb_assess(
   cands[(*nc)++] = (mag_ein_bb_cand_t){.pair = p, .flops = new_flops, .size = new_size};
 }
 
-static void mag_ein_bb_iterate(mag_ein_bb_t *bb, const mag_ein_charset_t *terms, uint32_t n, uint32_t depth, size_t flops, size_t size) {
+static void mag_ein_bb_iterate(mag_ein_bb_t *bb, const mag_ein_charset_t *terms, mag_u32_t n, mag_u32_t depth, size_t flops, size_t size) {
   if (n == 1) {
     bb->best_flops = flops;
     bb->best_size = size;
@@ -662,31 +662,31 @@ static void mag_ein_bb_iterate(mag_ein_bb_t *bb, const mag_ein_charset_t *terms,
   mag_ein_keep_ctx_t keep_ctx;
   mag_ein_keep_ctx_init(&keep_ctx, terms, n, bb->output);
   mag_ein_bb_cand_t cands[MAG_EIN_BB_MAX_CANDIDATES];
-  uint32_t nc = 0;
-  for (uint32_t i=0; i < n; ++i)
-    for (uint32_t j=i+1; j < n; ++j)
+  mag_u32_t nc = 0;
+  for (mag_u32_t i=0; i < n; ++i)
+    for (mag_u32_t j=i+1; j < n; ++j)
       if (terms[i] & terms[j])
         mag_ein_bb_assess(bb, cands, &nc, terms, i, j, &keep_ctx, depth, flops, size);
   if (!nc)
-    for (uint32_t i=0; i < n; ++i)
-      for (uint32_t j=i+1; j < n; ++j)
+    for (mag_u32_t i=0; i < n; ++i)
+      for (mag_u32_t j=i+1; j < n; ++j)
         mag_ein_bb_assess(bb, cands, &nc, terms, i, j, &keep_ctx, depth, flops, size);
-  for (uint32_t i=1; i < nc; ++i) {
+  for (mag_u32_t i=1; i < nc; ++i) {
     mag_ein_bb_cand_t v = cands[i];
-    int64_t j = (int64_t)i-1;
+    mag_i64_t j = (mag_i64_t)i-1;
     while (j >= 0 && mag_ein_bb_cand_before(&v, cands+j)) {
       cands[j+1] = cands[j];
       --j;
     }
     cands[j+1] = v;
   }
-  uint32_t limit = mag_vmin(nc, bb->nbranch);
-  for (uint32_t b=0; b < limit; ++b) {
+  mag_u32_t limit = mag_vmin(nc, bb->nbranch);
+  for (mag_u32_t b=0; b < limit; ++b) {
     const mag_ein_bb_cand_t *c = cands+b;
     if (!mag_ein_bb_better(c->flops, c->size, bb->best_flops, bb->best_size)) continue;
     mag_ein_charset_t next[MAG_EIN_BB_MAX_INPUTS];
     memcpy(next, terms, (size_t)n*sizeof(*terms));
-    uint32_t nn = n;
+    mag_u32_t nn = n;
     mag_ein_terms_contract(next, &nn, c->pair.x, c->pair.y, c->pair.k12);
     bb->path[depth] = c->pair;
     mag_ein_bb_iterate(bb, next, nn, depth+1, c->flops, c->size);
@@ -695,10 +695,10 @@ static void mag_ein_bb_iterate(mag_ein_bb_t *bb, const mag_ein_charset_t *terms,
 
 static void mag_ein_branch_path(
   const mag_ein_charset_t *terms,
-  uint32_t n,
+  mag_u32_t n,
   mag_ein_charset_t output,
   const mag_ein_dim_map_t *dim_map,
-  uint32_t nbranch,
+  mag_u32_t nbranch,
   mag_ein_pair_t *out_pairs
 ) {
   mag_ein_bb_t bb = {
@@ -708,14 +708,14 @@ static void mag_ein_branch_path(
     .best_flops = SIZE_MAX,
     .best_size = SIZE_MAX,
   };
-  for (uint32_t i=0; i < MAG_EIN_BB_MAX_INPUTS; ++i)
+  for (mag_u32_t i=0; i < MAG_EIN_BB_MAX_INPUTS; ++i)
     bb.best_progress[i] = SIZE_MAX;
   mag_ein_bb_iterate(&bb, terms, n, 0, 0, 0);
   memcpy(out_pairs, bb.best_path, (size_t)(n-1)*sizeof(*out_pairs));
 }
 
-static void mag_ein_subscript_push(mag_ein_subscript_t *out, int *n, mag_ein_charset_t *done, char c) {
-  int id = mag_ein_label_id(c);
+static void mag_ein_subscript_push(mag_ein_subscript_t *out, mag_i32_t *n, mag_ein_charset_t *done, char c) {
+  mag_i32_t id = mag_ein_label_id(c);
   if (mag_ein_charset_has_bit(*done, id)) return;
   mag_ein_charset_add_bit(*done, id);
   out->str.buf[(*n)++] = c;
@@ -724,7 +724,7 @@ static void mag_ein_subscript_push(mag_ein_subscript_t *out, int *n, mag_ein_cha
 static void mag_ein_natural_output(mag_ein_subscript_t *out, const mag_ein_subscript_t *a, const mag_ein_subscript_t *b, mag_ein_charset_t k12) {
   mag_ein_charset_t shared = a->charset & b->charset;
   mag_ein_charset_t done = 0;
-  int n = 0;
+  mag_i32_t n = 0;
   if (shared & ~k12) {
     for (const char *p=a->str.buf; *p; ++p)
       if (mag_ein_charset_has(shared & k12, *p))
@@ -750,10 +750,10 @@ static void mag_ein_natural_output(mag_ein_subscript_t *out, const mag_ein_subsc
 static mag_status_t mag_ein_build_nodes(
   mag_error_t *err,
   const mag_ein_subscript_t *inputs_src,
-  uint32_t num_inputs_src,
+  mag_u32_t num_inputs_src,
   const mag_ein_subscript_t *output,
   const mag_ein_pair_t *pairs,
-  uint32_t num_pairs,
+  mag_u32_t num_pairs,
   mag_ein_path_node_t *out_nodes,
   size_t *out_num_nodes,
   size_t *out_cost,
@@ -761,15 +761,15 @@ static mag_status_t mag_ein_build_nodes(
   mag_ein_subscript_t *list
 ) {
   memcpy(list, inputs_src, (size_t)num_inputs_src*sizeof(*list));
-  uint32_t n = num_inputs_src;
+  mag_u32_t n = num_inputs_src;
   size_t cost = 0;
   size_t scaling = 0;
-  for (uint32_t k=0; k < num_pairs; ++k) {
+  for (mag_u32_t k=0; k < num_pairs; ++k) {
     const mag_ein_pair_t *p = pairs+k;
     if (mag_unlikely(!(p->x < n && p->y < n && p->x != p->y)))
       return mag_set_error(err, MAG_ERR_EINSUM, "einsum: internal error, invalid contraction pair (%u, %u) for %u operands.", p->x, p->y, n);
-    uint32_t x = mag_vmin(p->x, p->y);
-    uint32_t y = mag_vmax(p->x, p->y);
+    mag_u32_t x = mag_vmin(p->x, p->y);
+    mag_u32_t y = mag_vmax(p->x, p->y);
     mag_ein_path_node_t *node = out_nodes+k;
     memset(node, 0, sizeof(*node));
     node->num_inputs = 2;
@@ -840,7 +840,7 @@ static mag_status_t mag_ein_compute_path_impl(
       rem_chars[rem_len++] = c;
   }
   rem_chars[rem_len] = '\0';
-  int64_t max_ellipsis_len = 0;
+  mag_i64_t max_ellipsis_len = 0;
   for (size_t i=0; i < parsed->num_inputs; ++i) {
     stat = mag_ein_check_alnum_and_expand_ellipsis(err, &parsed->inputs[i], args[i], i, rem_chars, rem_len, &max_ellipsis_len);
     if (mag_iserr(stat)) return stat;
@@ -862,7 +862,7 @@ static mag_status_t mag_ein_compute_path_impl(
   for (size_t i=0; i < parsed->num_inputs; ++i) {
     const char *in = parsed->inputs[i].buf;
     size_t in_len = strlen(in);
-    int64_t ndim = args[i]->meta.coords.rank;
+    mag_i64_t ndim = args[i]->meta.coords.rank;
     mag_ein_charset_t in_set = 0;
     for (size_t j=0; j < in_len; ++j)
       mag_ein_charset_add(in_set, in[j]);
@@ -871,12 +871,12 @@ static mag_status_t mag_ein_compute_path_impl(
     if (mag_unlikely(!(in_len == (size_t)ndim)))
       return mag_set_error(err, MAG_ERR_EINSUM, "einsum: input %zu has %" PRIi64 " dimensions but its subscript has %zu labels.", i, ndim, in_len);
     if (mag_ein_chatset_len(in_set) < in_len) {
-      int64_t local_dims[MAG_EIN_NUM_LETTERS] = {0};
+      mag_i64_t local_dims[MAG_EIN_NUM_LETTERS] = {0};
       mag_ein_charset_t local_present = 0;
       for (size_t j=0; j < in_len; ++j) {
         char c = in[j];
-        int id = mag_ein_label_id(c);
-        int64_t dim = args[i]->meta.coords.shape[j];
+        mag_i32_t id = mag_ein_label_id(c);
+        mag_i64_t dim = args[i]->meta.coords.shape[j];
         if (mag_ein_charset_has_bit(local_present, id)) {
           if (mag_unlikely(!(local_dims[id] == dim)))
             return mag_set_error(err, MAG_ERR_EINSUM, "einsum: repeated subscript dimensions must have the same size, but got %" PRIi64 " and %" PRIi64 ".", local_dims[id], dim);
@@ -888,10 +888,10 @@ static mag_status_t mag_ein_compute_path_impl(
     }
     for (size_t j=0; j < in_len; ++j) {
       char c = in[j];
-      int id = mag_ein_label_id(c);
-      int64_t dim = args[i]->meta.coords.shape[j];
+      mag_i32_t id = mag_ein_label_id(c);
+      mag_i64_t dim = args[i]->meta.coords.shape[j];
       if (mag_ein_charset_has_bit(dim_map.present, id)) {
-        int64_t old = dim_map.dims[id];
+        mag_i64_t old = dim_map.dims[id];
         if (mag_unlikely(!(dim == 1 || old == 1 || old == dim)))
           return mag_set_error(err, MAG_ERR_EINSUM, "einsum: cannot broadcast dim %zu of input %zu (size %" PRIi64 ") with previously seen size %" PRIi64 ".", j, i, dim, old);
         if (dim > old) dim_map.dims[id] = dim;
@@ -930,7 +930,7 @@ static mag_status_t mag_ein_compute_path_impl(
     out_nodes[0].num_inputs = parsed->num_inputs;
     for (size_t i=0; i < parsed->num_inputs; ++i) {
       out_nodes[0].inputs[i] = inputs[i];
-      out_nodes[0].positions[i] = (uint32_t)i;
+      out_nodes[0].positions[i] = (mag_u32_t)i;
     }
     out_nodes[0].output = output;
     *out_num_nodes = 1;
@@ -938,13 +938,13 @@ static mag_status_t mag_ein_compute_path_impl(
     out_heuristics->opt_scaling = out_heuristics->naive_scaling;
     return MAG_OK;
   }
-  uint32_t n = parsed->num_inputs;
+  mag_u32_t n = parsed->num_inputs;
   mag_ein_charset_t terms[MAG_EIN_MAX_INPUTS];
-  for (uint32_t i=0; i < n; ++i)
+  for (mag_u32_t i=0; i < n; ++i)
     terms[i] = inputs[i].charset;
   mag_ein_pair_t pairs[MAG_EIN_MAX_INPUTS];
   if (n <= MAG_EIN_BB_MAX_INPUTS)
-    mag_ein_branch_path(terms, n, out_set, &dim_map, n <= MAG_EIN_BB_FULL_INPUTS ? UINT32_MAX : MAG_EIN_BB_NBRANCH, pairs);
+    mag_ein_branch_path(terms, n, out_set, &dim_map, n <= MAG_EIN_BB_FULL_INPUTS ? MAG_U32_MAX : MAG_EIN_BB_NBRANCH, pairs);
   else
     mag_ein_greedy_path(terms, n, out_set, &dim_map, pairs);
   return mag_ein_build_nodes(err, inputs, n, &output, pairs, n-1, out_nodes, out_num_nodes, &out_heuristics->opt_cost, &out_heuristics->opt_scaling, scratch->list);
@@ -968,20 +968,20 @@ static mag_status_t mag_ein_compute_path(
   return stat;
 }
 
-static bool mag_ein_axes_sorted_by_original_axis(const mag_ein_char_axis_t *xs, int64_t n) {
-  for (int64_t i=1; i < n; ++i)
+static bool mag_ein_axes_sorted_by_original_axis(const mag_ein_char_axis_t *xs, mag_i64_t n) {
+  for (mag_i64_t i=1; i < n; ++i)
     if (xs[i-1].ax > xs[i].ax)
       return false;
   return true;
 }
 
-static void mag_ein_sort_str_ax(mag_ein_char_axis_t *xs, int64_t n, const int64_t char_to_ax[MAG_EIN_NUM_LETTERS]) {
-  for (int64_t i=1; i < n; ++i) {
+static void mag_ein_sort_str_ax(mag_ein_char_axis_t *xs, mag_i64_t n, const mag_i64_t char_to_ax[MAG_EIN_NUM_LETTERS]) {
+  for (mag_i64_t i=1; i < n; ++i) {
     mag_ein_char_axis_t v = xs[i];
-    int64_t vkey = char_to_ax[mag_ein_label_id(v.c)];
-    int64_t j=i - 1;
+    mag_i64_t vkey = char_to_ax[mag_ein_label_id(v.c)];
+    mag_i64_t j=i - 1;
     while (j >= 0) {
-      int64_t jkey = char_to_ax[mag_ein_label_id(xs[j].c)];
+      mag_i64_t jkey = char_to_ax[mag_ein_label_id(xs[j].c)];
       if (jkey <= vkey)
         break;
       xs[j+1] = xs[j];
@@ -993,21 +993,21 @@ static void mag_ein_sort_str_ax(mag_ein_char_axis_t *xs, int64_t n, const int64_
 
 static mag_status_t mag_ein_collapse_repeats(mag_error_t *err, mag_tensor_t **out, mag_ein_subscript_t *subscript, mag_tensor_t *x) {
   const char *str = subscript->str.buf;
-  int64_t rank = mag_tensor_rank(x);
-  const int64_t *shape = x->meta.coords.shape;
-  const int64_t *strides = x->meta.coords.strides;
-  int64_t new_shape[MAG_EIN_MAX_SPEC];
-  int64_t new_strides[MAG_EIN_MAX_SPEC];
+  mag_i64_t rank = mag_tensor_rank(x);
+  const mag_i64_t *shape = x->meta.coords.shape;
+  const mag_i64_t *strides = x->meta.coords.strides;
+  mag_i64_t new_shape[MAG_EIN_MAX_SPEC];
+  mag_i64_t new_strides[MAG_EIN_MAX_SPEC];
   char new_str[MAG_EIN_MAX_SPEC];
-  uint64_t seen = 0;
-  int64_t new_rank = 0;
-  for (int64_t i=0; i < rank; ++i) {
-    int id = mag_ein_label_id(str[i]);
+  mag_u64_t seen = 0;
+  mag_i64_t new_rank = 0;
+  for (mag_i64_t i=0; i < rank; ++i) {
+    mag_i32_t id = mag_ein_label_id(str[i]);
     if (mag_ein_charset_has_bit(seen, id)) continue;
     mag_ein_charset_add_bit(seen, id);
-    int64_t dim = shape[i];
-    int64_t stride_sum = 0;
-    for (int64_t j=i; j < rank; ++j) {
+    mag_i64_t dim = shape[i];
+    mag_i64_t stride_sum = 0;
+    for (mag_i64_t j=i; j < rank; ++j) {
       if (str[j] == str[i]) {
         if (mag_unlikely(!(shape[j] == dim)))
           return mag_set_error(err, MAG_ERR_EINSUM, "einsum: repeated subscript dimensions must have the same size.");
@@ -1039,28 +1039,28 @@ static bool mag_ein_can_dot(const mag_ein_path_node_t *node) {
 }
 
 static mag_status_t mag_ein_naive(mag_error_t *err, mag_tensor_t **out_result, mag_ein_path_node_t *node, mag_tensor_t **operands) {
-  int64_t char_to_ax[MAG_EIN_NUM_LETTERS];
-  for (int i=0; i < MAG_EIN_NUM_LETTERS; ++i)
+  mag_i64_t char_to_ax[MAG_EIN_NUM_LETTERS];
+  for (mag_i32_t i=0; i < MAG_EIN_NUM_LETTERS; ++i)
     char_to_ax[i] = -1;
-  int64_t num_axes = 0;
+  mag_i64_t num_axes = 0;
   mag_status_t stat;
-  for (uint32_t i=0; i < node->num_inputs; ++i) {
+  for (mag_u32_t i=0; i < node->num_inputs; ++i) {
     const char *s = node->inputs[i].str.buf;
     for (const char *p=s; *p; ++p) {
-      int id = mag_ein_label_id(*p);
+      mag_i32_t id = mag_ein_label_id(*p);
       if (char_to_ax[id] < 0) char_to_ax[id] = num_axes++;
     }
   }
-  for (uint32_t i=0; i < node->num_inputs; ++i) {
-    uint32_t pos = node->positions[i];
+  for (mag_u32_t i=0; i < node->num_inputs; ++i) {
+    mag_u32_t pos = node->positions[i];
     mag_tensor_t *op = operands[pos];
-    int64_t op_rank = op->meta.coords.rank;
+    mag_i64_t op_rank = op->meta.coords.rank;
     if (op_rank != num_axes) {
-      const int64_t *old_shape = mag_tensor_shape_ptr(op);
-      int64_t shape[MAG_EIN_MAX_SPEC];
-      for (int64_t ax=0; ax < op_rank; ++ax)
+      const mag_i64_t *old_shape = mag_tensor_shape_ptr(op);
+      mag_i64_t shape[MAG_EIN_MAX_SPEC];
+      for (mag_i64_t ax=0; ax < op_rank; ++ax)
         shape[ax] = old_shape[ax];
-      for (int64_t ax=op_rank; ax < num_axes; ++ax)
+      for (mag_i64_t ax=op_rank; ax < num_axes; ++ax)
         shape[ax] = 1;
       mag_tensor_t *tmp = NULL;
       stat = mag_reshape(err, &tmp, op, shape, num_axes);
@@ -1070,26 +1070,26 @@ static mag_status_t mag_ein_naive(mag_error_t *err, mag_tensor_t **out_result, m
       op = tmp;
     }
     mag_ein_char_axis_t str_ax[MAG_EIN_MAX_SPEC];
-    int64_t str_ax_len = 0;
+    mag_i64_t str_ax_len = 0;
     const char *str = node->inputs[i].str.buf;
     for (const char *p=str; *p; ++p) {
-      int64_t ax = str_ax_len;
+      mag_i64_t ax = str_ax_len;
       str_ax[str_ax_len++] = (mag_ein_char_axis_t){.c = *p, .ax = ax,};
     }
-    for (int id=0; id < MAG_EIN_NUM_LETTERS; ++id) {
+    for (mag_i32_t id=0; id < MAG_EIN_NUM_LETTERS; ++id) {
       if (char_to_ax[id] < 0)
         continue;
       char c = id < 26 ? (char)('a' + id) : (char)('A' + id - 26);
       if (!mag_ein_charset_has_bit(node->inputs[i].charset, id)) {
-        int64_t ax = str_ax_len;
+        mag_i64_t ax = str_ax_len;
         str_ax[str_ax_len++] = (mag_ein_char_axis_t){.c = c, .ax = ax,};
       }
     }
     mag_ein_sort_str_ax(str_ax, str_ax_len, char_to_ax);
     if (mag_ein_axes_sorted_by_original_axis(str_ax, str_ax_len))
       continue;
-    int64_t reorder[MAG_EIN_MAX_SPEC];
-    for (int64_t ax=0; ax < str_ax_len; ++ax)
+    mag_i64_t reorder[MAG_EIN_MAX_SPEC];
+    for (mag_i64_t ax=0; ax < str_ax_len; ++ax)
       reorder[ax] = str_ax[ax].ax;
     mag_tensor_t *tmp = NULL;
     stat = mag_permute(err, &tmp, op, reorder, str_ax_len);
@@ -1099,16 +1099,16 @@ static mag_status_t mag_ein_naive(mag_error_t *err, mag_tensor_t **out_result, m
   }
   mag_tensor_t *out = operands[node->positions[0]];
   mag_tensor_incref(out);
-  for (uint32_t i=1; i < node->num_inputs; ++i) {
+  for (mag_u32_t i=1; i < node->num_inputs; ++i) {
     mag_tensor_t *tmp = NULL;
     stat = mag_mul(err, &tmp, out, operands[node->positions[i]]);
     if (mag_iserr(stat)) return stat;
     mag_tensor_decref(out);
     out = tmp;
   }
-  int64_t sum_axes[MAG_EIN_MAX_SPEC];
-  int64_t num_sum_axes = 0;
-  for (int id=0; id < MAG_EIN_NUM_LETTERS; ++id) {
+  mag_i64_t sum_axes[MAG_EIN_MAX_SPEC];
+  mag_i64_t num_sum_axes = 0;
+  for (mag_i32_t id=0; id < MAG_EIN_NUM_LETTERS; ++id) {
     if (char_to_ax[id] < 0)
       continue;
     if (!mag_ein_charset_has_bit(node->output.charset, id))
@@ -1122,23 +1122,23 @@ static mag_status_t mag_ein_naive(mag_error_t *err, mag_tensor_t **out_result, m
     out = tmp;
   }
   const char *out_str = node->output.str.buf;
-  int64_t out_rank = (int64_t)strlen(out_str);
+  mag_i64_t out_rank = (mag_i64_t)strlen(out_str);
   if (out_rank <= 1) {
     *out_result = out;
     return MAG_OK;
   }
-  int64_t reorder[MAG_EIN_MAX_SPEC];
-  for (int64_t i=0; i < out_rank; ++i) {
-    int id = mag_ein_label_id(out_str[i]);
+  mag_i64_t reorder[MAG_EIN_MAX_SPEC];
+  for (mag_i64_t i=0; i < out_rank; ++i) {
+    mag_i32_t id = mag_ein_label_id(out_str[i]);
     reorder[i] = char_to_ax[id];
-    int64_t offset = 0;
-    for (int64_t j=0; j < num_sum_axes; ++j)
+    mag_i64_t offset = 0;
+    for (mag_i64_t j=0; j < num_sum_axes; ++j)
       if (reorder[i] > sum_axes[j])
         ++offset;
     reorder[i] -= offset;
   }
   bool identity = true;
-  for (int64_t i=0; i < out_rank; ++i) {
+  for (mag_i64_t i=0; i < out_rank; ++i) {
     if (reorder[i] != i) {
       identity = false;
       break;
@@ -1158,8 +1158,8 @@ static mag_status_t mag_ein_naive(mag_error_t *err, mag_tensor_t **out_result, m
 
 static mag_status_t mag_ein_preprocess_node(mag_error_t *err, mag_ein_path_node_t *node, mag_tensor_t **operands) {
   mag_status_t stat;
-  for (uint32_t i=0; i < node->num_inputs; ++i) {
-    uint32_t pos = node->positions[i];
+  for (mag_u32_t i=0; i < node->num_inputs; ++i) {
+    mag_u32_t pos = node->positions[i];
     if ((size_t)mag_ein_chatset_len(node->inputs[i].charset) < strlen(node->inputs[i].str.buf)) {
       mag_tensor_t *collapsed = NULL;
       stat = mag_ein_collapse_repeats(err, &collapsed, &node->inputs[i], operands[pos]);
@@ -1168,23 +1168,23 @@ static mag_status_t mag_ein_preprocess_node(mag_error_t *err, mag_ein_path_node_
       operands[pos] = collapsed;
     }
   }
-  int counts[MAG_EIN_NUM_LETTERS] = {0};
-  for (uint32_t i=0; i < node->num_inputs; ++i) {
+  mag_i32_t counts[MAG_EIN_NUM_LETTERS] = {0};
+  for (mag_u32_t i=0; i < node->num_inputs; ++i) {
     mag_ein_charset_t set = node->inputs[i].charset;
-    for (int id=0; id < MAG_EIN_NUM_LETTERS; ++id)
+    for (mag_i32_t id=0; id < MAG_EIN_NUM_LETTERS; ++id)
       if (mag_ein_charset_has_bit(set, id))
         ++counts[id];
   }
-  for (int id=0; id < MAG_EIN_NUM_LETTERS; ++id)
+  for (mag_i32_t id=0; id < MAG_EIN_NUM_LETTERS; ++id)
     if (mag_ein_charset_has_bit(node->output.charset, id))
       ++counts[id];
-  for (uint32_t i=0; i < node->num_inputs; ++i) {
+  for (mag_u32_t i=0; i < node->num_inputs; ++i) {
     mag_ein_subscript_t *in = &node->inputs[i];
-    uint32_t pos = node->positions[i];
-    int64_t sum_axes[MAG_EIN_MAX_SPEC];
-    int64_t num_sum_axes = 0;
-    for (int64_t ax=0; in->str.buf[ax]; ++ax) {
-      int id = mag_ein_label_id(in->str.buf[ax]);
+    mag_u32_t pos = node->positions[i];
+    mag_i64_t sum_axes[MAG_EIN_MAX_SPEC];
+    mag_i64_t num_sum_axes = 0;
+    for (mag_i64_t ax=0; in->str.buf[ax]; ++ax) {
+      mag_i32_t id = mag_ein_label_id(in->str.buf[ax]);
       if (counts[id] == 1)
         sum_axes[num_sum_axes++] = ax;
     }
@@ -1195,10 +1195,10 @@ static mag_status_t mag_ein_preprocess_node(mag_error_t *err, mag_ein_path_node_
     mag_tensor_decref(operands[pos]);
     operands[pos] = summed;
     char new_str[MAG_EIN_MAX_SPEC];
-    int64_t w = 0;
-    for (int64_t ax=0; in->str.buf[ax]; ++ax) {
+    mag_i64_t w = 0;
+    for (mag_i64_t ax=0; in->str.buf[ax]; ++ax) {
       bool remove = false;
-      for (int64_t j=0; j < num_sum_axes; ++j) {
+      for (mag_i64_t j=0; j < num_sum_axes; ++j) {
         if (sum_axes[j] == ax) {
           remove = true;
           break;
@@ -1210,13 +1210,13 @@ static mag_status_t mag_ein_preprocess_node(mag_error_t *err, mag_ein_path_node_
     new_str[w] = '\0';
     snprintf(in->str.buf, sizeof(in->str.buf), "%s", new_str);
     in->charset = 0;
-    for (int64_t ax=0; in->str.buf[ax]; ++ax)
+    for (mag_i64_t ax=0; in->str.buf[ax]; ++ax)
       mag_ein_charset_add(in->charset, in->str.buf[ax]);
   }
   return MAG_OK;
 }
 
-static void mag_ein_remove_operand_at(mag_tensor_t **operands, size_t *num_operands, uint32_t pos) {
+static void mag_ein_remove_operand_at(mag_tensor_t **operands, size_t *num_operands, mag_u32_t pos) {
   mag_tensor_decref(operands[pos]);
   memmove(operands+pos, operands+pos+1, (*num_operands-(size_t)pos-1)*sizeof(*operands));
   --*num_operands;
@@ -1249,8 +1249,8 @@ static mag_status_t mag_ein_execute_path(
     if (mag_unlikely(!(num_operands < MAG_EIN_MAX_INPUTS * 2)))
       return mag_set_error(err, MAG_ERR_EINSUM, "einsum: too many intermediate operands.");
     operands[num_operands++] = result;
-    for (int64_t i=(int64_t)nodes[n].num_inputs-1; i >= 0; --i) {
-      uint32_t pos = nodes[n].positions[i];
+    for (mag_i64_t i=(mag_i64_t)nodes[n].num_inputs-1; i >= 0; --i) {
+      mag_u32_t pos = nodes[n].positions[i];
       if (mag_unlikely(!(pos < num_operands)))
         return mag_set_error(err, MAG_ERR_EINSUM, "einsum: internal error, invalid path operand position.");
       mag_ein_remove_operand_at(operands, &num_operands, pos);
@@ -1277,7 +1277,7 @@ static MAG_COLDPROC void mag_ein_debug_print_path(const char *equation, const ma
   for (size_t n=0; n < num_nodes; ++n) {
     const mag_ein_path_node_t *node = &nodes[n];
     printf("  node[%zu]: ", n);
-    for (uint32_t i=0; i < node->num_inputs; ++i) {
+    for (mag_u32_t i=0; i < node->num_inputs; ++i) {
       if (i) printf(", ");
       printf("%u:%s", node->positions[i], node->inputs[i].str.buf);
     }
@@ -1298,7 +1298,7 @@ static mag_status_t mag_ein_plan(
   *out_equation = NULL;
   *out_nodes = NULL;
   size_t len = strlen(equation);
-  if (mag_unlikely(!mag_utf8_validate((const uint8_t *)equation, len)))
+  if (mag_unlikely(!mag_utf8_validate((const mag_u8_t *)equation, len)))
     return mag_set_error(err, MAG_ERR_EINSUM, "einsum: equation string contains invalid UTF-8.");
   if (mag_unlikely(num_args <= 0))
     return mag_set_error(err, MAG_ERR_EINSUM, "einsum: requires at least one input tensor.");
@@ -1362,7 +1362,7 @@ mag_status_t mag_einsum_path(mag_error_t *err, mag_einsum_path_t *out_path, cons
   out_path->num_steps = num_nodes;
   for (size_t i=0; i < num_nodes; ++i) {
     out_path->steps[i][0] = nodes[i].positions[0];
-    out_path->steps[i][1] = nodes[i].num_inputs > 1 ? nodes[i].positions[1] : UINT32_MAX;
+    out_path->steps[i][1] = nodes[i].num_inputs > 1 ? nodes[i].positions[1] : MAG_U32_MAX;
   }
   (*mag_try_alloc)(nodes, 0, 0);
   return MAG_OK;

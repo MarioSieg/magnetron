@@ -17,7 +17,7 @@ namespace mag::bindings {
   namespace {
     class communicator_wrapper final {
     public:
-      communicator_wrapper(uint32_t rank, uint32_t size, const std::string &backend) {
+      communicator_wrapper(mag_u32_t rank, mag_u32_t size, const std::string &backend) {
         mag_error_t err {};
         throw_if_error(mag_comm_init(&err, get_ctx(), &m_comm, rank, size, backend.c_str(), nullptr), err);
       }
@@ -41,8 +41,8 @@ namespace mag::bindings {
       }
 
       [[nodiscard]] bool is_alive() const noexcept { return m_comm != nullptr; }
-      [[nodiscard]] uint32_t rank() const noexcept { return mag_comm_rank(**this); }
-      [[nodiscard]] uint32_t size() const noexcept { return mag_comm_size(**this); }
+      [[nodiscard]] mag_u32_t rank() const noexcept { return mag_comm_rank(**this); }
+      [[nodiscard]] mag_u32_t size() const noexcept { return mag_comm_size(**this); }
       [[nodiscard]] const char *backend() const noexcept { return mag_comm_backend_name(**this); }
 
       mag_communicator_t *operator*() const {
@@ -50,8 +50,8 @@ namespace mag::bindings {
         return m_comm;
       }
 
-      void require_rank(uint32_t rank, const char *what) const {
-        uint32_t n = size();
+      void require_rank(mag_u32_t rank, const char *what) const {
+        mag_u32_t n = size();
         if (rank >= n) {
           std::ostringstream ss {};
           ss << what << " rank " << rank << " is out of range for communicator size " << n;
@@ -85,7 +85,7 @@ namespace mag::bindings {
       .value("XOR", MAG_REDUCE_XOR);
 
     nb::class_<communicator_wrapper>(distributed, "Communicator", "Handle to a distributed communicator spanning a set of ranks.")
-      .def("__init__", [](communicator_wrapper *self, uint32_t rank, uint32_t world_size, const std::string &backend) -> void {
+      .def("__init__", [](communicator_wrapper *self, mag_u32_t rank, mag_u32_t world_size, const std::string &backend) -> void {
         if (world_size == 0) throw nb::value_error("world_size must be > 0");
         if (rank >= world_size) {
           std::ostringstream ss {};
@@ -107,13 +107,13 @@ namespace mag::bindings {
           return mag_comm_barrier(err, comm);
         });
       }, "Synchronize all ranks in the communicator.")
-      .def("broadcast_", [](const communicator_wrapper &self, const tensor_wrapper &tensor, uint32_t root) -> void {
+      .def("broadcast_", [](const communicator_wrapper &self, const tensor_wrapper &tensor, mag_u32_t root) -> void {
         self.require_rank(root, "root");
         self.invoke([&](mag_error_t *err, mag_communicator_t *comm) noexcept -> mag_status_t {
           return mag_comm_broadcast(err, comm, *tensor, root);
         });
       }, "tensor"_a, "root"_a = 0, "Broadcast the tensor in-place from the root rank to all other ranks.")
-      .def("reduce_", [](const communicator_wrapper &self, const tensor_wrapper &tensor, uint32_t root, mag_reduce_op_t op) -> void {
+      .def("reduce_", [](const communicator_wrapper &self, const tensor_wrapper &tensor, mag_u32_t root, mag_reduce_op_t op) -> void {
         self.require_rank(root, "root");
         self.invoke([&](mag_error_t *err, mag_communicator_t *comm) noexcept -> mag_status_t {
           return mag_comm_reduce(err, comm, *tensor, root, op);
@@ -153,13 +153,13 @@ namespace mag::bindings {
         });
       }, "out"_a, "input"_a, "send_counts"_a, "send_offsets"_a, "recv_counts"_a, "recv_offsets"_a,
       "Exchange variable-sized chunks between all ranks. Counts and offsets are contiguous 1-D uint64 host tensors with one element-count entry per rank.")
-      .def("send", [](const communicator_wrapper &self, const tensor_wrapper &tensor, uint32_t dst) -> void {
+      .def("send", [](const communicator_wrapper &self, const tensor_wrapper &tensor, mag_u32_t dst) -> void {
         self.require_rank(dst, "destination");
         self.invoke([&](mag_error_t *err, mag_communicator_t *comm) noexcept -> mag_status_t {
           return mag_comm_send(err, comm, *tensor, dst);
         });
       }, "tensor"_a, "dst"_a, "Send the tensor to the destination rank.")
-      .def("recv", [](const communicator_wrapper &self, const tensor_wrapper &tensor, uint32_t src) -> void {
+      .def("recv", [](const communicator_wrapper &self, const tensor_wrapper &tensor, mag_u32_t src) -> void {
         self.require_rank(src, "source");
         self.invoke([&](mag_error_t *err, mag_communicator_t *comm) noexcept -> mag_status_t {
           return mag_comm_recv(err, comm, *tensor, src);

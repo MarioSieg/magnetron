@@ -60,13 +60,13 @@ const char *mag_status_get_message(mag_status_t op) {
 static void mag_dump_backtrace(void) { /* Try to print backtrace using gdb or lldb. */
   char proc[64];
   snprintf(proc, sizeof(proc), "attach %d", getpid());
-  int pid = fork();
+  mag_i32_t pid = fork();
   if (pid == 0) {
   execlp("gdb", "gdb", "--batch", "-ex", "set style enabled on", "-ex", proc, "-ex", "bt -frame-info source-and-location", "-ex", "detach", "-ex", "quit", NULL);
   execlp("lldb", "lldb", "--batch", "-o", "bt", "-o", "quit", "-p", proc, NULL);
   exit(EXIT_FAILURE);
   }
-  int stat;
+  mag_i32_t stat;
   waitpid(pid, &stat, 0);
   if (WIFEXITED(stat) && WEXITSTATUS(stat) == EXIT_FAILURE) {
   void *trace[0xff];
@@ -133,45 +133,45 @@ void MAG_COLDPROC mag_print_separator(FILE *f) {
   fprintf(f, "%s\n", sep);
 }
 
-void mag_humanize_memory_size(size_t n, double *out, const char **unit) {
+void mag_humanize_memory_size(size_t n, mag_f64_t *out, const char **unit) {
   if (n < (1ull<<10)) {
-    *out = (double)n;
+    *out = (mag_f64_t)n;
     *unit = "B";
   } else if (n < (1ull<<20)) {
-    *out = (double)n / (double)(1ull<<10);
+    *out = (mag_f64_t)n / (mag_f64_t)(1ull<<10);
     *unit = "KiB";
   } else if (n < (1ull<<30)) {
-    *out = (double)n / (double)(1ull<<20);
+    *out = (mag_f64_t)n / (mag_f64_t)(1ull<<20);
     *unit = "MiB";
   } else if (n < (1ull<<40)) {
-    *out = (double)n / (double)(1ull<<30);
+    *out = (mag_f64_t)n / (mag_f64_t)(1ull<<30);
     *unit = "GiB";
   } else {
-    *out = (double)n / (double)(1ull<<40);
+    *out = (mag_f64_t)n / (mag_f64_t)(1ull<<40);
     *unit = "TiB";
   }
 }
 
-void mag_humanize_amount(size_t n, double* out, const char** unit) {
+void mag_humanize_amount(size_t n, mag_f64_t* out, const char** unit) {
   if (n < 1000ull) {
-    *out = (double)n;
+    *out = (mag_f64_t)n;
     *unit = "";
   } else if (n < 1000000ull) {
-    *out = (double)n / 1000.0;
+    *out = (mag_f64_t)n / 1000.0;
     *unit = "K";
   } else if (n < 1000000000ull) {
-    *out = (double)n / 1000000.0;
+    *out = (mag_f64_t)n / 1000000.0;
     *unit = "M";
   } else if (n < 1000000000000ull) {
-    *out = (double)n / 1000000000.0;
+    *out = (mag_f64_t)n / 1000000000.0;
     *unit = "B";
   } else {
-    *out = (double)n / 1000000000000.0;
+    *out = (mag_f64_t)n / 1000000000000.0;
     *unit = "T";
   }
 }
 
-void mag_format_decimal(char *buf, size_t size, double x) {
+void mag_format_decimal(char *buf, size_t size, mag_f64_t x) {
   snprintf(buf, size, "%.3f", x);
   char *p = buf + strlen(buf) - 1;
   while (p > buf && *p == '0')
@@ -232,23 +232,23 @@ uintptr_t mag_thread_id(void) { /* Get the current thread ID. */
 
 #ifdef _WIN32
 #include <wchar.h>
-extern __declspec(dllimport) int __stdcall MultiByteToWideChar(
+extern __declspec(dllimport) mag_i32_t __stdcall MultiByteToWideChar(
   unsigned int cp,
   unsigned long flags,
   const char *str,
-  int cbmb,
+  mag_i32_t cbmb,
   wchar_t *widestr,
-  int cchwide
+  mag_i32_t cchwide
 );
-extern __declspec(dllimport) int __stdcall WideCharToMultiByte(
+extern __declspec(dllimport) mag_i32_t __stdcall WideCharToMultiByte(
   unsigned int cp,
   unsigned long flags,
   const wchar_t *widestr,
-  int cchwide,
+  mag_i32_t cchwide,
   char *str,
-  int cbmb,
+  mag_i32_t cbmb,
   const char *defchar,
-  int *used_default
+  mag_i32_t *used_default
 );
 #endif
 
@@ -275,7 +275,7 @@ FILE *mag_fopen(const char *file, const char *mode) {
   return f;
 }
 
-uint64_t mag_hpc_clock_ns(void) { /* High precision clock in nanoseconds. */
+mag_u64_t mag_hpc_clock_ns(void) { /* High precision clock in nanoseconds. */
 #ifdef _WIN32
   static LONGLONG t_freq;
   static LONGLONG t_boot;
@@ -294,44 +294,44 @@ uint64_t mag_hpc_clock_ns(void) { /* High precision clock in nanoseconds. */
 #else
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (uint64_t)ts.tv_sec*1000000000 + (uint64_t)ts.tv_nsec;
+  return (mag_u64_t)ts.tv_sec*1000000000 + (mag_u64_t)ts.tv_nsec;
 #endif
 }
-uint64_t mag_hpc_clock_elapsed_ns(uint64_t start) { /* High precision clock elapsed time in microseconds. */
-  return (uint64_t)llabs((long long)mag_hpc_clock_ns() - (long long)start);
+mag_u64_t mag_hpc_clock_elapsed_ns(mag_u64_t start) { /* High precision clock elapsed time in microseconds. */
+  return (mag_u64_t)llabs((long long)mag_hpc_clock_ns() - (long long)start);
 }
-double mag_hpc_clock_elapsed_ms(uint64_t start) { /* High precision clock elapsed time in milliseconds. */
-  return (double)mag_hpc_clock_elapsed_ns(start) / 1e6;
+mag_f64_t mag_hpc_clock_elapsed_ms(mag_u64_t start) { /* High precision clock elapsed time in milliseconds. */
+  return (mag_f64_t)mag_hpc_clock_elapsed_ns(start) / 1e6;
 }
 
 #ifdef _MSC_VER
-extern uint64_t __rdtsc();
+extern mag_u64_t __rdtsc();
 #pragma intrinsic(__rdtsc)
 #endif
 
-uint64_t mag_cycles(void) {
+mag_u64_t mag_cycles(void) {
 #ifdef __APPLE__
   return mach_absolute_time();
 #elif defined(_MSC_VER)
   return __rdtsc();
 #elif defined(__x86_64__) || defined(__amd64__)
-  uint64_t lo, hi;
+  mag_u64_t lo, hi;
   __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
   return (hi<<32) | lo;
 #else
   struct timeval tv;
   gettimeofday(&tv, NULL);
-  return (uint64_t)(tv.tv_sec)*1000000 + tv.tv_usec;
+  return (mag_u64_t)(tv.tv_sec)*1000000 + tv.tv_usec;
 #endif
 }
 
-bool mag_utf8_validate(const uint8_t *p, size_t len) {
+bool mag_utf8_validate(const mag_u8_t *p, size_t len) {
   size_t pos = 0;
-  uint32_t cp = 0;
+  mag_u32_t cp = 0;
   while (pos < len) {
     size_t np = pos+16;
     if (np <= len) {
-      uint64_t v1, v2;
+      mag_u64_t v1, v2;
       memcpy(&v1, p+pos, sizeof(v1));
       memcpy(&v2, p+pos+sizeof(v1), sizeof(v2));
       if (!((v1|v2) & 0x8080808080808080)) {
@@ -339,7 +339,7 @@ bool mag_utf8_validate(const uint8_t *p, size_t len) {
         continue;
       }
     }
-    uint8_t byte = p[pos];
+    mag_u8_t byte = p[pos];
     while (byte < 0x80) {
       if (++pos == len) return true;
       byte = p[pos];
@@ -398,7 +398,7 @@ void mag_path_split_dir_inplace(char *path, char **out_dir, char **out_file) {
   }
 }
 
-int mag_casecmp(const char *a, const char *b) {
+mag_i32_t mag_casecmp(const char *a, const char *b) {
   for (; *a && *b; a++, b++)
     if (tolower((unsigned char)*a) != tolower((unsigned char)*b))
       return 0;
@@ -409,7 +409,7 @@ MAG_COLDPROC mag_status_t mag_set_error_impl(
   mag_error_t *err,
   mag_status_t code,
   const char *file,
-  int line,
+  mag_i32_t line,
   const char *func,
   const char *fmt,
   ...
@@ -431,7 +431,7 @@ extern bool mag_mmap_strong_fsync(
   #ifdef _WIN32
     HANDLE hfile
   #else
-    int fd
+    mag_i32_t fd
   #endif
 );
 
@@ -439,13 +439,13 @@ bool mag_fsync_stream(FILE *f) {
   if (mag_unlikely(!f)) return false;
   if (mag_unlikely(fflush(f) != 0)) return false;
 #ifdef _WIN32
-  int fd = _fileno(f);
+  mag_i32_t fd = _fileno(f);
   if (fd < 0) return false;
   intptr_t h = _get_osfhandle(fd);
   if (h == -1) return false;
   return mag_mmap_strong_fsync((HANDLE)h);
 #else
-  int fd = fileno(f);
+  mag_i32_t fd = fileno(f);
   if (fd < 0) return false;
   return mag_mmap_strong_fsync(fd);
 #endif
@@ -468,7 +468,7 @@ bool mag_fsync_parent_dir(const char *path) {
     memcpy(dir, path, len);
     dir[len] = '\0';
   }
-  int fd = open(dir, O_RDONLY);
+  mag_i32_t fd = open(dir, O_RDONLY);
   if (fd < 0) return false;
   bool ok = fsync(fd) == 0;
   close(fd);

@@ -25,24 +25,24 @@ extern MAG_EXPORT bool mag_comm_rdvz_is_tcp(const mag_comm_rendezvous_t *rdvz);
 extern MAG_EXPORT mag_status_t mag_comm_rdvz_tcp_send(
   mag_error_t *err,
   mag_comm_rendezvous_t *rdvz,
-  uint32_t dst,
-  uint32_t tag,
+  mag_u32_t dst,
+  mag_u32_t tag,
   const void *buf,
   size_t nb
 );
 extern MAG_EXPORT mag_status_t mag_comm_rdvz_tcp_recv(
   mag_error_t *err,
   mag_comm_rendezvous_t *rdvz,
-  uint32_t src,
-  uint32_t tag,
+  mag_u32_t src,
+  mag_u32_t tag,
   void *buf,
   size_t nb
 );
 extern MAG_EXPORT mag_status_t mag_comm_rdvz_tcp_xchg(
   mag_error_t *err,
   mag_comm_rendezvous_t *rdvz,
-  uint32_t tag,
-  uint32_t dst,
+  mag_u32_t tag,
+  mag_u32_t dst,
   const void *send_buf,
   size_t send_nb,
   void *recv_buf,

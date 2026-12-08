@@ -21,7 +21,7 @@ extern "C" {
 /* Header for all objects that are reference counted. */
 typedef struct mag_rc_control_block_t {
   #ifdef MAG_DEBUG
-    uint32_t __sentinel;
+    mag_u32_t __sentinel;
   #endif
   volatile mag_atomic32_t rc_strong; /* Strong atomic RC */
   mag_status_t (*dtor)(void *); /* Destructor (required). */
@@ -51,7 +51,7 @@ static MAG_AINLINE void mag_rc_incref(void *obj) {
     mag_assert2(rc->__sentinel == 0xDEADBEEF);
   #endif
   mag_atomic32_t prev = mag_atomic32_fetch_add(&rc->rc_strong, 1, MAG_MO_RELAXED);
-  mag_assert(prev < INT32_MAX, "rc: reference count overflow; possible incref/decref imbalance.");
+  mag_assert(prev < MAG_I32_MAX, "rc: reference count overflow; possible incref/decref imbalance.");
 }
 
 /* Decrement reference count (release). Object must have MAG_RC_INJECT_HEADER as first field. */

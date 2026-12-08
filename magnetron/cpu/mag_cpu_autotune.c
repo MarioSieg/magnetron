@@ -21,24 +21,24 @@
 #define MAG_MATMUL_CACHED_BYTES_PER_WORKER (64<<10)   /* Bytes a worker must read from cache before adding another one */
 #define MAG_MATMUL_SMT_FLOPS_THRESHOLD 6e10
 
-static uint32_t mag_cpu_matmul_worker_cap(const mag_command_t *cmd, const mag_cpu_device_t *cpu_dvc) {
+static mag_u32_t mag_cpu_matmul_worker_cap(const mag_command_t *cmd, const mag_cpu_device_t *cpu_dvc) {
   const mag_tensor_t *x = cmd->in[0];
-  double flops = 2.0*(double)cmd->out[0]->meta.numel*(double)x->meta.coords.shape[x->meta.coords.rank-1];
+  mag_f64_t flops = 2.0*(mag_f64_t)cmd->out[0]->meta.numel*(mag_f64_t)x->meta.coords.shape[x->meta.coords.rank-1];
   return flops >= MAG_MATMUL_SMT_FLOPS_THRESHOLD ? cpu_dvc->num_allocated_workers : cpu_dvc->num_core_workers;
 }
 
-static uint32_t mag_cpu_matmul_static_workers(const mag_command_t *cmd, const mag_cpu_device_t *cpu_dvc) {
+static mag_u32_t mag_cpu_matmul_static_workers(const mag_command_t *cmd, const mag_cpu_device_t *cpu_dvc) {
   const mag_tensor_t *x = cmd->in[0];
   const mag_tensor_t *y = cmd->in[1];
   const mag_tensor_t *r = cmd->out[0];
-  double flops = 2.0*(double)r->meta.numel*(double)x->meta.coords.shape[x->meta.coords.rank-1];
-  double bytes = (double)(mag_tensor_numbytes(x) + mag_tensor_numbytes(y) + mag_tensor_numbytes(r));
+  mag_f64_t flops = 2.0*(mag_f64_t)r->meta.numel*(mag_f64_t)x->meta.coords.shape[x->meta.coords.rank-1];
+  mag_f64_t bytes = (mag_f64_t)(mag_tensor_numbytes(x) + mag_tensor_numbytes(y) + mag_tensor_numbytes(r));
   const mag_machine_info_t *machine = &cpu_dvc->ctx->machine;
-  double core_cache = (double)(machine->cpu_l2_size+machine->cpu_l3_size);
-  double quota = bytes <= core_cache ? MAG_MATMUL_CACHED_BYTES_PER_WORKER : MAG_MATMUL_BYTES_PER_WORKER;
-  double workers = mag_vmax(flops/(double)MAG_MATMUL_FLOPS_PER_WORKER, bytes/quota);
-  uint32_t cap = mag_cpu_matmul_worker_cap(cmd, cpu_dvc);
-  return workers >= (double)cap ? cap : (uint32_t)mag_vmax(1.0, workers);
+  mag_f64_t core_cache = (mag_f64_t)(machine->cpu_l2_size+machine->cpu_l3_size);
+  mag_f64_t quota = bytes <= core_cache ? MAG_MATMUL_CACHED_BYTES_PER_WORKER : MAG_MATMUL_BYTES_PER_WORKER;
+  mag_f64_t workers = mag_vmax(flops/(mag_f64_t)MAG_MATMUL_FLOPS_PER_WORKER, bytes/quota);
+  mag_u32_t cap = mag_cpu_matmul_worker_cap(cmd, cpu_dvc);
+  return workers >= (mag_f64_t)cap ? cap : (mag_u32_t)mag_vmax(1.0, workers);
 }
 
 mag_op_thread_scaling_info mag_cpu_get_op_thread_scaling_info(mag_opcode_t op) {
@@ -164,13 +164,13 @@ mag_op_thread_scaling_info mag_cpu_get_op_thread_scaling_info(mag_opcode_t op) {
   return scaling_table[op];
 }
 
-uint32_t mag_cpu_tune_eager_intra_op_worker_count(const mag_command_t *cmd, mag_device_t *dvc) {
+mag_u32_t mag_cpu_tune_eager_intra_op_worker_count(const mag_command_t *cmd, mag_device_t *dvc) {
   mag_cpu_device_t *cpu_dvc = dvc->impl;
-  int64_t numel_lim = INT64_MIN;
-  for (uint32_t i=0; i < cmd->num_in; ++i) numel_lim = mag_vmax(numel_lim, cmd->in[i]->meta.numel);
-  for (uint32_t i=0; i < cmd->num_out; ++i) numel_lim = mag_vmax(numel_lim, cmd->out[i]->meta.numel);
+  mag_i64_t numel_lim = INT64_MIN;
+  for (mag_u32_t i=0; i < cmd->num_in; ++i) numel_lim = mag_vmax(numel_lim, cmd->in[i]->meta.numel);
+  for (mag_u32_t i=0; i < cmd->num_out; ++i) numel_lim = mag_vmax(numel_lim, cmd->out[i]->meta.numel);
   mag_opcode_t op = cmd->op;
-  uint32_t wk_alloced = cpu_dvc->num_core_workers;
+  mag_u32_t wk_alloced = cpu_dvc->num_core_workers;
   const mag_op_traits_t *meta = mag_op_trait(op);
   mag_op_thread_scaling_info info = mag_cpu_get_op_thread_scaling_info(op);
   if (wk_alloced <= 1 || !(meta->flags & MAG_OP_FLAG_SUPPORT_CPU_MULTITHREADING) || numel_lim <= info.thread_treshold)
@@ -182,10 +182,10 @@ uint32_t mag_cpu_tune_eager_intra_op_worker_count(const mag_command_t *cmd, mag_
     if (mag_matmul_type_detect(x, y) == MAG_MATMUL_TYPE_DOT) return 1;
     return mag_cpu_matmul_static_workers(cmd, cpu_dvc);
   }
-  int64_t numel_all = numel_lim;
+  mag_i64_t numel_all = numel_lim;
   numel_lim -= info.thread_treshold;
-  uint32_t workers = (uint32_t)ceil(info.growth*log2((double)numel_lim));
-  if (info.grain > 0) workers = mag_vmax(workers, (uint32_t)mag_vmin((int64_t)wk_alloced, (numel_all + info.grain - 1)/info.grain));
+  mag_u32_t workers = (mag_u32_t)ceil(info.growth*log2((mag_f64_t)numel_lim));
+  if (info.grain > 0) workers = mag_vmax(workers, (mag_u32_t)mag_vmin((mag_i64_t)wk_alloced, (numel_all + info.grain - 1)/info.grain));
   workers = mag_vmin(wk_alloced, mag_vmax(1, workers));
   return workers;
 }

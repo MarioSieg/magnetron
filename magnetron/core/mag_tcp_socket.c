@@ -33,7 +33,7 @@
 #define MSG_NOSIGNAL 0
 #endif
 
-#define mag_sock_fd(s) ((int)(intptr_t)(s))
+#define mag_sock_fd(s) ((mag_i32_t)(intptr_t)(s))
 #define mag_sock_of(fd) ((mag_tcp_socket_t *)(intptr_t)(fd))
 
 #define MAG_TCP_KEEPALIVE_IDLE_S 30
@@ -42,22 +42,22 @@
 #define MAG_TCP_CONNECT_ATTEMPT_MS 5000u
 #define MAG_TCP_CONNECT_RETRY_MS 100u
 
-uint64_t mag_tcp_now_ms(void) {
+mag_u64_t mag_tcp_now_ms(void) {
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (uint64_t)ts.tv_sec*1000ull + (uint64_t)ts.tv_nsec/1000000ull;
+  return (mag_u64_t)ts.tv_sec*1000ull + (mag_u64_t)ts.tv_nsec/1000000ull;
 }
 
-static uint64_t mag_tcp_deadline(uint32_t timeout_ms) {
+static mag_u64_t mag_tcp_deadline(mag_u32_t timeout_ms) {
   return timeout_ms ? mag_tcp_now_ms() + timeout_ms : 0;
 }
 
-static int mag_tcp_poll_timeout(uint64_t deadline) {
+static mag_i32_t mag_tcp_poll_timeout(mag_u64_t deadline) {
   if (!deadline) return -1;
-  uint64_t now = mag_tcp_now_ms();
+  mag_u64_t now = mag_tcp_now_ms();
   if (now >= deadline) return 0;
-  uint64_t rem = deadline - now;
-  return rem > INT32_MAX ? INT32_MAX : (int)rem;
+  mag_u64_t rem = deadline - now;
+  return rem > MAG_I32_MAX ? MAG_I32_MAX : (mag_i32_t)rem;
 }
 
 void mag_tcp_socket_close(mag_tcp_socket_t *sock) {
@@ -68,14 +68,14 @@ void mag_tcp_socket_shutdown(mag_tcp_socket_t *sock) {
   if (sock) shutdown(mag_sock_fd(sock), SHUT_RDWR);
 }
 
-static bool mag_tcp_socket_set_options(int fd) {
-  int yes = 1;
+static bool mag_tcp_socket_set_options(mag_i32_t fd) {
+  mag_i32_t yes = 1;
   if (mag_unlikely(setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes)) < 0)) return false;
   if (mag_unlikely(setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &yes, sizeof(yes)) < 0)) return false;
 #ifdef SO_NOSIGPIPE
   if (mag_unlikely(setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof(yes)) < 0)) return false;
 #endif
-  int idle = MAG_TCP_KEEPALIVE_IDLE_S, intvl = MAG_TCP_KEEPALIVE_INTVL_S, cnt = MAG_TCP_KEEPALIVE_CNT;
+  mag_i32_t idle = MAG_TCP_KEEPALIVE_IDLE_S, intvl = MAG_TCP_KEEPALIVE_INTVL_S, cnt = MAG_TCP_KEEPALIVE_CNT;
 #if defined(TCP_KEEPIDLE)
   setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle));
 #elif defined(TCP_KEEPALIVE)
@@ -91,12 +91,12 @@ static bool mag_tcp_socket_set_options(int fd) {
   return true;
 }
 
-static int mag_tcp_bind_listen(int family, uint16_t port, uint32_t backlog) {
-  int fd = socket(family, SOCK_STREAM, 0);
+static mag_i32_t mag_tcp_bind_listen(mag_i32_t family, mag_u16_t port, mag_u32_t backlog) {
+  mag_i32_t fd = socket(family, SOCK_STREAM, 0);
   if (fd < 0) return -1;
-  int yes = 1, no = 0;
+  mag_i32_t yes = 1, no = 0;
   setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-  int rc;
+  mag_i32_t rc;
   if (family == AF_INET6) {
     setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no));
     struct sockaddr_in6 addr = {0};
@@ -111,8 +111,8 @@ static int mag_tcp_bind_listen(int family, uint16_t port, uint32_t backlog) {
     addr.sin_port = htons(port);
     rc = bind(fd, (struct sockaddr *)&addr, sizeof(addr));
   }
-  if (rc < 0 || listen(fd, (int)(backlog > INT32_MAX ? INT32_MAX : backlog)) < 0) {
-    int e = errno;
+  if (rc < 0 || listen(fd, (mag_i32_t)(backlog > MAG_I32_MAX ? MAG_I32_MAX : backlog)) < 0) {
+    mag_i32_t e = errno;
     close(fd);
     errno = e;
     return -1;
@@ -120,16 +120,16 @@ static int mag_tcp_bind_listen(int family, uint16_t port, uint32_t backlog) {
   return fd;
 }
 
-bool mag_tcp_socket_listen(mag_tcp_socket_t **out_sock, uint16_t port, uint32_t backlog) {
+bool mag_tcp_socket_listen(mag_tcp_socket_t **out_sock, mag_u16_t port, mag_u32_t backlog) {
   *out_sock = NULL;
-  int fd = mag_tcp_bind_listen(AF_INET6, port, backlog);
+  mag_i32_t fd = mag_tcp_bind_listen(AF_INET6, port, backlog);
   if (fd < 0 && errno != EADDRINUSE) fd = mag_tcp_bind_listen(AF_INET, port, backlog);
   if (fd < 0) return false;
   *out_sock = mag_sock_of(fd);
   return true;
 }
 
-uint16_t mag_tcp_socket_local_port(mag_tcp_socket_t *sock) {
+mag_u16_t mag_tcp_socket_local_port(mag_tcp_socket_t *sock) {
   struct sockaddr_storage addr = {0};
   socklen_t len = sizeof(addr);
   if (mag_unlikely(getsockname(mag_sock_fd(sock), (struct sockaddr *)&addr, &len) < 0)) return 0;
@@ -181,19 +181,19 @@ bool mag_tcp_iface_addr(const char *ifname, char (*buf)[MAG_TCP_ADDR_STRLEN]) {
   return ok;
 }
 
-bool mag_tcp_socket_accept(mag_tcp_socket_t **out_sock, mag_tcp_socket_t *listener, uint32_t timeout_ms) {
+bool mag_tcp_socket_accept(mag_tcp_socket_t **out_sock, mag_tcp_socket_t *listener, mag_u32_t timeout_ms) {
   *out_sock = NULL;
-  uint64_t deadline = mag_tcp_deadline(timeout_ms);
-  int lfd = mag_sock_fd(listener);
-  int fd;
+  mag_u64_t deadline = mag_tcp_deadline(timeout_ms);
+  mag_i32_t lfd = mag_sock_fd(listener);
+  mag_i32_t fd;
   for (;;) {
     struct pollfd pfd = {.fd=lfd, .events=POLLIN, .revents=0};
-    int tmo = mag_tcp_poll_timeout(deadline);
+    mag_i32_t tmo = mag_tcp_poll_timeout(deadline);
     if (tmo == 0 && deadline) {
       errno = ETIMEDOUT;
       return false;
     }
-    int pr = poll(&pfd, 1, tmo);
+    mag_i32_t pr = poll(&pfd, 1, tmo);
     if (pr < 0) {
       if (errno == EINTR) continue;
       return false;
@@ -212,7 +212,7 @@ bool mag_tcp_socket_accept(mag_tcp_socket_t **out_sock, mag_tcp_socket_t *listen
     return false;
   }
   if (mag_unlikely(!mag_tcp_socket_set_options(fd))) {
-    int e = errno;
+    mag_i32_t e = errno;
     close(fd);
     errno = e;
     return false;
@@ -221,22 +221,22 @@ bool mag_tcp_socket_accept(mag_tcp_socket_t **out_sock, mag_tcp_socket_t *listen
   return true;
 }
 
-static bool mag_tcp_set_nonblocking(int fd, bool on) {
-  int fl = fcntl(fd, F_GETFL, 0);
+static bool mag_tcp_set_nonblocking(mag_i32_t fd, bool on) {
+  mag_i32_t fl = fcntl(fd, F_GETFL, 0);
   if (fl < 0) return false;
   fl = on ? fl|O_NONBLOCK : fl&~O_NONBLOCK;
   return fcntl(fd, F_SETFL, fl) == 0;
 }
 
-static int mag_tcp_try_connect(const struct addrinfo *ai, int attempt_ms) {
-  int fd = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+static mag_i32_t mag_tcp_try_connect(const struct addrinfo *ai, mag_i32_t attempt_ms) {
+  mag_i32_t fd = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
   if (fd < 0) return -1;
   if (!mag_tcp_set_nonblocking(fd, true)) goto fail;
   if (connect(fd, ai->ai_addr, ai->ai_addrlen) < 0) {
     if (errno != EINPROGRESS && errno != EINTR) goto fail;
     for (;;) {
       struct pollfd pfd = {.fd=fd, .events=POLLOUT, .revents=0};
-      int pr = poll(&pfd, 1, attempt_ms);
+      mag_i32_t pr = poll(&pfd, 1, attempt_ms);
       if (pr < 0 && errno == EINTR) continue;
       if (pr <= 0) {
         if (pr == 0) errno = ETIMEDOUT;
@@ -244,7 +244,7 @@ static int mag_tcp_try_connect(const struct addrinfo *ai, int attempt_ms) {
       }
       break;
     }
-    int soerr = 0;
+    mag_i32_t soerr = 0;
     socklen_t len = sizeof(soerr);
     if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &soerr, &len) < 0) goto fail;
     if (soerr) {
@@ -256,13 +256,13 @@ static int mag_tcp_try_connect(const struct addrinfo *ai, int attempt_ms) {
   if (!mag_tcp_socket_set_options(fd)) goto fail;
   return fd;
 fail:;
-  int e = errno;
+  mag_i32_t e = errno;
   close(fd);
   errno = e;
   return -1;
 }
 
-bool mag_tcp_socket_connect(mag_tcp_socket_t **out_sock, const char *host, uint16_t port, uint32_t timeout_ms) {
+bool mag_tcp_socket_connect(mag_tcp_socket_t **out_sock, const char *host, mag_u16_t port, mag_u32_t timeout_ms) {
   *out_sock = NULL;
   if (mag_unlikely(!host || !*host)) {
     errno = EINVAL;
@@ -270,20 +270,20 @@ bool mag_tcp_socket_connect(mag_tcp_socket_t **out_sock, const char *host, uint1
   }
   char service[8];
   snprintf(service, sizeof(service), "%u", (unsigned)port);
-  uint64_t deadline = mag_tcp_deadline(timeout_ms);
-  uint32_t retries = 0;
+  mag_u64_t deadline = mag_tcp_deadline(timeout_ms);
+  mag_u32_t retries = 0;
   for (;;) {
     struct addrinfo hints = {0}, *res = NULL;
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
-    int gai = getaddrinfo(host, service, &hints, &res);
-    int e = 0;
+    mag_i32_t gai = getaddrinfo(host, service, &hints, &res);
+    mag_i32_t e = 0;
     if (gai == 0) {
       for (const struct addrinfo *ai = res; ai; ai = ai->ai_next) {
-        int tmo = mag_tcp_poll_timeout(deadline);
-        if (tmo < 0 || tmo > (int)MAG_TCP_CONNECT_ATTEMPT_MS) tmo = MAG_TCP_CONNECT_ATTEMPT_MS;
+        mag_i32_t tmo = mag_tcp_poll_timeout(deadline);
+        if (tmo < 0 || tmo > (mag_i32_t)MAG_TCP_CONNECT_ATTEMPT_MS) tmo = MAG_TCP_CONNECT_ATTEMPT_MS;
         if (tmo == 0) tmo = 1;
-        int fd = mag_tcp_try_connect(ai, tmo);
+        mag_i32_t fd = mag_tcp_try_connect(ai, tmo);
         if (fd >= 0) {
           freeaddrinfo(res);
           *out_sock = mag_sock_of(fd);
@@ -305,8 +305,8 @@ bool mag_tcp_socket_connect(mag_tcp_socket_t **out_sock, const char *host, uint1
   }
 }
 
-static bool mag_tcp_io(int sfd, const uint8_t *sp, size_t snb, int rfd, uint8_t *rp, size_t rnb, uint32_t timeout_ms) {
-  uint64_t deadline = mag_tcp_deadline(timeout_ms);
+static bool mag_tcp_io(mag_i32_t sfd, const mag_u8_t *sp, size_t snb, mag_i32_t rfd, mag_u8_t *rp, size_t rnb, mag_u32_t timeout_ms) {
+  mag_u64_t deadline = mag_tcp_deadline(timeout_ms);
   while (snb || rnb) {
     bool progress = false;
     if (snb) {
@@ -341,12 +341,12 @@ static bool mag_tcp_io(int sfd, const uint8_t *sp, size_t snb, int rfd, uint8_t 
       if (snb) pfd[n++] = (struct pollfd){.fd=sfd, .events=POLLOUT, .revents=0};
       if (rnb) pfd[n++] = (struct pollfd){.fd=rfd, .events=POLLIN, .revents=0};
     }
-    int tmo = mag_tcp_poll_timeout(deadline);
+    mag_i32_t tmo = mag_tcp_poll_timeout(deadline);
     if (deadline && tmo == 0) {
       errno = ETIMEDOUT;
       return false;
     }
-    int pr = poll(pfd, n, tmo);
+    mag_i32_t pr = poll(pfd, n, tmo);
     if (pr < 0) {
       if (errno == EINTR) continue;
       return false;
@@ -365,11 +365,11 @@ static bool mag_tcp_io(int sfd, const uint8_t *sp, size_t snb, int rfd, uint8_t 
   return true;
 }
 
-bool mag_tcp_socket_send_all(mag_tcp_socket_t *sock, const void *buf, size_t nb, uint32_t timeout_ms) {
+bool mag_tcp_socket_send_all(mag_tcp_socket_t *sock, const void *buf, size_t nb, mag_u32_t timeout_ms) {
   return mag_tcp_io(mag_sock_fd(sock), buf, nb, -1, NULL, 0, timeout_ms);
 }
 
-bool mag_tcp_socket_recv_all(mag_tcp_socket_t *sock, void *buf, size_t nb, uint32_t timeout_ms) {
+bool mag_tcp_socket_recv_all(mag_tcp_socket_t *sock, void *buf, size_t nb, mag_u32_t timeout_ms) {
   return mag_tcp_io(-1, NULL, 0, mag_sock_fd(sock), buf, nb, timeout_ms);
 }
 
@@ -380,12 +380,12 @@ bool mag_tcp_socket_exchange(
   mag_tcp_socket_t *recv_sock,
   void *recv_buf,
   size_t recv_nb,
-  uint32_t timeout_ms
+  mag_u32_t timeout_ms
 ) {
   return mag_tcp_io(mag_sock_fd(send_sock), send_buf, send_nb, mag_sock_fd(recv_sock), recv_buf, recv_nb, timeout_ms);
 }
 
-bool mag_tcp_reserve_fds(uint32_t needed) {
+bool mag_tcp_reserve_fds(mag_u32_t needed) {
   struct rlimit rl;
   if (getrlimit(RLIMIT_NOFILE, &rl) < 0) return true;
   if (rl.rlim_cur == RLIM_INFINITY || rl.rlim_cur >= needed) return true;

@@ -27,7 +27,7 @@
 
 MAG_THREAD_LOCAL mag_scratch_arena_t mag_tls_arena = MAG_SCRATCH_ARENA_INIT(4ull<<20);
 
-const uint32_t mag_crc32c_lut[256] = {
+const mag_u32_t mag_crc32c_lut[256] = {
   0x00000000, 0xf26b8303, 0xe13b70f7, 0x1350f3f4, 0xc79a971f, 0x35f1141c,
   0x26a1e7e8, 0xd4ca64eb, 0x8ad958cf, 0x78b2dbcc, 0x6be22838, 0x9989ab3b,
   0x4d43cfd0, 0xbf284cd3, 0xac78bf27, 0x5e133c24, 0x105ec76f, 0xe235446c,
@@ -74,10 +74,10 @@ const uint32_t mag_crc32c_lut[256] = {
 };
 
 static MAG_HOTPROC mag_status_t mag_cpu_exec_command(mag_error_t *err, mag_cpu_device_t *cpu_dvc, const mag_command_t *cmd) {
-  uint32_t intraop_workers = mag_cpu_tune_eager_intra_op_worker_count(cmd, cpu_dvc->device);
+  mag_u32_t intraop_workers = mag_cpu_tune_eager_intra_op_worker_count(cmd, cpu_dvc->device);
   mag_status_t stat;
   if (intraop_workers <= 1) {
-    mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) uint8_t op_scratch[MAG_CPU_OP_SCRATCH_SIZE];
+    mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) mag_u8_t op_scratch[MAG_CPU_OP_SCRATCH_SIZE];
     mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) mag_tile_sched_t tile_sched = {0};
     tile_sched.scratch = op_scratch;
     mag_kernel_payload_t payload = {
@@ -91,7 +91,7 @@ static MAG_HOTPROC mag_status_t mag_cpu_exec_command(mag_error_t *err, mag_cpu_d
   } else {
     stat = mag_threadpool_parallel_compute(err, cpu_dvc->pool, cmd, intraop_workers); /* Multithreaded exec + barrier */
   }
-  for (uint32_t i=0; i < cmd->num_in; ++i) {
+  for (mag_u32_t i=0; i < cmd->num_in; ++i) {
     const mag_tensor_t *t = cmd->in[i];
     if (t->storage->flags&MAG_STORAGE_FLAG_BORROWED) /* release borrowed mmap data */
       mag_mmap_release_hint((const void *)mag_tensor_data_ptr(t), mag_tensor_numbytes(t));
@@ -103,17 +103,17 @@ static mag_status_t mag_cpu_stream_exec(mag_error_t *err, void *user, const mag_
   return mag_cpu_exec_command(err, user, cmd);
 }
 
-static void mag_cpu_seed_prngs(mag_cpu_device_t *cpu_dvc, uint64_t seed) {
+static void mag_cpu_seed_prngs(mag_cpu_device_t *cpu_dvc, mag_u64_t seed) {
   mag_philox4x32_stream_seed(&cpu_dvc->primary_prng, seed, 0);
   if (cpu_dvc->pool) {
-    for (uint32_t i=0; i < cpu_dvc->pool->num_allocated_workers; ++i) {
+    for (mag_u32_t i=0; i < cpu_dvc->pool->num_allocated_workers; ++i) {
       mag_worker_t *worker = &cpu_dvc->pool->workers[i];
       mag_philox4x32_stream_seed(&worker->prng, seed, worker->payload.thread_idx+1);
     }
   }
 }
 
-static void mag_cpu_stream_seed(void *user, uint64_t seed) {
+static void mag_cpu_stream_seed(void *user, mag_u64_t seed) {
   mag_cpu_seed_prngs(user, seed);
 }
 
@@ -126,7 +126,7 @@ static void mag_cpu_stream_thread_init(void *user) {
 static MAG_HOTPROC mag_status_t mag_cpu_submit(mag_error_t *err, mag_device_t *device, const mag_command_t *cmd) {
   mag_cpu_device_t *cpu_dvc = device->impl;
   if (mag_op_trait(cmd->op)->flags&MAG_OP_FLAG_META) return MAG_OK; /* Metadata only, nothing to execute */
-  for (uint32_t i=0; i < cmd->num_in; ++i) {
+  for (mag_u32_t i=0; i < cmd->num_in; ++i) {
     const mag_tensor_t *t = cmd->in[i];
     if (t->storage->flags&MAG_STORAGE_FLAG_BORROWED) /* Prefetch borrowed mmap data, at enqueue time in async mode so it streams in early */
       mag_mmap_readahead_hint((const void *)mag_tensor_data_ptr(t), mag_tensor_numbytes(t));
@@ -135,9 +135,9 @@ static MAG_HOTPROC mag_status_t mag_cpu_submit(mag_error_t *err, mag_device_t *d
     mag_dtype_t dtype = mag_command_dispatch_dtype(cmd); /* Report missing kernels sync directly */
     if (mag_unlikely(!cpu_dvc->kernels.operators[cmd->op][dtype]))
       return mag_set_error(err, MAG_ERR_KERNEL, "cpu: no kernel found for operator '%s' with dtype '%s'.", mag_op_trait(cmd->op)->mnemonic, mag_type_trait(dtype)->name);
-    int64_t mx_el=0;
-    for (uint32_t i=0; i < cmd->num_in; ++i) mx_el = mag_vmax(mx_el, cmd->in[i]->meta.numel);
-    for (uint32_t i=0; i < cmd->num_out; ++i) mx_el = mag_vmax(mx_el, cmd->out[i]->meta.numel);
+    mag_i64_t mx_el=0;
+    for (mag_u32_t i=0; i < cmd->num_in; ++i) mx_el = mag_vmax(mx_el, cmd->in[i]->meta.numel);
+    for (mag_u32_t i=0; i < cmd->num_out; ++i) mx_el = mag_vmax(mx_el, cmd->out[i]->meta.numel);
     bool inline_ok = mx_el <= MAG_CPU_INLINE_MAX_NUMEL && mag_cpu_tune_eager_intra_op_worker_count(cmd, device) <= 1;
     return mag_cpu_stream_submit(err, cpu_dvc->stream, cmd, inline_ok);
   }
@@ -152,12 +152,12 @@ static mag_status_t mag_cpu_sync(mag_error_t *err, mag_device_t *device) {
   return cpu_dvc->stream ? mag_cpu_stream_barrier(err, cpu_dvc->stream) : MAG_OK;
 }
 
-static mag_status_t mag_cpu_materialization_barrier(mag_error_t *err, mag_device_t *device, uint64_t seq) {
+static mag_status_t mag_cpu_materialization_barrier(mag_error_t *err, mag_device_t *device, mag_u64_t seq) {
   mag_cpu_device_t *cpu_dvc = device->impl;
   return cpu_dvc->stream ? mag_cpu_stream_wait(err, cpu_dvc->stream, seq) : MAG_OK;
 }
 
-static bool mag_cpu_query(mag_device_t *device, uint64_t seq) {
+static bool mag_cpu_query(mag_device_t *device, mag_u64_t seq) {
   mag_cpu_device_t *cpu_dvc = device->impl;
   return !cpu_dvc->stream || mag_cpu_stream_query(cpu_dvc->stream, seq);
 }
@@ -208,13 +208,13 @@ cleanup:
   return stat;
 }
 
-static void mag_cpu_manual_seed(mag_error_t *err, mag_device_t *device, uint64_t seed) {
+static void mag_cpu_manual_seed(mag_error_t *err, mag_device_t *device, mag_u64_t seed) {
   mag_cpu_device_t *cpu_dvc = device->impl;
   if (cpu_dvc->stream) mag_cpu_stream_submit_seed(err, cpu_dvc->stream, seed); /* Ordered with in-flight RNG ops */
   else mag_cpu_seed_prngs(cpu_dvc, seed);
 }
 
-static mag_status_t mag_cpu_init_device(mag_error_t *err, mag_cpu_device_t **out, mag_context_t *ctx, uint32_t num_threads) {
+static mag_status_t mag_cpu_init_device(mag_error_t *err, mag_cpu_device_t **out, mag_context_t *ctx, mag_u32_t num_threads) {
   mag_thread_prio_t sched_prio = MAG_THREAD_PRIO_NORMAL; /* TODO: make configureable */
   *out = NULL;
   mag_cpu_device_t *device = (*mag_try_alloc)(NULL, sizeof(*device), 0);
@@ -240,7 +240,7 @@ static mag_status_t mag_cpu_init_device(mag_error_t *err, mag_cpu_device_t **out
     }
     device->num_allocated_workers = num_threads;
   }
-  uint32_t cores = ctx->machine.cpu_physical_cores; /* Per-op worker cap, see mag_cpu_tune_eager_intra_op_worker_count */
+  mag_u32_t cores = ctx->machine.cpu_physical_cores; /* Per-op worker cap, see mag_cpu_tune_eager_intra_op_worker_count */
   device->num_core_workers = mag_vmax(1, cores ? mag_vmin(num_threads, cores) : num_threads);
   if (*device->kernels.init) (*device->kernels.init)();
   *out = device;
@@ -255,7 +255,7 @@ static void mag_cpu_destroy_device(mag_cpu_device_t *device) {
   (*mag_try_alloc)(device, 0, 0);
 }
 
-static mag_status_t mag_cpu_init_interface(mag_error_t *err, mag_device_t **out, mag_context_t *ctx, uint32_t num_threads, bool async) {
+static mag_status_t mag_cpu_init_interface(mag_error_t *err, mag_device_t **out, mag_context_t *ctx, mag_u32_t num_threads, bool async) {
   *out=NULL;
   mag_cpu_device_t *cpu_dvc=NULL;
   mag_status_t stat = mag_cpu_init_device(err, &cpu_dvc, ctx, num_threads);
@@ -282,8 +282,8 @@ static mag_status_t mag_cpu_init_interface(mag_error_t *err, mag_device_t **out,
   snprintf(device->physical_device_name, sizeof(device->physical_device_name), "%s", ctx->machine.cpu_name);
   cpu_dvc->device = device;
   if (async) {
-    uint32_t depth = mag_envcfg_cpu_queue_depth(MAG_CPU_ASYNC_STREAM_DEF_DEPTH);
-    uint64_t mb = mag_envcfg_cpu_queue_mb(MAG_CPU_ASYNC_STREAM_DEF_MB);
+    mag_u32_t depth = mag_envcfg_cpu_queue_depth(MAG_CPU_ASYNC_STREAM_DEF_DEPTH);
+    mag_u64_t mb = mag_envcfg_cpu_queue_mb(MAG_CPU_ASYNC_STREAM_DEF_MB);
     stat = mag_cpu_stream_create(err, &cpu_dvc->stream, ctx, depth, (size_t)mb<<20, &mag_cpu_stream_exec, &mag_cpu_stream_seed, &mag_cpu_stream_thread_init, cpu_dvc, MAG_THREAD_PRIO_NORMAL);
     if (mag_iserr(stat)) {
       mag_cpu_destroy_device(cpu_dvc);
@@ -305,7 +305,7 @@ static void mag_cpu_release_interface(mag_device_t *ctx) {
 }
 
 #ifdef __gnu_linux__
-static uint32_t mag_cpu_cgroup_quota_cpus(void) {
+static mag_u32_t mag_cpu_cgroup_quota_cpus(void) {
   long long int quota=-1, period=0;
   FILE *f = mag_fopen("/sys/fs/cgroup/cpu.max", "r");
   if (f) { /* cgroup v2 */
@@ -325,18 +325,18 @@ static uint32_t mag_cpu_cgroup_quota_cpus(void) {
     fclose(f);
   }
   if (mag_unlikely(quota <= 0 || period <= 0)) return 0;
-  return (uint32_t)((quota+period-1)/period);
+  return (mag_u32_t)((quota+period-1)/period);
 }
 
-static uint32_t mag_cpu_usable_cpus(uint32_t online) {
-  uint32_t usable = online;
+static mag_u32_t mag_cpu_usable_cpus(mag_u32_t online) {
+  mag_u32_t usable = online;
   cpu_set_t set;
   CPU_ZERO(&set);
   if (sched_getaffinity(0, sizeof(set), &set) == 0) {
-    uint32_t n = (uint32_t)CPU_COUNT(&set);
+    mag_u32_t n = (mag_u32_t)CPU_COUNT(&set);
     if (n) usable = mag_vmin(usable, n);
   }
-  uint32_t quota = mag_cpu_cgroup_quota_cpus();
+  mag_u32_t quota = mag_cpu_cgroup_quota_cpus();
   if (quota) {
     if (quota < usable) mag_log_warn("cgroup CPU quota limits this process to %u CPU(s) of %u online, using %u worker threads (override with " MAG_ENV_CPU_THREADS ")", quota, online, quota);
     usable = mag_vmin(usable, quota);
@@ -348,12 +348,12 @@ static uint32_t mag_cpu_usable_cpus(uint32_t online) {
 static mag_status_t mag_cpu_init(mag_error_t *err, mag_backend_t *self, mag_context_t *ctx) {
   mag_assert2(!self->impl);
   const mag_machine_info_t *m = &ctx->machine;
-  uint32_t usable = mag_vmax(1, m->cpu_virtual_cores);
+  mag_u32_t usable = mag_vmax(1, m->cpu_virtual_cores);
 #ifdef __gnu_linux__
   usable = mag_cpu_usable_cpus(usable);
 #endif
-  uint32_t nt = m->cpu_perf_virtual_cores ? mag_vmin(usable, m->cpu_perf_virtual_cores) : usable; /* Skip E-cores*/
-  int async_cfg = mag_envcfg_cpu_async();
+  mag_u32_t nt = m->cpu_perf_virtual_cores ? mag_vmin(usable, m->cpu_perf_virtual_cores) : usable; /* Skip E-cores*/
+  mag_i32_t async_cfg = mag_envcfg_cpu_async();
   bool async = async_cfg == 1 || (async_cfg == -1 && nt > MAG_CPU_ASYNC_RESERVED_CPUS);
   if (!mag_envcfg_cpu_threads(0)) {
     if (async)
@@ -373,16 +373,16 @@ static mag_status_t mag_cpu_shutdown(mag_error_t *err, mag_backend_t *self) {
   self->impl = NULL;
   return MAG_OK;
 }
-static uint32_t mag_cpu_backend_version(mag_backend_t *backend) { return MAG_CPU_BACKEND_VERSION; }
-static uint32_t mag_cpu_backend_runtime_version(mag_backend_t *backend) { return MAG_VERSION; }
+static mag_u32_t mag_cpu_backend_version(mag_backend_t *backend) { return MAG_CPU_BACKEND_VERSION; }
+static mag_u32_t mag_cpu_backend_runtime_version(mag_backend_t *backend) { return MAG_VERSION; }
 static const char* mag_cpu_backend_id(mag_backend_t *backend) { return "cpu"; }
-static uint32_t mag_cpu_backend_num_devices(mag_backend_t *backend) { return 1; }
-static uint32_t mag_cpu_backend_best_device_idx(mag_backend_t *backend) { return 0; }
-mag_device_t *mag_cpu_backend_get_device(mag_backend_t *backend, uint32_t idx) {
+static mag_u32_t mag_cpu_backend_num_devices(mag_backend_t *backend) { return 1; }
+static mag_u32_t mag_cpu_backend_best_device_idx(mag_backend_t *backend) { return 0; }
+mag_device_t *mag_cpu_backend_get_device(mag_backend_t *backend, mag_u32_t idx) {
   return backend->impl;
 }
 
-uint32_t MAG_BACKEND_SYM_ABI_COOKIE(void) {
+mag_u32_t MAG_BACKEND_SYM_ABI_COOKIE(void) {
   return mag_pack_abi_cookie('M', 'A', 'G', MAG_BACKEND_MODULE_ABI_VER);
 }
 

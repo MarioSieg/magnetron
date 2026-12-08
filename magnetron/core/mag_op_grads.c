@@ -15,18 +15,18 @@
 #include "mag_immapi.h"
 
 /* Query if backward op reads input j. This is used to determine if the input tensor needs to be backed up */
-bool mag_op_backward_reads_input(mag_opcode_t op, mag_tensor_t **in, uint32_t num_in, uint32_t j) {
+bool mag_op_backward_reads_input(mag_opcode_t op, mag_tensor_t **in, mag_u32_t num_in, mag_u32_t j) {
   if (!(mag_op_trait(op)->flags&MAG_OP_FLAG_GRAD_READS_IN)) return false;
   bool other_grad = false;
-  for (uint32_t k=0; k < num_in; ++k)
+  for (mag_u32_t k=0; k < num_in; ++k)
     if (k != j && in[k] && in[k]->meta.flags & MAG_TFLAG_REQUIRES_GRAD) other_grad = true;
   switch (op) {
     case MAG_OP_MUL: case MAG_OP_MATMUL: return other_grad;
     case MAG_OP_DIV: return j == 1 || other_grad;
     case MAG_OP_WHERE: return j == 0;
     case MAG_OP_LERP: {
-      int rg=0;
-      for (uint32_t k=0; k < num_in && k < 3; ++k)
+      mag_i32_t rg=0;
+      for (mag_u32_t k=0; k < num_in && k < 3; ++k)
         if (in[k] && (in[k]->meta.flags & MAG_TFLAG_REQUIRES_GRAD))
           rg|=(1<<k);
       return j == 2 ? ((1&rg)|(1&(rg>>1))) : 1&(rg>>2);
@@ -51,7 +51,7 @@ static mag_tensor_t *mag_grad_reduce_to(mag_imm_t *s, mag_tensor_t *g, mag_tenso
   return mag__repeat_back(s, g, like);
 }
 
-static void mag_grad_yield_reduced(mag_imm_t *s, mag_tensor_t **grads, uint32_t i, mag_tensor_t *g, mag_tensor_t *like) {
+static void mag_grad_yield_reduced(mag_imm_t *s, mag_tensor_t **grads, mag_u32_t i, mag_tensor_t *g, mag_tensor_t *like) {
   mag_imm_yield(s, &grads[i], mag_grad_reduce_to(s, g, like));
 }
 
@@ -59,9 +59,9 @@ static mag_tensor_t *mag_grad_keepdim(mag_imm_t *s, mag_au_state_t *node) {
   mag_tensor_t *grad = node->grad;
   const mag_reduce_plan_t *plan = node->params ? &node->params->reduction.red_plan : NULL;
   if (!plan || plan->keepdim || !plan->rank || !plan->out_rank) return grad;
-  int64_t shape[MAG_MAX_DIMS];
-  int64_t i=0;
-  for (int64_t dim=0; dim < plan->nd; ++dim) {
+  mag_i64_t shape[MAG_MAX_DIMS];
+  mag_i64_t i=0;
+  for (mag_i64_t dim=0; dim < plan->nd; ++dim) {
     if (i < plan->rank && plan->axes[i] == dim) {
       shape[dim] = 1;
       ++i;
@@ -82,7 +82,7 @@ mag_status_t mag_op_backward_mean(mag_error_t *err, mag_au_state_t *node, mag_te
   mag_tensor_t *x = node->in[0];
   mag_imm_t s;
   mag_imm_start(&s, err);
-  mag_tensor_t *scale = mag__full_like(&s, x, (double)node->grad->meta.numel/(double)x->meta.numel);
+  mag_tensor_t *scale = mag__full_like(&s, x, (mag_f64_t)node->grad->meta.numel/(mag_f64_t)x->meta.numel);
   return mag_imm_finalize(&s, grads, mag__mul(&s, scale, mag_grad_keepdim(&s, node)));
 }
 
@@ -148,7 +148,7 @@ mag_status_t mag_op_backward_softmax(mag_error_t *err, mag_au_state_t *node, mag
   mag_imm_t s;
   mag_imm_start(&s, err);
   mag_tensor_t *y = mag_grad_saved_output(&s, node, &mag_softmax);
-  int64_t axis = node->in[0]->meta.coords.rank - 1;
+  mag_i64_t axis = node->in[0]->meta.coords.rank - 1;
   mag_tensor_t *dot = mag__sum(&s, mag__mul(&s, node->grad, y), &axis, 1, true);
   return mag_imm_finalize(&s, grads, mag__mul(&s, y, mag__sub(&s, node->grad, dot)));
 }
@@ -237,13 +237,13 @@ mag_status_t mag_op_backward_sub(mag_error_t *err, mag_au_state_t *node, mag_ten
 }
 
 mag_status_t mag_op_backward_cat(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads) {
-  int64_t dim = node->params->cat.dim;
-  int64_t offset = 0;
+  mag_i64_t dim = node->params->cat.dim;
+  mag_i64_t offset = 0;
   mag_imm_t s;
   mag_imm_start(&s, err);
-  for (uint32_t i=0; i < node->num_in && mag_imm_ok(&s); ++i) {
+  for (mag_u32_t i=0; i < node->num_in && mag_imm_ok(&s); ++i) {
     mag_tensor_t *xi = node->in[i];
-    int64_t len = xi->meta.coords.shape[dim];
+    mag_i64_t len = xi->meta.coords.shape[dim];
     if (mag_grad_requires(xi))
       mag_imm_yield(&s, &grads[i], mag__clone(&s, mag__narrow(&s, node->grad, dim, offset, len)));
     offset += len;
@@ -281,9 +281,9 @@ mag_status_t mag_op_backward_matmul(mag_error_t *err, mag_au_state_t *node, mag_
   bool need_y = mag_grad_requires(y);
   bool x1 = x->meta.coords.rank == 1;
   bool y1 = y->meta.coords.rank == 1;
-  int64_t rx = x1 ? 2 : x->meta.coords.rank;
-  int64_t ry = y1 ? 2 : y->meta.coords.rank;
-  int64_t rg = node->grad->meta.coords.rank + (x1 ? 1 : 0);
+  mag_i64_t rx = x1 ? 2 : x->meta.coords.rank;
+  mag_i64_t ry = y1 ? 2 : y->meta.coords.rank;
+  mag_i64_t rg = node->grad->meta.coords.rank + (x1 ? 1 : 0);
   mag_imm_t s;
   mag_imm_start(&s, err);
   mag_tensor_t *xa = x1 ? mag__unsqueeze(&s, x, 0) : x;
@@ -307,11 +307,11 @@ static bool mag_strided_view_backward_fast(
   mag_imm_t *s,
   mag_tensor_t *base,
   mag_tensor_t *grad,
-  int64_t rank,
-  const int64_t *vshape,
-  const int64_t *vstride,
-  int64_t voffset,
-  int64_t storel,
+  mag_i64_t rank,
+  const mag_i64_t *vshape,
+  const mag_i64_t *vstride,
+  mag_i64_t voffset,
+  mag_i64_t storel,
   mag_tensor_t **out_grad
 ) {
   *out_grad = NULL;
@@ -319,12 +319,12 @@ static bool mag_strided_view_backward_fast(
   if (voffset != 0) return false;
   if (base->meta.numel != storel) return false;
   if (!mag_tensor_is_contiguous(base)) return false;
-  int64_t vnumel = 1;
-  for (int64_t k=0; k < rank; ++k) vnumel *= vshape[k];
+  mag_i64_t vnumel = 1;
+  for (mag_i64_t k=0; k < rank; ++k) vnumel *= vshape[k];
   if (vnumel != storel) return false;
   bool vcont = true;
-  int64_t prod=1;
-  for (int64_t k=rank; k --> 0;) {
+  mag_i64_t prod=1;
+  for (mag_i64_t k=rank; k --> 0;) {
     if (vshape[k] == 1) continue;
     if (vstride[k] != prod) { vcont = false; break; }
     prod *= vshape[k];
@@ -334,18 +334,18 @@ static bool mag_strided_view_backward_fast(
     return true;
   }
   if (rank != bc->rank) return false;
-  int64_t bstride[MAG_MAX_DIMS];
-  int64_t acc = 1;
-  for (int64_t i=rank; i --> 0;) {
+  mag_i64_t bstride[MAG_MAX_DIMS];
+  mag_i64_t acc = 1;
+  for (mag_i64_t i=rank; i --> 0;) {
     bstride[i] = acc;
     acc *= bc->shape[i];
   }
-  int64_t perm[MAG_MAX_DIMS];
-  uint64_t used=0;
+  mag_i64_t perm[MAG_MAX_DIMS];
+  mag_u64_t used=0;
   mag_static_assert(MAG_MAX_DIMS <= (sizeof(used)<<3));
-  for (int64_t k=0; k < rank; ++k) {
-    int64_t match=-1;
-    for (int64_t m=0; m < rank; ++m) {
+  for (mag_i64_t k=0; k < rank; ++k) {
+    mag_i64_t match=-1;
+    for (mag_i64_t m=0; m < rank; ++m) {
       if ((used&(1ull<<m)) || bc->shape[m] != vshape[k]) continue;
       if (vshape[k] != 1 && vstride[k] != bstride[m]) continue;
       match = m;
@@ -355,26 +355,26 @@ static bool mag_strided_view_backward_fast(
     used|=(1ull<<match);
     perm[k] = match;
   }
-  int64_t inv[MAG_MAX_DIMS];
-  for (int64_t k=0; k < rank; ++k) inv[perm[k]] = k;
+  mag_i64_t inv[MAG_MAX_DIMS];
+  for (mag_i64_t k=0; k < rank; ++k) inv[perm[k]] = k;
   *out_grad = mag__contiguous(s, mag__permute(s, mag__contiguous(s, grad), inv, rank));
   return true;
 }
 
-static bool mag_strided_view_is_disjoint(int64_t rank, const int64_t *vshape, const int64_t *vstride) {
-  int64_t dims[MAG_MAX_DIMS];
-  int64_t n=0;
-  for (int64_t k=0; k < rank; ++k) {
+static bool mag_strided_view_is_disjoint(mag_i64_t rank, const mag_i64_t *vshape, const mag_i64_t *vstride) {
+  mag_i64_t dims[MAG_MAX_DIMS];
+  mag_i64_t n=0;
+  for (mag_i64_t k=0; k < rank; ++k) {
     if (vshape[k] <= 1) continue;
     if (vstride[k] <= 0) return false;
-    int64_t j=n++;
+    mag_i64_t j=n++;
     for (; j > 0 && vstride[dims[j-1]] > vstride[k]; --j)
       dims[j] = dims[j-1];
     dims[j] = k;
   }
-  int64_t ex=1;
-  for (int64_t j=0; j < n; ++j) {
-    int64_t k = dims[j];
+  mag_i64_t ex=1;
+  for (mag_i64_t j=0; j < n; ++j) {
+    mag_i64_t k = dims[j];
     if (vstride[k] < ex) return false;
     ex += vstride[k]*(vshape[k]-1);
   }
@@ -385,13 +385,13 @@ mag_status_t mag_op_backward_strided_view(mag_error_t *err, mag_au_state_t *node
   mag_tensor_t *base = node->in[0];
   mag_context_t *ctx = base->ctx;
   mag_device_id_t dev = mag_tensor_device_id(base);
-  int64_t rank = node->params->strided.rank;
-  const int64_t *vshape = node->params->strided.shape;
-  const int64_t *vstride = node->params->strided.strides;
-  int64_t voffset = node->params->strided.offset;
-  int64_t storel = (int64_t)(base->storage->size/mag_type_trait(base->meta.dtype)->size);
-  int64_t vnumel=1;
-  for (int64_t k=0; k < rank; ++k) vnumel *= vshape[k];
+  mag_i64_t rank = node->params->strided.rank;
+  const mag_i64_t *vshape = node->params->strided.shape;
+  const mag_i64_t *vstride = node->params->strided.strides;
+  mag_i64_t voffset = node->params->strided.offset;
+  mag_i64_t storel = (mag_i64_t)(base->storage->size/mag_type_trait(base->meta.dtype)->size);
+  mag_i64_t vnumel=1;
+  for (mag_i64_t k=0; k < rank; ++k) vnumel *= vshape[k];
   mag_imm_t s;
   mag_imm_start(&s, err);
   mag_tensor_t *fast = NULL;
@@ -407,10 +407,10 @@ mag_status_t mag_op_backward_strided_view(mag_error_t *err, mag_au_state_t *node
   }
   mag_tensor_t *idx = mag__full(&s, ctx, MAG_DTYPE_INT64, rank, vshape, mag_scalar_from_int64(voffset), dev);
   size_t mark = mag_imm_mark(&s);
-  for (int64_t k=0; k < rank && mag_imm_ok(&s); ++k) {
+  for (mag_i64_t k=0; k < rank && mag_imm_ok(&s); ++k) {
     if (vshape[k] <= 1 || vstride[k] == 0) continue;
-    int64_t bshape[MAG_MAX_DIMS];
-    for (int64_t dim=0; dim < rank; ++dim) bshape[dim] = dim == k ? vshape[k] : 1;
+    mag_i64_t bshape[MAG_MAX_DIMS];
+    for (mag_i64_t dim=0; dim < rank; ++dim) bshape[dim] = dim == k ? vshape[k] : 1;
     mag_tensor_t *ar = mag__arange(&s, ctx, MAG_DTYPE_INT64, 0, vshape[k], 1, dev);
     mag_tensor_t *off = mag__mul(&s, ar, mag__scalar_of(&s, ctx, MAG_DTYPE_INT64, mag_scalar_from_int64(vstride[k]), dev));
     idx = mag__add(&s, idx, mag__reshape(&s, off, bshape, rank));
@@ -536,7 +536,7 @@ mag_status_t mag_op_backward_expm1(mag_error_t *err, mag_au_state_t *node, mag_t
   return mag_imm_finalize(&s, grads, mag__mul(&s, node->grad, mag__exp(&s, node->in[0])));
 }
 
-static mag_tensor_t *mag_grad_erf_kernel(mag_imm_t *s, mag_tensor_t *x, double c) {
+static mag_tensor_t *mag_grad_erf_kernel(mag_imm_t *s, mag_tensor_t *x, mag_f64_t c) {
   return mag__muls(s, mag__exp(s, mag__neg(s, mag__mul(s, x, x))), c);
 }
 
@@ -646,19 +646,19 @@ mag_status_t mag_op_backward_lerp(mag_error_t *err, mag_au_state_t *node, mag_te
 
 mag_status_t mag_op_backward_rms_norm(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads) {
   bool gated = node->params->rms_norm.gated != 0; /* Inputs: x, [weight], [gate] */
-  uint32_t gi = node->num_in-1;
+  mag_u32_t gi = node->num_in-1;
   mag_tensor_t *x = node->in[0];
   mag_tensor_t *w = node->num_in > (gated ? 2u : 1u) ? node->in[1] : NULL;
   mag_tensor_t *g = gated ? node->in[gi] : NULL;
-  double eps = node->params->rms_norm.eps;
-  double off = node->params->rms_norm.weight_offset;
+  mag_f64_t eps = node->params->rms_norm.eps;
+  mag_f64_t off = node->params->rms_norm.weight_offset;
   bool need_x = mag_grad_requires(x);
   bool need_w = w && mag_grad_requires(w);
   bool need_g = g && mag_grad_requires(g);
   if (!need_x && !need_w && !need_g) return MAG_OK;
-  int64_t rank = x->meta.coords.rank;
-  int64_t last = rank-1;
-  double inv_dim = node->params->rms_norm.sq_scale; /* Scale of the sum of squares: 1/D (RMS) or 1 (L2), dx = r*(dyg - c*xhat*sum(dyg*xhat)) */
+  mag_i64_t rank = x->meta.coords.rank;
+  mag_i64_t last = rank-1;
+  mag_f64_t inv_dim = node->params->rms_norm.sq_scale; /* Scale of the sum of squares: 1/D (RMS) or 1 (L2), dx = r*(dyg - c*xhat*sum(dyg*xhat)) */
   mag_imm_t s;
   mag_imm_start(&s, err);
   mag_tensor_t *xf = mag__cast(&s, x, MAG_DTYPE_FLOAT32);
@@ -677,8 +677,8 @@ mag_status_t mag_op_backward_rms_norm(mag_error_t *err, mag_au_state_t *node, ma
     if (need_x || need_w) dy = mag__mul(&s, dy, mag__mul(&s, gf, sg));
   }
   if (need_w) {
-    int64_t dims[MAG_MAX_DIMS];
-    for (int64_t i=0; i < last; ++i) dims[i] = i;
+    mag_i64_t dims[MAG_MAX_DIMS];
+    for (mag_i64_t i=0; i < last; ++i) dims[i] = i;
     mag_tensor_t *dyx = mag__mul(&s, dy, xhat);
     mag_tensor_t *dw = last ? mag__sum(&s, dyx, dims, last, false) : dyx;
     mag_imm_yield(&s, &grads[1], mag__cast(&s, dw, w->meta.dtype));
@@ -693,18 +693,18 @@ mag_status_t mag_op_backward_rms_norm(mag_error_t *err, mag_au_state_t *node, ma
 }
 
 mag_status_t mag_op_backward_tril(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads) {
-  int32_t diag = node->params->trilu.diag;
+  mag_i32_t diag = node->params->trilu.diag;
   return mag_tril(err, grads, node->grad, diag);
 }
 
 mag_status_t mag_op_backward_triu(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads) {
-  int32_t diag = node->params->trilu.diag;
+  mag_i32_t diag = node->params->trilu.diag;
   return mag_triu(err, grads, node->grad, diag);
 }
 
 static mag_tensor_t *mag_grad_from_index_map(mag_imm_t *s, mag_tensor_t *x, mag_tensor_t *map, mag_tensor_t *grad) {
-  int64_t n = x->meta.numel;
-  int64_t m = grad->meta.numel;
+  mag_i64_t n = x->meta.numel;
+  mag_i64_t m = grad->meta.numel;
   mag_tensor_t *flat = mag__zeros(s, x->ctx, grad->meta.dtype, 1, &n, mag_tensor_device_id(x));
   mag_tensor_t *mapf = mag__reshape(s, mag__contiguous(s, map), &m, 1);
   mag_tensor_t *gf = mag__reshape(s, mag__contiguous(s, grad), &m, 1);
@@ -712,18 +712,18 @@ static mag_tensor_t *mag_grad_from_index_map(mag_imm_t *s, mag_tensor_t *x, mag_
   return mag__reshape(s, flat, x->meta.coords.shape, x->meta.coords.rank);
 }
 
-static mag_tensor_t *mag_grad_flat_index_of(mag_imm_t *s, mag_tensor_t *x, const int64_t *shape, int64_t rank) {
+static mag_tensor_t *mag_grad_flat_index_of(mag_imm_t *s, mag_tensor_t *x, const mag_i64_t *shape, mag_i64_t rank) {
   mag_tensor_t *ar = mag__arange(s, x->ctx, MAG_DTYPE_INT64, 0, x->meta.numel, 1, mag_tensor_device_id(x));
   return mag__reshape(s, ar, shape, rank);
 }
 
 mag_status_t mag_op_backward_repeat(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads) {
   mag_tensor_t *x = node->in[0];
-  int64_t rank = node->params->repeat.rank;
-  const int64_t *in_shape = node->params->repeat.in_shape;
-  const int64_t *out_shape = node->params->repeat.out_shape;
-  int64_t reps[MAG_MAX_DIMS];
-  for (int64_t d=0; d < rank; ++d) reps[d] = in_shape[d] ? out_shape[d]/in_shape[d] : 0;
+  mag_i64_t rank = node->params->repeat.rank;
+  const mag_i64_t *in_shape = node->params->repeat.in_shape;
+  const mag_i64_t *out_shape = node->params->repeat.out_shape;
+  mag_i64_t reps[MAG_MAX_DIMS];
+  for (mag_i64_t d=0; d < rank; ++d) reps[d] = in_shape[d] ? out_shape[d]/in_shape[d] : 0;
   mag_imm_t s;
   mag_imm_start(&s, err);
   mag_tensor_t *map = mag__repeat(&s, mag_grad_flat_index_of(&s, x, in_shape, rank), reps, rank);
@@ -745,14 +745,14 @@ mag_status_t mag_op_backward_embedding(mag_error_t *err, mag_au_state_t *node, m
   mag_tensor_t *w = node->in[0];
   mag_tensor_t *idx = node->in[1];
   if (!mag_grad_requires(w)) return MAG_OK;
-  int64_t rows = w->meta.coords.shape[0];
-  int64_t dim = 1;
-  for (int64_t d=1; d < w->meta.coords.rank; ++d) dim *= w->meta.coords.shape[d];
-  int64_t numel = idx->meta.numel;
+  mag_i64_t rows = w->meta.coords.shape[0];
+  mag_i64_t dim = 1;
+  for (mag_i64_t d=1; d < w->meta.coords.rank; ++d) dim *= w->meta.coords.shape[d];
+  mag_i64_t numel = idx->meta.numel;
   mag_imm_t s;
   mag_imm_start(&s, err);
-  mag_tensor_t *gw = mag__zeros(&s, w->ctx, w->meta.dtype, 2, (int64_t[2]){rows, dim}, mag_tensor_device_id(w));
-  mag_tensor_t *g2 = mag__reshape(&s, node->grad, (int64_t[2]){numel, dim}, 2);
+  mag_tensor_t *gw = mag__zeros(&s, w->ctx, w->meta.dtype, 2, (mag_i64_t[2]){rows, dim}, mag_tensor_device_id(w));
+  mag_tensor_t *g2 = mag__reshape(&s, node->grad, (mag_i64_t[2]){numel, dim}, 2);
   mag__index_add_(&s, gw, 0, mag__reshape(&s, idx, &numel, 1), g2, 1.0);
   return mag_imm_finalize(&s, grads, mag__reshape(&s, gw, w->meta.coords.shape, w->meta.coords.rank));
 }
@@ -764,9 +764,9 @@ mag_status_t mag_op_backward_masked_fill(mag_error_t *err, mag_au_state_t *node,
   return mag_masked_fill(err, &grads[0], node->grad, mask, mag_scalar_from_float64(0.0));
 }
 
-static mag_tensor_t *mag_grad_dispatch_like(mag_imm_t *s, mag_opcode_t op, mag_tensor_t *like, mag_tensor_t **ins, uint32_t num_ins, const mag_op_params_t *params) {
+static mag_tensor_t *mag_grad_dispatch_like(mag_imm_t *s, mag_opcode_t op, mag_tensor_t *like, mag_tensor_t **ins, mag_u32_t num_ins, const mag_op_params_t *params) {
   mag_tensor_t *out = mag__empty_like(s, like);
-  for (uint32_t i=0; i < num_ins; ++i) if (!ins[i]) return NULL;
+  for (mag_u32_t i=0; i < num_ins; ++i) if (!ins[i]) return NULL;
   if (!mag_imm_ok(s) || !mag_imm_check(s, mag_dispatch(s->err_sink, op, false, ins, num_ins, &out, 1, params))) return NULL;
   return out;
 }
@@ -783,10 +783,10 @@ static mag_status_t mag_conv_backward_common(mag_error_t *err, mag_au_state_t *n
   if (mag_grad_requires(w))
     mag_imm_yield(&s, &grads[1], mag_grad_dispatch_like(&s, MAG_OP_CONV_WGRAD, w, (mag_tensor_t *[2]){transposed ? dy : x, transposed ? x : dy}, 2, node->params));
   if (b && mag_grad_requires(b)) {
-    int64_t dims[MAG_MAX_DIMS];
-    int64_t nd = 0;
+    mag_i64_t dims[MAG_MAX_DIMS];
+    mag_i64_t nd = 0;
     dims[nd++] = 0;
-    for (int64_t i=2; i < node->grad->meta.coords.rank; ++i) dims[nd++] = i;
+    for (mag_i64_t i=2; i < node->grad->meta.coords.rank; ++i) dims[nd++] = i;
     mag_imm_yield(&s, &grads[2], mag__sum(&s, dy, dims, nd, false));
   }
   return mag_imm_end(&s);
@@ -807,21 +807,21 @@ mag_status_t mag_op_backward_interpolate(mag_error_t *err, mag_au_state_t *node,
   return mag_imm_finalize(&s, grads, mag_grad_dispatch_like(&s, MAG_OP_INTERPOLATE_BACK, node->in[0], &dy, 1, node->params));
 }
 
-static void mag_grad_reduce_axes(mag_au_state_t *node, int64_t *axes, int64_t *rank) {
+static void mag_grad_reduce_axes(mag_au_state_t *node, mag_i64_t *axes, mag_i64_t *rank) {
   const mag_reduce_plan_t *plan = &node->params->reduction.red_plan;
   if (plan->rank) {
-    for (int64_t i=0; i < plan->rank; ++i) axes[i] = plan->axes[i];
+    for (mag_i64_t i=0; i < plan->rank; ++i) axes[i] = plan->axes[i];
     *rank = plan->rank;
   } else {
-    for (int64_t i=0; i < plan->nd; ++i) axes[i] = i;
+    for (mag_i64_t i=0; i < plan->nd; ++i) axes[i] = i;
     *rank = plan->nd;
   }
 }
 
 static mag_status_t mag_grad_reduce_minmax(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads, bool is_max) {
   mag_tensor_t *x = node->in[0];
-  int64_t axes[MAG_MAX_DIMS];
-  int64_t rank = 0;
+  mag_i64_t axes[MAG_MAX_DIMS];
+  mag_i64_t rank = 0;
   mag_grad_reduce_axes(node, axes, &rank);
   mag_imm_t s;
   mag_imm_start(&s, err);
@@ -844,38 +844,38 @@ mag_status_t mag_op_backward_prod(mag_error_t *err, mag_au_state_t *node, mag_te
   mag_tensor_t *x = node->in[0];
   mag_context_t *ctx = x->ctx;
   mag_device_id_t dev = mag_tensor_device_id(x);
-  int64_t nd = x->meta.coords.rank;
-  int64_t axes[MAG_MAX_DIMS];
-  int64_t rank = 0;
+  mag_i64_t nd = x->meta.coords.rank;
+  mag_i64_t axes[MAG_MAX_DIMS];
+  mag_i64_t rank = 0;
   mag_grad_reduce_axes(node, axes, &rank);
-  uint64_t reduced=0;
+  mag_u64_t reduced=0;
   mag_static_assert(MAG_MAX_DIMS <= (sizeof(reduced)<<3));
-  for (int64_t i=0; i < rank; ++i)
+  for (mag_i64_t i=0; i < rank; ++i)
     reduced|=(1ull<<axes[i]);
-  int64_t perm[MAG_MAX_DIMS];
-  int64_t np = 0;
-  int64_t K = 1, R = 1;
-  for (int64_t ax=0; ax < nd; ++ax) {
+  mag_i64_t perm[MAG_MAX_DIMS];
+  mag_i64_t np = 0;
+  mag_i64_t K = 1, R = 1;
+  for (mag_i64_t ax=0; ax < nd; ++ax) {
     if (!(reduced&(1ull<<ax))) {
       perm[np++] = ax;
       K *= x->meta.coords.shape[ax];
     }
   }
-  for (int64_t ax=0; ax < nd; ++ax) {
+  for (mag_i64_t ax=0; ax < nd; ++ax) {
     if (reduced&(1ull<<ax)) {
       perm[np++] = ax;
       R *= x->meta.coords.shape[ax];
     }
   }
-  int64_t inv[MAG_MAX_DIMS];
-  for (int64_t i=0; i < nd; ++i) inv[perm[i]] = i;
-  int64_t ones_shape[MAG_MAX_DIMS];
-  for (int64_t i=0; i < nd; ++i) ones_shape[i] = 1;
-  int64_t pshape[MAG_MAX_DIMS];
-  for (int64_t i=0; i < nd; ++i) pshape[i] = x->meta.coords.shape[perm[i]];
-  int64_t s2[2] = {K, R};
-  int64_t sk[2] = {K, 1};
-  int64_t one = 1;
+  mag_i64_t inv[MAG_MAX_DIMS];
+  for (mag_i64_t i=0; i < nd; ++i) inv[perm[i]] = i;
+  mag_i64_t ones_shape[MAG_MAX_DIMS];
+  for (mag_i64_t i=0; i < nd; ++i) ones_shape[i] = 1;
+  mag_i64_t pshape[MAG_MAX_DIMS];
+  for (mag_i64_t i=0; i < nd; ++i) pshape[i] = x->meta.coords.shape[perm[i]];
+  mag_i64_t s2[2] = {K, R};
+  mag_i64_t sk[2] = {K, 1};
+  mag_i64_t one = 1;
   mag_imm_t s;
   mag_imm_start(&s, err);
   mag_tensor_t *gk = mag_grad_keepdim(&s, node);
@@ -896,7 +896,7 @@ mag_status_t mag_op_backward_prod(mag_error_t *err, mag_au_state_t *node, mag_te
   return mag_imm_finalize(&s, grads, mag__contiguous(&s, mag__permute(&s, gxp, inv, nd)));
 }
 
-static mag_tensor_t *mag_grad_scatter_selected(mag_imm_t *s, mag_tensor_t *x, int64_t dim, mag_tensor_t *indices, mag_tensor_t *grad) {
+static mag_tensor_t *mag_grad_scatter_selected(mag_imm_t *s, mag_tensor_t *x, mag_i64_t dim, mag_tensor_t *indices, mag_tensor_t *grad) {
   mag_tensor_t *gx = mag__zeros_like(s, x);
   mag__scatter_add_(s, gx, dim, indices, mag__contiguous(s, grad));
   return gx;
@@ -948,7 +948,7 @@ mag_status_t mag_op_backward_cumin(mag_error_t *err, mag_au_state_t *node, mag_t
   return mag_imm_finalize(&s, grads, mag_grad_scatter_selected(&s, x, node->params->cumu.dim, idx, node->grad));
 }
 
-static mag_tensor_t *mag_grad_rev_cusum(mag_imm_t *s, mag_tensor_t *x, int64_t dim) {
+static mag_tensor_t *mag_grad_rev_cusum(mag_imm_t *s, mag_tensor_t *x, mag_i64_t dim) {
   return mag__flip(s, mag__cusum(s, mag__flip(s, x, &dim, 1), dim), &dim, 1);
 }
 
@@ -974,20 +974,20 @@ mag_status_t mag_op_backward_gelu_approx(mag_error_t *err, mag_au_state_t *node,
 
 mag_status_t mag_op_backward_pad(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads) {
   mag_tensor_t *x = node->in[0];
-  int64_t rank = node->params->pad.rank;
-  const int64_t *pre = node->params->pad.pre_pad;
-  const int64_t *post = node->params->pad.post_pad;
+  mag_i64_t rank = node->params->pad.rank;
+  const mag_i64_t *pre = node->params->pad.pre_pad;
+  const mag_i64_t *post = node->params->pad.post_pad;
   mag_imm_t s;
   mag_imm_start(&s, err);
   if (node->params->pad.mode == MAG_PAD_MODE_CONSTANT) {
     mag_tensor_t *cur = node->grad;
-    for (int64_t d=0; d < rank; ++d)
+    for (mag_i64_t d=0; d < rank; ++d)
       if (pre[d] || post[d]) cur = mag__narrow(&s, cur, d, pre[d], x->meta.coords.shape[d]);
     return mag_imm_finalize(&s, grads, mag__contiguous(&s, cur));
   }
-  int64_t pad[2*MAG_MAX_DIMS];
-  for (int64_t d=0; d < rank; ++d) {
-    int64_t i = (rank-1-d)<<1;
+  mag_i64_t pad[2*MAG_MAX_DIMS];
+  for (mag_i64_t d=0; d < rank; ++d) {
+    mag_i64_t i = (rank-1-d)<<1;
     pad[i] = pre[d];
     pad[i+1] = post[d];
   }
@@ -1003,12 +1003,12 @@ mag_status_t mag_op_backward_repeat_interleave(mag_error_t *err, mag_au_state_t 
   mag_context_t *ctx = x->ctx;
   mag_device_id_t dev = mag_tensor_device_id(x);
   bool flatten = node->params->repeat_interleave.flatten;
-  int64_t dim = flatten ? 0 : node->params->repeat_interleave.dim;
-  int64_t in_len = flatten ? x->meta.numel : x->meta.coords.shape[dim];
-  int64_t out_len = node->params->repeat_interleave.out_shape[dim];
-  int64_t shape_o1[2] = {out_len, 1};
-  int64_t shape_1i[2] = {1, in_len};
-  int64_t axis1 = 1;
+  mag_i64_t dim = flatten ? 0 : node->params->repeat_interleave.dim;
+  mag_i64_t in_len = flatten ? x->meta.numel : x->meta.coords.shape[dim];
+  mag_i64_t out_len = node->params->repeat_interleave.out_shape[dim];
+  mag_i64_t shape_o1[2] = {out_len, 1};
+  mag_i64_t shape_1i[2] = {1, in_len};
+  mag_i64_t axis1 = 1;
   mag_imm_t s;
   mag_imm_start(&s, err);
   mag_tensor_t *cnt = counts->meta.numel == in_len ? counts : mag__expand(&s, counts, 1, &in_len);
@@ -1018,7 +1018,7 @@ mag_status_t mag_op_backward_repeat_interleave(mag_error_t *err, mag_au_state_t 
   mag_tensor_t *src = mag__sub(&s, mag__sum(&s, ge, &axis1, 1, false), mag__scalar_of(&s, ctx, MAG_DTYPE_INT64, mag_scalar_from_int64(1), dev));
   mag_tensor_t *gc = mag__contiguous(&s, node->grad);
   if (flatten) {
-    int64_t n = x->meta.numel;
+    mag_i64_t n = x->meta.numel;
     mag_tensor_t *gxf = mag__zeros(&s, ctx, x->meta.dtype, 1, &n, dev);
     mag_tensor_t *gf = mag__reshape(&s, gc, &out_len, 1);
     if (out_len > 0) mag__index_add_(&s, gxf, 0, src, gf, 1.0);
@@ -1033,7 +1033,7 @@ static mag_status_t mag_grad_scatter_common(mag_error_t *err, mag_au_state_t *no
   mag_tensor_t *self = node->in[0];
   mag_tensor_t *src = node->in[1];
   mag_tensor_t *idx = node->in[2];
-  int64_t dim = node->params->scatter.dim;
+  mag_i64_t dim = node->params->scatter.dim;
   mag_imm_t s;
   mag_imm_start(&s, err);
   if (mag_grad_requires(self)) {
@@ -1057,7 +1057,7 @@ mag_status_t mag_op_backward_zero_unary(mag_error_t *err, mag_au_state_t *node, 
 }
 
 mag_status_t mag_op_backward_zero_binary(mag_error_t *err, mag_au_state_t *node, mag_tensor_t **grads) {
-  for (uint32_t j=0; j < 2; ++j) {
+  for (mag_u32_t j=0; j < 2; ++j) {
     if (!mag_grad_requires(node->in[j])) continue;
     mag_status_t stat = mag_zeros_like(err, &grads[j], node->in[j]);
     if (mag_iserr(stat)) return stat;
@@ -1079,15 +1079,15 @@ mag_status_t mag_op_backward_index_add(mag_error_t *err, mag_au_state_t *node, m
   mag_tensor_t *self = node->in[0];
   mag_tensor_t *src = node->in[1];
   mag_tensor_t *idx = node->in[2];
-  int64_t dim = node->params->index_add.dim;
-  double alpha = node->params->index_add.alpha;
+  mag_i64_t dim = node->params->index_add.dim;
+  mag_f64_t alpha = node->params->index_add.alpha;
   mag_imm_t s;
   mag_imm_start(&s, err);
   if (mag_grad_requires(self)) mag_imm_yield(&s, &grads[0], mag__clone(&s, node->grad));
   if (mag_grad_requires(src)) {
-    int64_t rank = src->meta.coords.rank;
-    int64_t shape1[MAG_MAX_DIMS];
-    for (int64_t d=0; d < rank; ++d) shape1[d] = d == dim ? idx->meta.numel : 1;
+    mag_i64_t rank = src->meta.coords.rank;
+    mag_i64_t shape1[MAG_MAX_DIMS];
+    for (mag_i64_t d=0; d < rank; ++d) shape1[d] = d == dim ? idx->meta.numel : 1;
     mag_tensor_t *idxe = mag__expand(&s, mag__reshape(&s, idx, shape1, rank), rank, src->meta.coords.shape);
     mag_tensor_t *g = mag__gather(&s, node->grad, dim, idxe);
     if (alpha != 1.0) g = mag__mul(&s, g, mag__scalar(&s, src, alpha));
@@ -1100,8 +1100,8 @@ mag_status_t mag_op_backward_cuprod(mag_error_t *err, mag_au_state_t *node, mag_
   mag_tensor_t *x = node->in[0];
   mag_context_t *ctx = x->ctx;
   mag_device_id_t dev = mag_tensor_device_id(x);
-  int64_t dim = node->params->cumu.dim;
-  int64_t nd = x->meta.coords.rank;
+  mag_i64_t dim = node->params->cumu.dim;
+  mag_i64_t nd = x->meta.coords.rank;
   mag_imm_t s;
   mag_imm_start(&s, err);
   mag_tensor_t *any = mag__any(&s, mag__eqs(&s, x, 0.0), NULL, 0, false);
@@ -1112,23 +1112,23 @@ mag_status_t mag_op_backward_cuprod(mag_error_t *err, mag_au_state_t *node, mag_
     mag_tensor_t *gy = mag__mul(&s, node->grad, mag__cuprod(&s, x, dim));
     return mag_imm_finalize(&s, grads, mag__contiguous(&s, mag__div(&s, mag_grad_rev_cusum(&s, gy, dim), x)));
   }
-  int64_t perm[MAG_MAX_DIMS], inv[MAG_MAX_DIMS], pshape[MAG_MAX_DIMS];
-  int64_t np = 0;
-  for (int64_t d=0; d < nd; ++d) if (d != dim) perm[np++] = d;
+  mag_i64_t perm[MAG_MAX_DIMS], inv[MAG_MAX_DIMS], pshape[MAG_MAX_DIMS];
+  mag_i64_t np = 0;
+  for (mag_i64_t d=0; d < nd; ++d) if (d != dim) perm[np++] = d;
   perm[np++] = dim;
-  for (int64_t i=0; i < nd; ++i) inv[perm[i]] = i;
-  for (int64_t i=0; i < nd; ++i) pshape[i] = x->meta.coords.shape[perm[i]];
-  int64_t n = x->meta.coords.shape[dim];
-  int64_t K = n ? x->meta.numel/n : 0;
-  int64_t s2[2] = {K, n};
-  int64_t sk[2] = {K, 1};
+  for (mag_i64_t i=0; i < nd; ++i) inv[perm[i]] = i;
+  for (mag_i64_t i=0; i < nd; ++i) pshape[i] = x->meta.coords.shape[perm[i]];
+  mag_i64_t n = x->meta.coords.shape[dim];
+  mag_i64_t K = n ? x->meta.numel/n : 0;
+  mag_i64_t s2[2] = {K, n};
+  mag_i64_t sk[2] = {K, 1};
   mag_tensor_t *x2 = mag__reshape(&s, mag__contiguous(&s, mag__permute(&s, x, perm, nd)), s2, 2);
   mag_tensor_t *g2 = mag__reshape(&s, mag__contiguous(&s, mag__permute(&s, node->grad, perm, nd)), s2, 2);
   mag_tensor_t *ones_col = mag__full(&s, ctx, x->meta.dtype, 2, sk, mag_scalar_from_float64(1.0), dev);
   mag_tensor_t *excl_fwd = n > 1 ? mag__cat(&s, (mag_tensor_t *[2]){ones_col, mag__narrow(&s, mag__cuprod(&s, x2, 1), 1, 0, n-1)}, 2, 1) : ones_col;
   mag_tensor_t **cols = (*mag_alloc)(NULL, (size_t)(n > 0 ? n : 1)*sizeof(*cols), 0);
-  for (int64_t i=0; i < n; ++i) cols[i] = NULL;
-  for (int64_t i=n-1; i >= 0 && mag_imm_ok(&s); --i) {
+  for (mag_i64_t i=0; i < n; ++i) cols[i] = NULL;
+  for (mag_i64_t i=n-1; i >= 0 && mag_imm_ok(&s); --i) {
     size_t mark = mag_imm_mark(&s);
     mag_tensor_t *gcol = mag__narrow(&s, g2, 1, i, 1);
     cols[i] = i == n-1 ? mag__contiguous(&s, gcol) : mag__add(&s, gcol, mag__mul(&s, mag__narrow(&s, x2, 1, i+1, 1), cols[i+1]));

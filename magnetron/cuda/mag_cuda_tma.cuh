@@ -51,19 +51,19 @@ namespace mag::tma {
   [[nodiscard]] inline bool encode_tiled(
     CUtensorMap &out,
     const void *base,
-    const std::array<uint64_t, RANK> &dims,
-    const std::array<uint64_t, RANK-1> &strides,
-    const std::array<uint32_t, RANK> &box,
+    const std::array<mag_u64_t, RANK> &dims,
+    const std::array<mag_u64_t, RANK-1> &strides,
+    const std::array<mag_u32_t, RANK> &box,
     CUtensorMapSwizzle swizzle,
     CUtensorMapL2promotion l2 = CU_TENSOR_MAP_L2_PROMOTION_L2_128B
   ) noexcept {
     if (mag_unlikely(!base || (reinterpret_cast<uintptr_t>(base) & 15))) return false;
-    for (uint64_t d : dims) if (mag_unlikely(d < 1 || d > (1ull<<32)-1)) return false;
-    for (uint64_t s : strides) if (mag_unlikely((s & 15) || s >= (1ull<<40))) return false;
-    for (uint32_t b : box) if (mag_unlikely(b < 1 || b > 256)) return false;
+    for (mag_u64_t d : dims) if (mag_unlikely(d < 1 || d > (1ull<<32)-1)) return false;
+    for (mag_u64_t s : strides) if (mag_unlikely((s & 15) || s >= (1ull<<40))) return false;
+    for (mag_u32_t b : box) if (mag_unlikely(b < 1 || b > 256)) return false;
     auto *encode = encode_fn();
     if (mag_unlikely(!encode)) return false;
-    std::array<uint32_t, RANK> elem_stride {};
+    std::array<mag_u32_t, RANK> elem_stride {};
     elem_stride.fill(1);
     CUresult rc = (*encode)(
       &out,
@@ -86,9 +86,9 @@ namespace mag::tma {
   [[nodiscard]] inline bool encode_operand_3d(
     CUtensorMap &out,
     const void *base,
-    int64_t rows, int64_t cols, int64_t ld,
-    int64_t batch, int64_t bstride,
-    uint32_t box_cols, uint32_t box_rows,
+    mag_i64_t rows, mag_i64_t cols, mag_i64_t ld,
+    mag_i64_t batch, mag_i64_t bstride,
+    mag_u32_t box_cols, mag_u32_t box_rows,
     CUtensorMapSwizzle swizzle,
     CUtensorMapL2promotion l2 = CU_TENSOR_MAP_L2_PROMOTION_L2_128B
   ) noexcept {
@@ -96,8 +96,8 @@ namespace mag::tma {
     return encode_tiled<T, 3>(
       out,
       base,
-      { static_cast<uint64_t>(cols), static_cast<uint64_t>(rows), static_cast<uint64_t>(batch) },
-      { static_cast<uint64_t>(ld)*sizeof(T), static_cast<uint64_t>(bstride)*sizeof(T) },
+      { static_cast<mag_u64_t>(cols), static_cast<mag_u64_t>(rows), static_cast<mag_u64_t>(batch) },
+      { static_cast<mag_u64_t>(ld)*sizeof(T), static_cast<mag_u64_t>(bstride)*sizeof(T) },
       { box_cols, box_rows, 1u },
       swizzle,
       l2

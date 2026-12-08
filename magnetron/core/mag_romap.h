@@ -21,9 +21,9 @@ extern "C" {
 typedef struct mag_bucket_t {
   void *key;
   void *val;
-  uint64_t hash;
-  uint32_t len;
-  uint32_t psl;
+  mag_u64_t hash;
+  mag_u32_t len;
+  mag_u32_t psl;
 } mag_bucket_t;
 
 /*
@@ -36,7 +36,7 @@ typedef struct mag_map_t {
   size_t nitems;
   size_t minsize;
   mag_bucket_t  *buckets;
-  uint32_t hash_seed;
+  mag_u32_t hash_seed;
   mag_bucket_t init_bucket;
 } mag_map_t;
 

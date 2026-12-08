@@ -50,9 +50,9 @@
 #include "mag_backend.h"
 #include "mag_alloc.h"
 
-#define wint_r(x, sh, sc) { uint32_t d = (x*(((1<<sh)+sc-1)/sc))>>sh; x -= d*sc; *p++ = (char)('0'+d); }
-static char *mag_wuint9(char *p, uint32_t u) {
-  uint32_t v = u / 10000, w;
+#define wint_r(x, sh, sc) { mag_u32_t d = (x*(((1<<sh)+sc-1)/sc))>>sh; x -= d*sc; *p++ = (char)('0'+d); }
+static char *mag_wuint9(char *p, mag_u32_t u) {
+  mag_u32_t v = u / 10000, w;
   u -= v * 10000;
   w = v / 10000;
   v -= w * 10000;
@@ -69,22 +69,22 @@ static char *mag_wuint9(char *p, uint32_t u) {
 }
 #undef wint_r
 
-#define wint_r(x, sh, sc) { uint32_t d = (x*(((1<<sh)+sc-1)/sc))>>sh; x -= d*sc; *p++ = (char)('0'+d); }
-static char *mag_wint(char *p, int32_t k) {
-  uint32_t u = (uint32_t)k;
+#define wint_r(x, sh, sc) { mag_u32_t d = (x*(((1<<sh)+sc-1)/sc))>>sh; x -= d*sc; *p++ = (char)('0'+d); }
+static char *mag_wint(char *p, mag_i32_t k) {
+  mag_u32_t u = (mag_u32_t)k;
   if (k < 0) { u = ~u+1u; *p++ = '-'; }
   if (u < 10000) {
     if (u < 10) goto dig1;
     if (u < 100) goto dig2;
     if (u < 1000) goto dig3;
   } else {
-    uint32_t v = u / 10000; u -= v * 10000;
+    mag_u32_t v = u / 10000; u -= v * 10000;
     if (v < 10000) {
       if (v < 10) goto dig5;
       if (v < 100) goto dig6;
       if (v < 1000) goto dig7;
     } else {
-      uint32_t w = v / 10000; v -= w * 10000;
+      mag_u32_t w = v / 10000; v -= w * 10000;
       if (w >= 10) wint_r(w, 10, 10)
       *p++ = (char)('0'+w);
     }
@@ -101,40 +101,40 @@ static char *mag_wint(char *p, int32_t k) {
 }
 #undef wint_r
 
-static char *mag_uint64_to_str(char *p, uint64_t v) {
+static char *mag_uint64_to_str(char *p, mag_u64_t v) {
   char tmp[32];
-  int n = 0;
+  mag_i32_t n = 0;
   if (v == 0) {
     *p++ = '0';
     return p;
   }
   while (v) {
-    uint64_t q = v / 10;
-    tmp[n++] = (char)('0' + (uint32_t)(v - q*10));
+    mag_u64_t q = v / 10;
+    tmp[n++] = (char)('0' + (mag_u32_t)(v - q*10));
     v = q;
   }
   while (n--) *p++ = tmp[n];
   return p;
 }
 
-static char *mag_int64_to_str(char *p, int64_t v) {
+static char *mag_int64_to_str(char *p, mag_i64_t v) {
   if (v < 0) {
     *p++ = '-';
-    uint64_t uv = (uint64_t)(-(v + 1)) + 1u;
+    mag_u64_t uv = (mag_u64_t)(-(v + 1)) + 1u;
     return mag_uint64_to_str(p, uv);
   }
-  return mag_uint64_to_str(p, (uint64_t)v);
+  return mag_uint64_to_str(p, (mag_u64_t)v);
 }
 
-char *mag_fmt_int64(char *p, int64_t n) {
-  if (n >= INT32_MIN && n <= INT32_MAX)
-    return mag_wint(p, (int32_t)n);
+char *mag_fmt_int64(char *p, mag_i64_t n) {
+  if (n >= INT32_MIN && n <= MAG_I32_MAX)
+    return mag_wint(p, (mag_i32_t)n);
   return mag_int64_to_str(p, n);
 }
 
-char *mag_fmt_uint64(char *p, uint64_t n) {
-  if (n <= UINT32_MAX)
-    return mag_wint(p, (int32_t)n);
+char *mag_fmt_uint64(char *p, mag_u64_t n) {
+  if (n <= MAG_U32_MAX)
+    return mag_wint(p, (mag_i32_t)n);
   return mag_uint64_to_str(p, n);
 }
 
@@ -146,16 +146,16 @@ char *mag_fmt_uint64(char *p, uint64_t n) {
   N(251), N(270), N(289)
 #define one_e_p(X) 1e+0 ## X
 #define one_e_n(X) 1e-0 ## X
-static const int16_t mag_rescale_e[] = { rescale_exponents(-, +) };
-static const double mag_rescale_n[] = { rescale_exponents(one_e_p, one_e_n) };
+static const mag_i16_t mag_rescale_e[] = { rescale_exponents(-, +) };
+static const mag_f64_t mag_rescale_n[] = { rescale_exponents(one_e_p, one_e_n) };
 #undef one_e_n
 #undef one_e_p
 
 /*
 ** For p in range -70 through 57, this table encodes pairs (m, e) such that
-** 4*2^p <= (uint8_t)m*10^e, and is the smallest value for which this holds.
+** 4*2^p <= (mag_u8_t)m*10^e, and is the smallest value for which this holds.
 */
-static const int8_t mag_four_ulp_m_e[] = {
+static const mag_i8_t mag_four_ulp_m_e[] = {
   34, -21, 68, -21, 14, -20, 28, -20, 55, -20, 2, -19, 3, -19, 5, -19, 9, -19,
   -82, -18, 35, -18, 7, -17, -117, -17, 28, -17, 56, -17, 112, -16, -33, -16,
   45, -16, 89, -16, -78, -15, 36, -15, 72, -15, -113, -14, 29, -14, 57, -14,
@@ -173,13 +173,13 @@ static const int8_t mag_four_ulp_m_e[] = {
 };
 
 /* min(2^32-1, 10^e-1) for e in range 0 through 10 */
-static const uint32_t mag_ndigits_dec_threshold[] = {
+static const mag_u32_t mag_ndigits_dec_threshold[] = {
   0, 9U, 99U, 999U, 9999U, 99999U, 999999U,
   9999999U, 99999999U, 999999999U, 0xffffffffU
 };
 
 /* Compute the number of digits in the decimal representation of x. */
-static size_t mag_ndigits_dec(uint32_t x) {
+static size_t mag_ndigits_dec(mag_u32_t x) {
   size_t t = ((mag_fls(x | 1) * 77) >> 8) + 1; /* 2^8/77 is roughly log2(10) */
   return t + (x > mag_ndigits_dec_threshold[t]);
 }
@@ -188,12 +188,12 @@ static size_t mag_ndigits_dec(uint32_t x) {
 
 /*
 ** The "nd" format is a fixed-precision decimal representation for numbers. It
-** consists of up to 64 uint32_t values, with each uint32_t storing a value
+** consists of up to 64 mag_u32_t values, with each mag_u32_t storing a value
 ** in the range [0, 1e9). A number in "nd" format consists of three variables:
 **
-**  uint32_t nd[64];
-**  uint32_t ndlo;
-**  uint32_t ndhi;
+**  mag_u32_t nd[64];
+**  mag_u32_t ndlo;
+**  mag_u32_t ndhi;
 **
 ** The integral part of the number is stored in nd[0 ... ndhi], the value of
 ** which is sum{i in [0, ndhi] | nd[i] * 10^(9*i)}. If the fractional part of
@@ -201,17 +201,17 @@ static size_t mag_ndigits_dec(uint32_t x) {
 ** in nd[ndlo ... 63], the value of which is taken to be
 ** sum{i in [ndlo, 63] | nd[i] * 10^(9*(i-64))}.
 **
-** If the array part had 128 elements rather than 64, then every double would
+** If the array part had 128 elements rather than 64, then every mag_f64_t would
 ** have an exact representation in "nd" format. With 64 elements, all integral
 ** doubles have an exact representation, and all non-integral doubles have
 ** enough digits to make both %.99e and %.99f do the right thing.
 */
 #define MAG_ND_MUL2K_MAX_SHIFT 29
-#define MAG_ND_MUL2K_DIV1E9(val) ((uint32_t)((val) / 1000000000))
+#define MAG_ND_MUL2K_DIV1E9(val) ((mag_u32_t)((val) / 1000000000))
 
 /* Multiply nd by 2^k and add carry_in (ndlo is assumed to be zero). */
-static uint32_t nd_mul2k(uint32_t *nd, uint32_t ndhi, uint32_t k, uint32_t carry_in, mag_format_flags_t sf) {
-  uint32_t i, ndlo = 0, start = 1;
+static mag_u32_t nd_mul2k(mag_u32_t *nd, mag_u32_t ndhi, mag_u32_t k, mag_u32_t carry_in, mag_format_flags_t sf) {
+  mag_u32_t i, ndlo = 0, start = 1;
   /* Performance hacks. */
   if (k > MAG_ND_MUL2K_MAX_SHIFT*2 && MAG_FMT_FP(sf) != MAG_FMT_FP(MAG_FMT_T_FP_F)) {
     start = ndhi - (MAG_FMT_PREC(sf) + 17) / 8;
@@ -219,9 +219,9 @@ static uint32_t nd_mul2k(uint32_t *nd, uint32_t ndhi, uint32_t k, uint32_t carry
   /* Real logic. */
   while (k >= MAG_ND_MUL2K_MAX_SHIFT) {
     for (i = ndlo; i <= ndhi; i++) {
-      uint64_t val = ((uint64_t)nd[i] << MAG_ND_MUL2K_MAX_SHIFT) | carry_in;
+      mag_u64_t val = ((mag_u64_t)nd[i] << MAG_ND_MUL2K_MAX_SHIFT) | carry_in;
       carry_in = MAG_ND_MUL2K_DIV1E9(val);
-      nd[i] = (uint32_t)val - carry_in * 1000000000;
+      nd[i] = (mag_u32_t)val - carry_in * 1000000000;
     }
     if (carry_in) {
       nd[++ndhi] = carry_in; carry_in = 0;
@@ -231,9 +231,9 @@ static uint32_t nd_mul2k(uint32_t *nd, uint32_t ndhi, uint32_t k, uint32_t carry
   }
   if (k) {
     for (i = ndlo; i <= ndhi; i++) {
-      uint64_t val = ((uint64_t)nd[i] << k) | carry_in;
+      mag_u64_t val = ((mag_u64_t)nd[i] << k) | carry_in;
       carry_in = MAG_ND_MUL2K_DIV1E9(val);
-      nd[i] = (uint32_t)val - carry_in * 1000000000;
+      nd[i] = (mag_u32_t)val - carry_in * 1000000000;
     }
     if (carry_in) nd[++ndhi] = carry_in;
   }
@@ -241,33 +241,33 @@ static uint32_t nd_mul2k(uint32_t *nd, uint32_t ndhi, uint32_t k, uint32_t carry
 }
 
 /* Divide nd by 2^k (ndlo is assumed to be zero). */
-static uint32_t nd_div2k(uint32_t *nd, uint32_t ndhi, uint32_t k, mag_format_flags_t sf) {
-  uint32_t ndlo = 0, stop1 = ~0, stop2 = ~0;
+static mag_u32_t nd_div2k(mag_u32_t *nd, mag_u32_t ndhi, mag_u32_t k, mag_format_flags_t sf) {
+  mag_u32_t ndlo = 0, stop1 = ~0, stop2 = ~0;
   /* Performance hacks. */
   if (!ndhi) {
     if (!nd[0]) {
       return 0;
     } else {
-      uint32_t s = mag_ffs(nd[0]);
+      mag_u32_t s = mag_ffs(nd[0]);
       if (s >= k) { nd[0] >>= k; return 0; }
       nd[0] >>= s; k -= s;
     }
   }
   if (k > 18) {
     if (MAG_FMT_FP(sf) == MAG_FMT_FP(MAG_FMT_T_FP_F)) {
-      stop1 = 63 - (int32_t)MAG_FMT_PREC(sf) / 9;
+      stop1 = 63 - (mag_i32_t)MAG_FMT_PREC(sf) / 9;
     } else {
-      int32_t floorlog2 = ndhi * 29 + mag_fls(nd[ndhi]) - k;
-      int32_t floorlog10 = (int32_t)(floorlog2 * 0.30102999566398114);
-      stop1 = 62 + (floorlog10 - (int32_t)MAG_FMT_PREC(sf)) / 9;
-      stop2 = 61 + ndhi - (int32_t)MAG_FMT_PREC(sf) / 8;
+      mag_i32_t floorlog2 = ndhi * 29 + mag_fls(nd[ndhi]) - k;
+      mag_i32_t floorlog10 = (mag_i32_t)(floorlog2 * 0.30102999566398114);
+      stop1 = 62 + (floorlog10 - (mag_i32_t)MAG_FMT_PREC(sf)) / 9;
+      stop2 = 61 + ndhi - (mag_i32_t)MAG_FMT_PREC(sf) / 8;
     }
   }
   /* Real logic. */
   while (k >= 9) {
-    uint32_t i = ndhi, carry = 0;
+    mag_u32_t i = ndhi, carry = 0;
     for (;;) {
-      uint32_t val = nd[i];
+      mag_u32_t val = nd[i];
       nd[i] = (val >> 9) + carry;
       carry = (val & 0x1ff) * 1953125;
       if (i == ndlo) break;
@@ -283,9 +283,9 @@ static uint32_t nd_div2k(uint32_t *nd, uint32_t ndhi, uint32_t k, mag_format_fla
     k -= 9;
   }
   if (k) {
-    uint32_t mask = (1U << k) - 1, mul = 1000000000 >> k, i = ndhi, carry = 0;
+    mag_u32_t mask = (1U << k) - 1, mul = 1000000000 >> k, i = ndhi, carry = 0;
     for (;;) {
-      uint32_t val = nd[i];
+      mag_u32_t val = nd[i];
       nd[i] = (val >> k) + carry;
       carry = (val & mask) * mul;
       if (i == ndlo) break;
@@ -297,18 +297,18 @@ static uint32_t nd_div2k(uint32_t *nd, uint32_t ndhi, uint32_t k, mag_format_fla
 }
 
 /* Add m*10^e to nd (assumes ndlo <= e/9 <= ndhi and 0 <= m <= 9). */
-static uint32_t nd_add_m10e(uint32_t *nd, uint32_t ndhi, uint8_t m, int32_t e) {
-  uint32_t i, carry;
+static mag_u32_t nd_add_m10e(mag_u32_t *nd, mag_u32_t ndhi, mag_u8_t m, mag_i32_t e) {
+  mag_u32_t i, carry;
   if (e >= 0) {
-    i = (uint32_t)e/9;
-    carry = m * (mag_ndigits_dec_threshold[e - (int32_t)i*9] + 1);
+    i = (mag_u32_t)e/9;
+    carry = m * (mag_ndigits_dec_threshold[e - (mag_i32_t)i*9] + 1);
   } else {
-    int32_t f = (e-8)/9;
-    i = (uint32_t)(64 + f);
+    mag_i32_t f = (e-8)/9;
+    i = (mag_u32_t)(64 + f);
     carry = m * (mag_ndigits_dec_threshold[e - f*9] + 1);
   }
   for (;;) {
-    uint32_t val = nd[i] + carry;
+    mag_u32_t val = nd[i] + carry;
     if (mag_unlikely(val >= 1000000000)) {
       val -= 1000000000;
       nd[i] = val;
@@ -327,7 +327,7 @@ static uint32_t nd_add_m10e(uint32_t *nd, uint32_t ndhi, uint8_t m, int32_t e) {
   return ndhi;
 }
 
-static bool nd_similar(uint32_t *nd, uint32_t ndhi, uint32_t* ref, size_t hilen, size_t prec) {
+static bool nd_similar(mag_u32_t *nd, mag_u32_t ndhi, mag_u32_t* ref, size_t hilen, size_t prec) {
   char nd9[9], ref9[9];
   if (hilen <= prec) {
     if (mag_unlikely(nd[ndhi] != *ref)) return 0;
@@ -339,24 +339,24 @@ static bool nd_similar(uint32_t *nd, uint32_t ndhi, uint32_t* ref, size_t hilen,
   } else {
     prec -= hilen - 9;
   }
-  mag_assert(prec < 9, "fmt: float formatting precision %zu is out of range (max 8).", prec);
+  mag_assert(prec < 9, "fmt: mag_f32_t formatting precision %zu is out of range (max 8).", prec);
   mag_wuint9(nd9, nd[ndhi]);
   mag_wuint9(ref9, *ref);
   return !memcmp(nd9, ref9, prec) && (nd9[prec] < '5') == (ref9[prec] < '5');
 }
 
-char *mag_fmt_e11m52(char *p, double n, mag_format_flags_t sf) {
+char *mag_fmt_e11m52(char *p, mag_f64_t n, mag_format_flags_t sf) {
   size_t width = MAG_FMT_WIDTH(sf), prec = MAG_FMT_PREC(sf), len;
   union {
-    uint64_t u64;
-    double n;
+    mag_u64_t u64;
+    mag_f64_t n;
     struct { /* TODO: make endian aware */
-      uint32_t lo, hi;
+      mag_u32_t lo, hi;
     } u32;
   } t = {.n = n};
   if (mag_unlikely((t.u32.hi << 1) >= 0xffe00000)) {
     /* Handle non-finite values uniformly for %a, %e, %f, %g. */
-    int32_t prefix = 0, ch = (sf & MAG_FMT_F_UPPER) ? 0x202020 : 0;
+    mag_i32_t prefix = 0, ch = (sf & MAG_FMT_F_UPPER) ? 0x202020 : 0;
     if (((t.u32.hi & 0x000fffff) | t.u32.lo) != 0) {
       ch ^= ('n' << 16) | ('a' << 8) | 'n';
       if ((sf & MAG_FMT_F_SPACE)) prefix = ' ';
@@ -373,7 +373,7 @@ char *mag_fmt_e11m52(char *p, double n, mag_format_flags_t sf) {
   } else if (MAG_FMT_FP(sf) == MAG_FMT_FP(MAG_FMT_T_FP_A)) {
     /* %a */
     const char *hexdig = (sf & MAG_FMT_F_UPPER) ? "0123456789ABCDEFPX" : "0123456789abcdefpx";
-    int32_t e = (t.u32.hi >> 20) & 0x7ff;
+    mag_i32_t e = (t.u32.hi >> 20) & 0x7ff;
     char prefix = 0, eprefix = '+';
     if (t.u32.hi & 0x80000000) prefix = '-';
     else if ((sf & MAG_FMT_F_PLUS)) prefix = '+';
@@ -384,24 +384,24 @@ char *mag_fmt_e11m52(char *p, double n, mag_format_flags_t sf) {
       e -= 1023;
     } else if (t.u32.lo | t.u32.hi) {
       /* Non-zero denormal - normalise it. */
-      uint32_t shift = t.u32.hi ? 20-mag_fls(t.u32.hi) : 52-mag_fls(t.u32.lo);
+      mag_u32_t shift = t.u32.hi ? 20-mag_fls(t.u32.hi) : 52-mag_fls(t.u32.lo);
       e = -1022 - shift;
       t.u64 <<= shift;
     }
-    /* abs(n) == t.uint64_t * 2^(e - 52) */
-    /* If n != 0, bit 52 of t.uint64_t is set, and is the highest set bit. */
-    if ((int32_t)prec < 0) {
+    /* abs(n) == t.mag_u64_t * 2^(e - 52) */
+    /* If n != 0, bit 52 of t.mag_u64_t is set, and is the highest set bit. */
+    if ((mag_i32_t)prec < 0) {
       /* Default precision: use smallest precision giving exact result. */
       prec = t.u32.lo ? 13-mag_ffs(t.u32.lo)/4 : 5-mag_ffs(t.u32.hi|0x100000)/4;
     } else if (prec < 13) {
       /* Precision is sufficiently low as to maybe require rounding. */
-      t.u64 += (((uint64_t)1) << (51 - prec*4));
+      t.u64 += (((mag_u64_t)1) << (51 - prec*4));
     }
     if (e < 0) {
       eprefix = '-';
       e = -e;
     }
-    len = 5 + mag_ndigits_dec((uint32_t)e) + prec + (prefix != 0)
+    len = 5 + mag_ndigits_dec((mag_u32_t)e) + prec + (prefix != 0)
         + ((prec | (sf & MAG_FMT_F_ALT)) != 0);
     if (!(sf & (MAG_FMT_F_LEFT | MAG_FMT_F_ZERO))) {
       while (width-- > len) *p++ = ' ';
@@ -427,18 +427,18 @@ char *mag_fmt_e11m52(char *p, double n, mag_format_flags_t sf) {
     p = mag_wint(p, e);
   } else {
     /* %e or %f or %g - begin by converting n to "nd" format. */
-    uint32_t nd[64];
-    uint32_t ndhi = 0, ndlo, i;
-    int32_t e = (int32_t)(t.u32.hi >> 20) & 0x7ff, ndebias = 0;
+    mag_u32_t nd[64];
+    mag_u32_t ndhi = 0, ndlo, i;
+    mag_i32_t e = (mag_i32_t)(t.u32.hi >> 20) & 0x7ff, ndebias = 0;
     char prefix = 0, *q;
     if (t.u32.hi & 0x80000000) prefix = '-';
     else if ((sf & MAG_FMT_F_PLUS)) prefix = '+';
     else if ((sf & MAG_FMT_F_SPACE)) prefix = ' ';
-    prec += ((int32_t)prec >> 31) & 7; /* Default precision is 6. */
+    prec += ((mag_i32_t)prec >> 31) & 7; /* Default precision is 6. */
     if (MAG_FMT_FP(sf) == MAG_FMT_FP(MAG_FMT_T_FP_G)) {
       /* %g - decrement precision if non-zero (to make it like %e). */
       prec--;
-      prec ^= (uint32_t)((int32_t)prec >> 31);
+      prec ^= (mag_u32_t)((mag_i32_t)prec >> 31);
     }
     if ((sf & MAG_FMT_T_FP_E) && prec < 14 && n != 0) {
       /* Precision is sufficiently low that rescaling will probably work. */
@@ -447,10 +447,10 @@ char *mag_fmt_e11m52(char *p, double n, mag_format_flags_t sf) {
         if (mag_unlikely(!e)) t.n *= 1e10, ndebias -= 10;
         t.u64 -= 2; /* Convert 2ulp below (later we convert 2ulp above). */
         nd[0] = 0x100000 | (t.u32.hi & 0xfffff);
-        e = ((int32_t)(t.u32.hi >> 20) & 0x7ff) - 1075 - (MAG_ND_MUL2K_MAX_SHIFT < 29);
+        e = ((mag_i32_t)(t.u32.hi >> 20) & 0x7ff) - 1075 - (MAG_ND_MUL2K_MAX_SHIFT < 29);
         goto load_t_lo; rescale_failed:
         t.n = n;
-        e = (int32_t)(t.u32.hi >> 20) & 0x7ff;
+        e = (mag_i32_t)(t.u32.hi >> 20) & 0x7ff;
         ndebias = 0;
         ndhi = 0;
       }
@@ -472,24 +472,24 @@ char *mag_fmt_e11m52(char *p, double n, mag_format_flags_t sf) {
 #endif
     }
     if (e >= 0) {
-      ndhi = nd_mul2k(nd, ndhi, (uint32_t)e, 0, sf);
+      ndhi = nd_mul2k(nd, ndhi, (mag_u32_t)e, 0, sf);
       ndlo = 0;
     } else {
-      ndlo = nd_div2k(nd, ndhi, (uint32_t)-e, sf);
+      ndlo = nd_div2k(nd, ndhi, (mag_u32_t)-e, sf);
       if (ndhi && !nd[ndhi]) ndhi--;
     }
     /* |n| == nd * 10^ndebias (for slightly loose interpretation of ==) */
     if ((sf & MAG_FMT_T_FP_E)) {
       /* %e or %g - assume %e and start by calculating nd's exponent (nde). */
       char eprefix = '+';
-      int32_t nde = -1;
+      mag_i32_t nde = -1;
       size_t hilen;
       if (ndlo && !nd[ndhi]) {
         ndhi = 64; do {} while (!nd[--ndhi]);
         nde -= 64 * 9;
       }
       hilen = mag_ndigits_dec(nd[ndhi]);
-      nde += (int32_t)(ndhi * 9 + hilen);
+      nde += (mag_i32_t)(ndhi * 9 + hilen);
       if (ndebias) {
         /*
         ** Rescaling was performed, but this introduced some error, and might
@@ -499,36 +499,36 @@ char *mag_fmt_e11m52(char *p, double n, mag_format_flags_t sf) {
         ** crossed. Having already converted the -2ulp case, we save off its
         ** most significant digits, convert the +2ulp case, and compare them.
         */
-        int32_t eidx = e + 70 + (MAG_ND_MUL2K_MAX_SHIFT < 29)
+        mag_i32_t eidx = e + 70 + (MAG_ND_MUL2K_MAX_SHIFT < 29)
                  + (t.u32.lo >= 0xfffffffe && !(~t.u32.hi << 12));
-        const int8_t *m_e = mag_four_ulp_m_e + eidx * 2;
-        mag_assert(0 <= eidx && eidx < 128, "fmt: float formatting exponent index %d is out of range.", eidx);
+        const mag_i8_t *m_e = mag_four_ulp_m_e + eidx * 2;
+        mag_assert(0 <= eidx && eidx < 128, "fmt: mag_f32_t formatting exponent index %d is out of range.", eidx);
         nd[33] = nd[ndhi];
         nd[32] = nd[(ndhi - 1) & 0x3f];
         nd[31] = nd[(ndhi - 2) & 0x3f];
-        nd_add_m10e(nd, ndhi, (uint8_t)*m_e, m_e[1]);
+        nd_add_m10e(nd, ndhi, (mag_u8_t)*m_e, m_e[1]);
         if (mag_unlikely(!nd_similar(nd, ndhi, nd + 33, hilen, prec + 1))) {
           goto rescale_failed;
         }
       }
-      if ((int32_t)(prec - nde) < (0x3f & -(int32_t)ndlo) * 9) {
+      if ((mag_i32_t)(prec - nde) < (0x3f & -(mag_i32_t)ndlo) * 9) {
         /* Precision is sufficiently low as to maybe require rounding. */
-        ndhi = nd_add_m10e(nd, ndhi, 5, (int32_t)nde - prec - 1);
+        ndhi = nd_add_m10e(nd, ndhi, 5, (mag_i32_t)nde - prec - 1);
         nde += (hilen != mag_ndigits_dec(nd[ndhi]));
       }
       nde += ndebias;
       if ((sf & MAG_FMT_T_FP_F)) {
         /* %g */
-        if ((int32_t)prec >= nde && nde >= -4) {
+        if ((mag_i32_t)prec >= nde && nde >= -4) {
           if (nde < 0) ndhi = 0;
           prec -= nde;
           goto g_format_like_f;
         } else if (!(sf & MAG_FMT_F_ALT) && prec && width > 5) {
           /* Decrease precision in order to strip trailing zeroes. */
           char tail[9];
-          uint32_t maxprec = hilen - 1 + ((ndhi - ndlo) & 0x3f) * 9;
+          mag_u32_t maxprec = hilen - 1 + ((ndhi - ndlo) & 0x3f) * 9;
           if (prec >= maxprec) prec = maxprec;
-          else ndlo = (ndhi - (((int32_t)(prec - hilen) + 9) / 9)) & 0x3f;
+          else ndlo = (ndhi - (((mag_i32_t)(prec - hilen) + 9) / 9)) & 0x3f;
           i = prec - hilen - (((ndhi - ndlo) & 0x3f) * 9) + 10;
           mag_wuint9(tail, nd[ndlo]);
           while (prec && tail[--i] == '0') {
@@ -547,7 +547,7 @@ char *mag_fmt_e11m52(char *p, double n, mag_format_flags_t sf) {
         eprefix = '-';
         nde = -nde;
       }
-      len = 3 + prec + (prefix != 0) + mag_ndigits_dec((uint32_t)nde) + (nde < 10)
+      len = 3 + prec + (prefix != 0) + mag_ndigits_dec((mag_u32_t)nde) + (nde < 10)
           + ((prec | (sf & MAG_FMT_F_ALT)) != 0);
       if (!(sf & (MAG_FMT_F_LEFT | MAG_FMT_F_ZERO))) {
         while (width-- > len) *p++ = ' ';
@@ -563,19 +563,19 @@ char *mag_fmt_e11m52(char *p, double n, mag_format_flags_t sf) {
         p[1] = '.'; p += 2;
         prec -= (size_t)(q - p); p = q; /* Account for digits already emitted. */
         /* Then emit chunks of 9 digits (this may emit 8 digits too many). */
-        for (i = ndhi; (int32_t)prec > 0 && i != ndlo; prec -= 9) {
+        for (i = ndhi; (mag_i32_t)prec > 0 && i != ndlo; prec -= 9) {
           i = (i - 1) & 0x3f;
           p = mag_wuint9(p, nd[i]);
         }
         if ((sf & MAG_FMT_T_FP_F) && !(sf & MAG_FMT_F_ALT)) {
           /* %g (and not %#g) - strip trailing zeroes. */
-          p += (int32_t)prec & ((int32_t)prec >> 31);
+          p += (mag_i32_t)prec & ((mag_i32_t)prec >> 31);
           while (p[-1] == '0') p--;
           if (p[-1] == '.') p--;
         } else {
           /* %e (or %#g) - emit trailing zeroes. */
-          while ((int32_t)prec > 0) { *p++ = '0'; prec--; }
-          p += (int32_t)prec;
+          while ((mag_i32_t)prec > 0) { *p++ = '0'; prec--; }
+          p += (mag_i32_t)prec;
         }
       } else {
         p++;
@@ -586,7 +586,7 @@ char *mag_fmt_e11m52(char *p, double n, mag_format_flags_t sf) {
       p = mag_wint(p, nde);
     } else {
       /* %f (or, shortly, %g in %f style) */
-      if (prec < (size_t)(0x3f & -(int32_t)ndlo) * 9) {
+      if (prec < (size_t)(0x3f & -(mag_i32_t)ndlo) * 9) {
         /* Precision is sufficiently low as to maybe require rounding. */
         ndhi = nd_add_m10e(nd, ndhi, 5, 0 - prec - 1);
       }
@@ -596,7 +596,7 @@ char *mag_fmt_e11m52(char *p, double n, mag_format_flags_t sf) {
         if (ndlo) {
           /* nd has a fractional part; we need to look at its digits. */
           char tail[9];
-          uint32_t maxprec = (64 - ndlo) * 9;
+          mag_u32_t maxprec = (64 - ndlo) * 9;
           if (prec >= maxprec) prec = maxprec;
           else ndlo = 64 - (prec + 8) / 9;
           i = prec - ((63 - ndlo) * 9);
@@ -631,20 +631,20 @@ char *mag_fmt_e11m52(char *p, double n, mag_format_flags_t sf) {
         /* Emit fractional part. */
         *p++ = '.';
         /* Emit chunks of 9 digits (this may emit 8 digits too many). */
-        while ((int32_t)prec > 0 && i != ndlo) {
+        while ((mag_i32_t)prec > 0 && i != ndlo) {
           i = (i - 1) & 0x3f;
           p = mag_wuint9(p, nd[i]);
           prec -= 9;
         }
         if ((sf & MAG_FMT_T_FP_E) && !(sf & MAG_FMT_F_ALT)) {
           /* %g (and not %#g) - strip trailing zeroes. */
-          p += (int32_t)prec & ((int32_t)prec >> 31);
+          p += (mag_i32_t)prec & ((mag_i32_t)prec >> 31);
           while (p[-1] == '0') p--;
           if (p[-1] == '.') p--;
         } else {
           /* %f (or %#g) - emit trailing zeroes. */
-          while ((int32_t)prec > 0) { *p++ = '0'; prec--; }
-          p += (int32_t)prec;
+          while ((mag_i32_t)prec > 0) { *p++ = '0'; prec--; }
+          p += (mag_i32_t)prec;
         }
       }
     }
@@ -668,17 +668,17 @@ typedef struct mag_tensor_format_context_t {
   const void *buf;
   mag_dtype_t dtype;
   const mag_coords_iter_t *iter;
-  int64_t idx[MAG_MAX_DIMS];
-  int64_t head;
-  int64_t tail;
+  mag_i64_t idx[MAG_MAX_DIMS];
+  mag_i64_t head;
+  mag_i64_t tail;
   size_t pad;
   size_t linewidth;
   size_t col;
   mag_fmt_state_t state;     /* MAG_FMT_STATE_* bit flags */
-  mag_format_flags_t fflags; /* fixed/scientific float format flags (carries the precision) */
+  mag_format_flags_t fflags; /* fixed/scientific mag_f32_t format flags (carries the precision) */
   size_t width;              /* uniform cell width across the whole tensor */
-  double max_abs;
-  double min_abs;
+  mag_f64_t max_abs;
+  mag_f64_t min_abs;
 } mag_tensor_format_context_t;
 
 static void mag_fmt_putc(mag_tensor_format_context_t *fmt, char c) {
@@ -687,41 +687,41 @@ static void mag_fmt_putc(mag_tensor_format_context_t *fmt, char c) {
   else ++fmt->col;
 }
 
-static void mag_fmt_indent(mag_tensor_format_context_t *fmt, int depth) {
+static void mag_fmt_indent(mag_tensor_format_context_t *fmt, mag_i32_t depth) {
   for (size_t i=0; i < fmt->pad; ++i) mag_fmt_putc(fmt, ' ');
-  for (int i=0; i <= depth; ++i) mag_fmt_putc(fmt, ' ');
+  for (mag_i32_t i=0; i <= depth; ++i) mag_fmt_putc(fmt, ' ');
 }
 
-static char *mag_fmt_scalar(char (*fmt)[MAG_FMT_BUF_MAX], const void *buf, int64_t i, mag_dtype_t type) {
-  int64_t nb = (int64_t)mag_type_trait(type)->size;
-  const void *val = (const uint8_t *)buf + i*nb; /* Pointer to the value */
+static char *mag_fmt_scalar(char (*fmt)[MAG_FMT_BUF_MAX], const void *buf, mag_i64_t i, mag_dtype_t type) {
+  mag_i64_t nb = (mag_i64_t)mag_type_trait(type)->size;
+  const void *val = (const mag_u8_t *)buf + i*nb; /* Pointer to the value */
   if (type == MAG_DTYPE_BOOLEAN) {
-    int n = snprintf(*fmt, sizeof(*fmt), "%s", *(const uint8_t *)val ? "True" : "False");
+    mag_i32_t n = snprintf(*fmt, sizeof(*fmt), "%s", *(const mag_u8_t *)val ? "True" : "False");
     return *fmt + n;
   }
   switch (type) {
-    case MAG_DTYPE_FLOAT32: return mag_fmt_e11m52(*fmt, *(const float *)val, MAG_FMT_G5);
+    case MAG_DTYPE_FLOAT32: return mag_fmt_e11m52(*fmt, *(const mag_f32_t *)val, MAG_FMT_G5);
     case MAG_DTYPE_FLOAT16: return mag_fmt_e11m52(*fmt, mag_float16_to_float32_soft_fp(*(const mag_float16_t *)val), MAG_FMT_G5);
     case MAG_DTYPE_BFLOAT16: return mag_fmt_e11m52(*fmt, mag_bfloat16_to_float32_soft_fp(*(const mag_bfloat16_t *)val), MAG_FMT_G5);
     case MAG_DTYPE_FLOAT8_E4M3FN: return mag_fmt_e11m52(*fmt, mag_float8_e4m3fn_to_float32_soft_fp(*(const mag_float8_e4m3fn_t *)val), MAG_FMT_G5);
-    case MAG_DTYPE_UINT8: return mag_fmt_uint64(*fmt, *(const uint8_t *)val);
-    case MAG_DTYPE_INT8: return mag_fmt_int64(*fmt, *(const int8_t *)val);
-    case MAG_DTYPE_UINT16: return mag_fmt_uint64(*fmt, *(const uint16_t *)val);
-    case MAG_DTYPE_INT16: return mag_fmt_int64(*fmt, *(const int16_t *)val);
-    case MAG_DTYPE_UINT32: return mag_fmt_uint64(*fmt, *(const uint32_t *)val);
-    case MAG_DTYPE_INT32: return mag_fmt_int64(*fmt, *(const int32_t *)val);
-    case MAG_DTYPE_UINT64: return mag_fmt_uint64(*fmt, *(const uint64_t *)val);
-    case MAG_DTYPE_INT64: return mag_fmt_int64(*fmt, *(const int64_t *)val);
+    case MAG_DTYPE_UINT8: return mag_fmt_uint64(*fmt, *(const mag_u8_t *)val);
+    case MAG_DTYPE_INT8: return mag_fmt_int64(*fmt, *(const mag_i8_t *)val);
+    case MAG_DTYPE_UINT16: return mag_fmt_uint64(*fmt, *(const mag_u16_t *)val);
+    case MAG_DTYPE_INT16: return mag_fmt_int64(*fmt, *(const mag_i16_t *)val);
+    case MAG_DTYPE_UINT32: return mag_fmt_uint64(*fmt, *(const mag_u32_t *)val);
+    case MAG_DTYPE_INT32: return mag_fmt_int64(*fmt, *(const mag_i32_t *)val);
+    case MAG_DTYPE_UINT64: return mag_fmt_uint64(*fmt, *(const mag_u64_t *)val);
+    case MAG_DTYPE_INT64: return mag_fmt_int64(*fmt, *(const mag_i64_t *)val);
     default: mag_panic("fmt: unknown dtype %d.", type);
   }
 }
 
-/* Decode a single floating-point element to double (widening soft-float types). */
-static double mag_tensor_scalar_f64(const void *buf, int64_t i, mag_dtype_t type) {
-  int64_t nb = (int64_t)mag_type_trait(type)->size;
-  const void *val = (const uint8_t *)buf + i*nb;
+/* Decode a single floating-point element to mag_f64_t (widening soft-mag_f32_t types). */
+static mag_f64_t mag_tensor_scalar_f64(const void *buf, mag_i64_t i, mag_dtype_t type) {
+  mag_i64_t nb = (mag_i64_t)mag_type_trait(type)->size;
+  const void *val = (const mag_u8_t *)buf + i*nb;
   switch (type) {
-    case MAG_DTYPE_FLOAT32: return *(const float *)val;
+    case MAG_DTYPE_FLOAT32: return *(const mag_f32_t *)val;
     case MAG_DTYPE_FLOAT16: return mag_float16_to_float32_soft_fp(*(const mag_float16_t *)val);
     case MAG_DTYPE_BFLOAT16: return mag_bfloat16_to_float32_soft_fp(*(const mag_bfloat16_t *)val);
     case MAG_DTYPE_FLOAT8_E4M3FN: return mag_float8_e4m3fn_to_float32_soft_fp(*(const mag_float8_e4m3fn_t *)val);
@@ -729,9 +729,9 @@ static double mag_tensor_scalar_f64(const void *buf, int64_t i, mag_dtype_t type
   }
 }
 
-static char *mag_fmt_tensor_scalar(const mag_tensor_format_context_t *fmt, char (*out)[MAG_FMT_BUF_MAX], int64_t off) {
+static char *mag_fmt_tensor_scalar(const mag_tensor_format_context_t *fmt, char (*out)[MAG_FMT_BUF_MAX], mag_i64_t off) {
   if (!(fmt->state & MAG_FMT_STATE_FLT)) return mag_fmt_scalar(out, fmt->buf, off, fmt->dtype);
-  double v = mag_tensor_scalar_f64(fmt->buf, off, fmt->dtype);
+  mag_f64_t v = mag_tensor_scalar_f64(fmt->buf, off, fmt->dtype);
   if (mag_unlikely(!isfinite(v))) return mag_fmt_e11m52(*out, v, MAG_FMT_F); /* nan / inf / -inf */
   if (fmt->state & MAG_FMT_STATE_INT_MODE) {
     char *e = mag_fmt_e11m52(*out, v, MAG_FMT_F | MAG_FMT_PREC0); /* "%.0f" */
@@ -742,63 +742,63 @@ static char *mag_fmt_tensor_scalar(const mag_tensor_format_context_t *fmt, char 
 }
 
 /* Fold one finite element into the display-plan statistics. */
-static void mag_fmt_scan_value(mag_tensor_format_context_t *fmt, int64_t off) {
-  double v = mag_tensor_scalar_f64(fmt->buf, off, fmt->dtype);
+static void mag_fmt_scan_value(mag_tensor_format_context_t *fmt, mag_i64_t off) {
+  mag_f64_t v = mag_tensor_scalar_f64(fmt->buf, off, fmt->dtype);
   if (!isfinite(v)) return; /* nan/inf don't constrain precision/scale */
   fmt->state|=MAG_FMT_STATE_ANY_FINITE;
-  double a = v < 0.0 ? -v : v;
+  mag_f64_t a = v < 0.0 ? -v : v;
   if (a != 0.0) {
     if (a > fmt->max_abs) fmt->max_abs = a;
     if (fmt->min_abs == 0.0 || a < fmt->min_abs) fmt->min_abs = a;
   }
-  bool is_int = a >= 9007199254740992.0 || v == (double)(int64_t)v; /* Beyond 2^53 every representable double is already integral. */
+  bool is_int = a >= 9007199254740992.0 || v == (mag_f64_t)(mag_i64_t)v; /* Beyond 2^53 every representable mag_f64_t is already integral. */
   if (!is_int) fmt->state&=~MAG_FMT_STATE_ALL_INT;
 }
 
 static void mag_fmt_visible_span(
-  int64_t dim,
-  int64_t head,
-  int64_t tail,
+  mag_i64_t dim,
+  mag_i64_t head,
+  mag_i64_t tail,
   bool trunc,
-  int64_t *out_head,
-  int64_t *out_tail,
+  mag_i64_t *out_head,
+  mag_i64_t *out_tail,
   bool *out_ellipsis,
-  int64_t *out_total
+  mag_i64_t *out_total
 ) {
   if (!trunc || head+tail >= dim) { head = dim; tail = 0; }
   bool use_ellipsis = head+tail < dim;
-  int64_t tails = use_ellipsis ? tail : 0;
+  mag_i64_t tails = use_ellipsis ? tail : 0;
   *out_head = head;
   *out_tail = tails;
   *out_ellipsis = use_ellipsis;
   *out_total = head + tails + !!use_ellipsis;
 }
 
-static bool mag_fmt_visible_is_ellipsis(int64_t k, int64_t head, bool use_ellipsis) { return use_ellipsis && k == head; }
-static int64_t mag_fmt_visible_index(int64_t k, int64_t dim, int64_t head, int64_t tail, bool use_ellipsis) {
+static bool mag_fmt_visible_is_ellipsis(mag_i64_t k, mag_i64_t head, bool use_ellipsis) { return use_ellipsis && k == head; }
+static mag_i64_t mag_fmt_visible_index(mag_i64_t k, mag_i64_t dim, mag_i64_t head, mag_i64_t tail, bool use_ellipsis) {
   return k < head ? k : dim - tail + (k - head - (use_ellipsis ? 1 : 0));
 }
 
 static bool mag_fmt_lastdim_elem(
   mag_tensor_format_context_t *fmt,
-  int depth,
-  int64_t k,
-  int64_t heads,
-  int64_t tails,
-  int64_t dim_size,
+  mag_i32_t depth,
+  mag_i64_t k,
+  mag_i64_t heads,
+  mag_i64_t tails,
+  mag_i64_t dim_size,
   bool use_ellipsis,
   char (*tmp)[MAG_FMT_BUF_MAX],
   bool *out_ellipsis,
   size_t *out_elen
 );
 
-static void mag_tensor_fmt_scan_stats(mag_tensor_format_context_t *fmt, int depth) {
+static void mag_tensor_fmt_scan_stats(mag_tensor_format_context_t *fmt, mag_i32_t depth) {
   const mag_coords_iter_t *iter = fmt->iter;
-  int64_t dim = iter->shape[depth];
-  int64_t head, tails, total;
+  mag_i64_t dim = iter->shape[depth];
+  mag_i64_t head, tails, total;
   bool use_ellipsis;
   mag_fmt_visible_span(dim, fmt->head, fmt->tail, fmt->state & MAG_FMT_STATE_TRUNC, &head, &tails, &use_ellipsis, &total);
-  for (int64_t k=0; k < total; ++k) {
+  for (mag_i64_t k=0; k < total; ++k) {
     if (mag_fmt_visible_is_ellipsis(k, head, use_ellipsis)) continue; /* ellipsis carries no value */
     fmt->idx[depth] = mag_fmt_visible_index(k, dim, head, tails, use_ellipsis);
     if (depth == iter->rank - 1) mag_fmt_scan_value(fmt, mag_coords_iter_offset_at(iter, fmt->idx));
@@ -806,15 +806,15 @@ static void mag_tensor_fmt_scan_stats(mag_tensor_format_context_t *fmt, int dept
   }
 }
 
-static void mag_tensor_fmt_scan_width(mag_tensor_format_context_t *fmt, int depth) {
+static void mag_tensor_fmt_scan_width(mag_tensor_format_context_t *fmt, mag_i32_t depth) {
   const mag_coords_iter_t *iter = fmt->iter;
-  int64_t dim = iter->shape[depth];
-  int64_t head, tails, total;
+  mag_i64_t dim = iter->shape[depth];
+  mag_i64_t head, tails, total;
   bool use_ellipsis;
   mag_fmt_visible_span(dim, fmt->head, fmt->tail, fmt->state & MAG_FMT_STATE_TRUNC, &head, &tails, &use_ellipsis, &total);
   if (depth == iter->rank - 1) {
     char tmp[MAG_FMT_BUF_MAX];
-    for (int64_t k=0; k < total; ++k) {
+    for (mag_i64_t k=0; k < total; ++k) {
       bool ellipsis;
       size_t elen = 0;
       if (mag_fmt_lastdim_elem(fmt, depth, k, head, tails, dim, use_ellipsis, &tmp, &ellipsis, &elen))
@@ -822,7 +822,7 @@ static void mag_tensor_fmt_scan_width(mag_tensor_format_context_t *fmt, int dept
     }
     return;
   }
-  for (int64_t k=0; k < total; ++k) {
+  for (mag_i64_t k=0; k < total; ++k) {
     if (mag_fmt_visible_is_ellipsis(k, head, use_ellipsis)) continue;
     fmt->idx[depth] = mag_fmt_visible_index(k, dim, head, tails, use_ellipsis);
     mag_tensor_fmt_scan_width(fmt, depth + 1);
@@ -831,11 +831,11 @@ static void mag_tensor_fmt_scan_width(mag_tensor_format_context_t *fmt, int dept
 
 static bool mag_fmt_lastdim_elem(
   mag_tensor_format_context_t *fmt,
-  int depth,
-  int64_t k,
-  int64_t heads,
-  int64_t tails,
-  int64_t dim_size,
+  mag_i32_t depth,
+  mag_i64_t k,
+  mag_i64_t heads,
+  mag_i64_t tails,
+  mag_i64_t dim_size,
   bool use_ellipsis,
   char (*tmp)[MAG_FMT_BUF_MAX],
   bool *out_ellipsis,
@@ -849,7 +849,7 @@ static bool mag_fmt_lastdim_elem(
     return true;
   }
   fmt->idx[depth] = mag_fmt_visible_index(k, dim_size, heads, tails, use_ellipsis);
-  int64_t off = mag_coords_iter_offset_at(iter, fmt->idx);
+  mag_i64_t off = mag_coords_iter_offset_at(iter, fmt->idx);
   char *e = mag_fmt_tensor_scalar(fmt, tmp, off);
   if (mag_unlikely(!e)) return false;
   ptrdiff_t len = e-*tmp;
@@ -861,25 +861,25 @@ static bool mag_fmt_lastdim_elem(
   return true;
 }
 
-static void mag_tensor_fmt_recursive(mag_tensor_format_context_t *fmt, int depth) {
+static void mag_tensor_fmt_recursive(mag_tensor_format_context_t *fmt, mag_i32_t depth) {
   const mag_coords_iter_t *iter = fmt->iter;
   char tmp[MAG_FMT_BUF_MAX];
   if (depth == iter->rank) { /* scalar leaf */
-    int64_t off = mag_coords_iter_offset_at(iter, fmt->idx);
+    mag_i64_t off = mag_coords_iter_offset_at(iter, fmt->idx);
     char *e = mag_fmt_tensor_scalar(fmt, &tmp, off);
     if (mag_unlikely(!e)) return;
     ptrdiff_t len = e - tmp;
     for (ptrdiff_t i=0; i < len; ++i) mag_fmt_putc(fmt, tmp[i]); /* keep fmt->col in sync */
     return;
   }
-  int64_t dim = iter->shape[depth];
+  mag_i64_t dim = iter->shape[depth];
   bool last_dim = iter->rank - depth == 1;
-  int64_t head, tails, total;
+  mag_i64_t head, tails, total;
   bool use_ellipsis;
   mag_fmt_visible_span(dim, fmt->head, fmt->tail, fmt->state & MAG_FMT_STATE_TRUNC, &head, &tails, &use_ellipsis, &total);
   mag_fmt_putc(fmt, '[');
   if (last_dim) {
-    for (int64_t k=0; k < total; ++k) {
+    for (mag_i64_t k=0; k < total; ++k) {
       bool ellipsis;
       size_t elen = 0;
       if (mag_unlikely(!mag_fmt_lastdim_elem(fmt, depth, k, head, tails, dim, use_ellipsis, &tmp, &ellipsis, &elen)))
@@ -906,7 +906,7 @@ static void mag_tensor_fmt_recursive(mag_tensor_format_context_t *fmt, int depth
       }
     }
   } else {
-    for (int64_t k=0; k < total; ++k) {
+    for (mag_i64_t k=0; k < total; ++k) {
       if (mag_fmt_visible_is_ellipsis(k, head, use_ellipsis)) {
         mag_fmt_putc(fmt, '.');
         mag_fmt_putc(fmt, '.');
@@ -927,7 +927,7 @@ static void mag_tensor_fmt_recursive(mag_tensor_format_context_t *fmt, int depth
   mag_fmt_putc(fmt, ']');
 }
 
-const char *mag_tensor_to_string(mag_tensor_t *tensor, int64_t head, int64_t tail, int64_t threshold) {
+const char *mag_tensor_to_string(mag_tensor_t *tensor, mag_i64_t head, mag_i64_t tail, mag_i64_t threshold) {
   mag_error_t err = {0};
   mag_tensor_t *host = NULL;
   if (mag_iserr(mag_transfer(&err, &host, tensor, mag_device(CPU, 0)))) return NULL;

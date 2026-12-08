@@ -34,8 +34,8 @@
 #define ULF_WAKE_ALL 0x00000100
 #define ULF_WAKE_THREAD 0x00000200
 #define ULF_WAKE_ALLOW_NON_OWNER 0x00000400
-__attribute__((weak_import)) extern int __ulock_wait(uint32_t op, void *addr, uint64_t value, uint32_t timeout);
-__attribute__((weak_import)) extern int __ulock_wake(uint32_t op, void *addr, uint64_t value);
+__attribute__((weak_import)) extern mag_i32_t __ulock_wait(mag_u32_t op, void *addr, mag_u64_t value, mag_u32_t timeout);
+__attribute__((weak_import)) extern mag_i32_t __ulock_wake(mag_u32_t op, void *addr, mag_u64_t value);
 #elif defined(__linux__)
 #include <unistd.h>
 #include <pthread.h>
@@ -186,7 +186,7 @@ void mag_curr_thread_set_prio(mag_thread_prio_t prio) {
     mag_log_warn("Failed to set thread scheduling priority: %d", prio);
   }
 #else
-  int32_t policy = SCHED_OTHER;
+  mag_i32_t policy = SCHED_OTHER;
   struct sched_param p;
   switch (prio) {
   case MAG_THREAD_PRIO_NORMAL:
@@ -206,7 +206,7 @@ void mag_curr_thread_set_prio(mag_thread_prio_t prio) {
     policy = SCHED_FIFO;
     break;
   }
-  int stat = pthread_setschedparam(pthread_self(), policy, &p);
+  mag_i32_t stat = pthread_setschedparam(pthread_self(), policy, &p);
   if (mag_unlikely(stat)) {
     mag_log_warn("Failed to set thread scheduling priority: %d, error: %x", prio, stat);
   }
@@ -231,7 +231,7 @@ void mag_curr_thread_yield(void) {
 #endif
 }
 
-int mag_futex_wait(volatile mag_atomic32_t *addr, mag_atomic32_t expect) {
+mag_i32_t mag_futex_wait(volatile mag_atomic32_t *addr, mag_atomic32_t expect) {
 #ifdef __linux__
   return syscall(SYS_futex, addr, FUTEX_WAIT_PRIVATE, expect, NULL, NULL, 0);
 #elif defined(__APPLE__)
@@ -274,7 +274,7 @@ void mag_futex_wakeall(volatile mag_atomic32_t *addr) {
 }
 
 void mag_lock_acquire_internal(mag_lock_t *lock) {
-  for (uint32_t spin=0; spin < 64; ++spin) {
+  for (mag_u32_t spin=0; spin < 64; ++spin) {
     mag_atomic32_t expect = 0, desire = 1;
     if (mag_atomic32_compare_exchange_weak(&lock->state, &expect, &desire, MAG_MO_ACQUIRE, MAG_MO_RELAXED))
       return;

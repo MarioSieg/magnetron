@@ -13,8 +13,8 @@
 #include "mag_alloc.h"
 #include "mag_math.h"
 
-void mag_snap_hdr_encode(uint8_t *p, const mag_snap_decoded_hdr_t *hdr) {
-  uint8_t *delta = p;
+void mag_snap_hdr_encode(mag_u8_t *p, const mag_snap_decoded_hdr_t *hdr) {
+  mag_u8_t *delta = p;
   mag_snap_wu32(&delta, hdr->magic);
   mag_snap_wu32(&delta, hdr->version);
   mag_snap_wu32(&delta, hdr->aux);
@@ -30,8 +30,8 @@ struct mag_snapshot_stream_writer_t {
   char *path;
   char *tmp_path;
   FILE *F;
-  uint64_t blob_len;
-  uint64_t nb_emitted;
+  mag_u64_t blob_len;
+  mag_u64_t nb_emitted;
   bool is_closed;
   bool preserve_tmp;
 };
@@ -41,7 +41,7 @@ static bool mag_snap_write(mag_snapshot_stream_writer_t *w, const void *p, size_
 }
 
 static bool mag_snap_write_zero_pad(mag_snapshot_stream_writer_t *w, size_t nb) {
-  static const uint8_t zero_chunk[512] = {0};
+  static const mag_u8_t zero_chunk[512] = {0};
   while (nb) {
     size_t chunk = mag_vmin(nb, sizeof(zero_chunk));
     if (mag_unlikely(!mag_snap_write(w, zero_chunk, chunk))) return false;
@@ -56,8 +56,8 @@ mag_status_t mag_snapshot_stream_writer_open(
   mag_context_t *ctx,
   const char *filepath,
   const char *meta_document,
-  uint64_t meta_len,
-  uint64_t blob_len
+  mag_u64_t meta_len,
+  mag_u64_t blob_len
 ) {
   *writer = NULL;
   if (mag_unlikely(!(filepath && *filepath)))
@@ -68,8 +68,8 @@ mag_status_t mag_snapshot_stream_writer_open(
     return mag_set_error(err, MAG_ERR_PARAM, "snapshot: metadata length is %" PRIu64 " but the pointer is NULL.", meta_len);
   if (mag_unlikely(meta_len && !mag_snap_verify_meta_document(meta_document, meta_len)))
     return mag_set_error(err, MAG_ERR_PARAM, "snapshot: metadata must be NUL-free UTF-8.");
-  if (mag_unlikely(!blob_len || blob_len > (uint64_t)INT64_MAX))
-    return mag_set_error(err, MAG_ERR_PARAM, "snapshot: data section length must be within [1, %" PRIi64 "], but got %" PRIu64 ".", (int64_t)INT64_MAX, blob_len);
+  if (mag_unlikely(!blob_len || blob_len > (mag_u64_t)MAG_I64_MAX))
+    return mag_set_error(err, MAG_ERR_PARAM, "snapshot: data section length must be within [1, %" PRIi64 "], but got %" PRIu64 ".", (mag_i64_t)MAG_I64_MAX, blob_len);
   mag_snapshot_stream_writer_t *w = (*mag_try_alloc)(NULL, sizeof(*w), 0);
   if (mag_unlikely(!w)) return mag_set_error(err, MAG_ERR_OOM, "snapshot: failed to allocate the writer.");
   memset(w, 0, sizeof(*w));
@@ -103,7 +103,7 @@ mag_status_t mag_snapshot_stream_writer_open(
       .span = blob_len
     }
   };
-  uint8_t raw[MAG_SNAP_HDR_SIZE];
+  mag_u8_t raw[MAG_SNAP_HDR_SIZE];
   mag_snap_hdr_encode(raw, &hdr);
   if (mag_unlikely(!mag_snap_write(w, raw, sizeof(raw)))) { /* Write header */
     mag_snapshot_stream_writer_abort(w);
@@ -125,15 +125,15 @@ mag_status_t mag_snapshot_stream_writer_submit_blob(
   mag_error_t *err,
   mag_snapshot_stream_writer_t *writer,
   const void *blob,
-  uint64_t size
+  mag_u64_t size
 ) {
   if (mag_unlikely(!writer || writer->is_closed || !writer->F))
     return mag_set_error(err, MAG_ERR_STATE, "snapshot: the writer is closed.");
   if (!size) return MAG_OK;
   if (mag_unlikely(!blob))
     return mag_set_error(err, MAG_ERR_PARAM, "snapshot: chunk is NULL but %" PRIu64 " bytes were promised.", size);
-  uint64_t pad = mag_align_up(writer->nb_emitted, MAG_SNAP_TENSOR_BLOB_ALIGN)-writer->nb_emitted;
-  uint64_t remaining = writer->blob_len-writer->nb_emitted;
+  mag_u64_t pad = mag_align_up(writer->nb_emitted, MAG_SNAP_TENSOR_BLOB_ALIGN)-writer->nb_emitted;
+  mag_u64_t remaining = writer->blob_len-writer->nb_emitted;
   if (mag_unlikely(pad > remaining || size > remaining-pad)) /* Split to stay clear of overflow */
     return mag_set_error(err, MAG_ERR_PARAM, "snapshot: '%s' received %" PRIu64 " bytes more than the %" PRIu64 " it declared (%" PRIu64 " of which is alignment padding).", writer->path, pad+size-remaining, writer->blob_len, pad);
   if (mag_unlikely(pad && !mag_snap_write_zero_pad(writer, pad)))

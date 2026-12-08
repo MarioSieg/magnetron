@@ -17,10 +17,6 @@
 #include <core/mag_float16.h>
 #include <core/mag_bfloat16.h>
 
-#include <float.h>
-#include <string.h>
-#include <math.h>
-
 /*
 ** Platform guards template (:
 **
@@ -96,34 +92,34 @@ extern "C" {
   typedef __m128 mag_vf32_t;
   typedef __m128i mag_vi32_t;
 #else /* Scalar fallback path */
-  typedef uint32_t mag_vmask32_t;
-  typedef float mag_vf32_t;
-  typedef int32_t mag_vi32_t;
+  typedef mag_u32_t mag_vmask32_t;
+  typedef mag_f32_t mag_vf32_t;
+  typedef mag_i32_t mag_vi32_t;
   typedef mag_bfloat16_t mag_vbf16_t;
 #endif
 
-#define MAG_VF32_LANES ((int64_t)(sizeof(mag_vf32_t)/sizeof(float)))
+#define MAG_VF32_LANES ((mag_i64_t)(sizeof(mag_vf32_t)/sizeof(mag_f32_t)))
 #define MAG_VBF16_LANES (MAG_VF32_LANES<<1)
 
 #if defined(_MSC_VER)
-typedef uint16_t __fp16; /* MSVC does not support __fp16. */
+typedef mag_u16_t __fp16; /* MSVC does not support __fp16. */
 #ifdef __AVX2__ /*MSVC does not define FMA and F16C with AVX 2*/
 #define __FMA__ 1
 #define __F16C__ 1
 #endif
 #endif
 
-static MAG_AINLINE mag_float16_t mag_float32_to_float16(float x) {
+static MAG_AINLINE mag_float16_t mag_float32_to_float16(mag_f32_t x) {
 #ifdef __F16C__
 #ifdef _MSC_VER
-  return (mag_float16_t){(uint16_t)_mm_extract_epi16(_mm_cvtps_ph(_mm_set_ss(x), 0), 0)};
+  return (mag_float16_t){(mag_u16_t)_mm_extract_epi16(_mm_cvtps_ph(_mm_set_ss(x), 0), 0)};
 #else
   return (mag_float16_t){_cvtss_sh(x, 0)};
 #endif
 #elif defined(__ARM_NEON) && !defined(_MSC_VER)
   union {
     __fp16 f;
-    uint16_t u;
+    mag_u16_t u;
   } castor = {.f=(__fp16)x};
   return (mag_float16_t){castor.u};
 #else
@@ -131,7 +127,7 @@ static MAG_AINLINE mag_float16_t mag_float32_to_float16(float x) {
 #endif
 }
 
-static MAG_AINLINE float mag_float16_to_float32(mag_float16_t x) {
+static MAG_AINLINE mag_f32_t mag_float16_to_float32(mag_float16_t x) {
 #ifdef __F16C__
 #ifdef _MSC_VER
   return _mm_cvtss_f32(_mm_cvtph_ps(_mm_cvtsi32_si128(x.bits)));
@@ -141,7 +137,7 @@ static MAG_AINLINE float mag_float16_to_float32(mag_float16_t x) {
 #elif defined(__ARM_NEON) && !defined(_MSC_VER)
   union {
     __fp16 f;
-    uint16_t u;
+    mag_u16_t u;
   } castor = {.u=x.bits};
   return castor.f;
 #else
@@ -275,7 +271,7 @@ static MAG_AINLINE mag_vmask32_t mag_vmask32_andnot(mag_vmask32_t x, mag_vmask32
     return ~x&y;
   #endif
 }
-static MAG_AINLINE int mag_vmask32_any(mag_vmask32_t x) {
+static MAG_AINLINE mag_i32_t mag_vmask32_any(mag_vmask32_t x) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vmaxvq_u32(x) != 0;
   #elif defined(__AVX512F__)
@@ -285,18 +281,18 @@ static MAG_AINLINE int mag_vmask32_any(mag_vmask32_t x) {
   #elif defined(__SSE2__)
     return _mm_movemask_ps(_mm_castsi128_ps(x)) != 0;
   #elif defined(__loongarch_asx)
-    mag_alignas(32) uint32_t t[8];
+    mag_alignas(32) mag_u32_t t[8];
     __lasx_xvst(x, t, 0);
     return (t[0]|t[1]|t[2]|t[3]|t[4]|t[5]|t[6]|t[7]) != 0;
   #elif defined(__loongarch_sx)
-    mag_alignas(16) uint32_t t[4];
+    mag_alignas(16) mag_u32_t t[4];
     __lsx_vst(x, t, 0);
     return (t[0]|t[1]|t[2]|t[3]) != 0;
   #else
     return x != 0;
   #endif
 }
-static MAG_AINLINE int mag_vmask32_all(mag_vmask32_t x) {
+static MAG_AINLINE mag_i32_t mag_vmask32_all(mag_vmask32_t x) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vminvq_u32(x) == ~0u;
   #elif defined(__AVX512F__)
@@ -306,11 +302,11 @@ static MAG_AINLINE int mag_vmask32_all(mag_vmask32_t x) {
   #elif defined(__SSE2__)
     return _mm_movemask_ps(_mm_castsi128_ps(x)) == 0xf;
   #elif defined(__loongarch_asx)
-    mag_alignas(32) uint32_t t[8];
+    mag_alignas(32) mag_u32_t t[8];
     __lasx_xvst(x, t, 0);
     return (t[0]&t[1]&t[2]&t[3]&t[4]&t[5]&t[6]&t[7]) != 0;
   #elif defined(__loongarch_sx)
-    mag_alignas(16) uint32_t t[4];
+    mag_alignas(16) mag_u32_t t[4];
     __lsx_vst(x, t, 0);
     return (t[0]&t[1]&t[2]&t[3]) == ~0u;
   #else
@@ -334,7 +330,7 @@ static MAG_AINLINE mag_vf32_t mag_vf32_zero(void) {
     return 0.f;
   #endif
 }
-static MAG_AINLINE mag_vf32_t mag_vf32_splat(float x) {
+static MAG_AINLINE mag_vf32_t mag_vf32_splat(mag_f32_t x) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vdupq_n_f32(x);
   #elif defined(__AVX512F__)
@@ -344,18 +340,18 @@ static MAG_AINLINE mag_vf32_t mag_vf32_splat(float x) {
   #elif defined(__SSE2__)
     return _mm_set1_ps(x);
   #elif defined(__loongarch_asx)
-    uint32_t u32;
+    mag_u32_t u32;
     memcpy(&u32, &x, sizeof u32);
     return (__m256)__lasx_xvreplgr2vr_w(u32);
   #elif defined(__loongarch_sx)
-    uint32_t u32;
+    mag_u32_t u32;
     memcpy(&u32, &x, sizeof u32);
     return (__m128)__lsx_vreplgr2vr_w(u32);
   #else
     return x;
   #endif
 }
-static MAG_AINLINE mag_vf32_t mag_vf32_broadcast(const float *p) {
+static MAG_AINLINE mag_vf32_t mag_vf32_broadcast(const mag_f32_t *p) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vdupq_n_f32(*p);
   #elif defined(__AVX512F__)
@@ -372,7 +368,7 @@ static MAG_AINLINE mag_vf32_t mag_vf32_broadcast(const float *p) {
     return *p;
   #endif
 }
-static MAG_AINLINE mag_vf32_t mag_vf32_loada(const float *p) {
+static MAG_AINLINE mag_vf32_t mag_vf32_loada(const mag_f32_t *p) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vld1q_f32(p);
   #elif defined(__AVX512F__)
@@ -389,7 +385,7 @@ static MAG_AINLINE mag_vf32_t mag_vf32_loada(const float *p) {
     return *p;
   #endif
 }
-static MAG_AINLINE mag_vf32_t mag_vf32_loadu(const float *p) {
+static MAG_AINLINE mag_vf32_t mag_vf32_loadu(const mag_f32_t *p) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vld1q_f32(p);
   #elif defined(__AVX512F__)
@@ -406,10 +402,10 @@ static MAG_AINLINE mag_vf32_t mag_vf32_loadu(const float *p) {
     return *p;
   #endif
 }
-static MAG_AINLINE mag_vf32_t mag_vf32_loadu_masked(const float *p, int n) {
+static MAG_AINLINE mag_vf32_t mag_vf32_loadu_masked(const mag_f32_t *p, mag_i32_t n) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
-    mag_alignas(16) float tmp[4] = {0};
-    for (int i=0; i < n; ++i) tmp[i] = p[i];
+    mag_alignas(16) mag_f32_t tmp[4] = {0};
+    for (mag_i32_t i=0; i < n; ++i) tmp[i] = p[i];
     return vld1q_f32(tmp);
   #elif defined(__AVX512F__)
     return _mm512_maskz_loadu_ps((__mmask16)((1u<<n)-1u), p);
@@ -417,22 +413,22 @@ static MAG_AINLINE mag_vf32_t mag_vf32_loadu_masked(const float *p, int n) {
     __m256i m = _mm256_cmpgt_epi32(_mm256_set1_epi32(n), _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7));
     return _mm256_maskload_ps(p, m);
   #elif defined(__SSE2__)
-    mag_alignas(16) float tmp[4] = {0};
-    for (int i=0; i < n; ++i) tmp[i] = p[i];
+    mag_alignas(16) mag_f32_t tmp[4] = {0};
+    for (mag_i32_t i=0; i < n; ++i) tmp[i] = p[i];
     return _mm_load_ps(tmp);
   #elif defined(__loongarch_asx)
-    mag_alignas(32) float tmp[8] = {0};
-    for (int i=0; i < n; ++i) tmp[i] = p[i];
+    mag_alignas(32) mag_f32_t tmp[8] = {0};
+    for (mag_i32_t i=0; i < n; ++i) tmp[i] = p[i];
     return (__m256)__lasx_xvld(tmp, 0);
   #elif defined(__loongarch_sx)
-    mag_alignas(16) float tmp[4] = {0};
-    for (int i=0; i < n; ++i) tmp[i] = p[i];
+    mag_alignas(16) mag_f32_t tmp[4] = {0};
+    for (mag_i32_t i=0; i < n; ++i) tmp[i] = p[i];
     return (__m128)__lsx_vld(tmp, 0);
   #else
     return n ? *p : 0;
   #endif
 }
-static MAG_AINLINE void mag_vf32_storea(float *p, mag_vf32_t v) {
+static MAG_AINLINE void mag_vf32_storea(mag_f32_t *p, mag_vf32_t v) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     vst1q_f32(p, v);
   #elif defined(__AVX512F__)
@@ -449,7 +445,7 @@ static MAG_AINLINE void mag_vf32_storea(float *p, mag_vf32_t v) {
     *p = v;
   #endif
 }
-static MAG_AINLINE void mag_vf32_storeu(float *p, mag_vf32_t v) {
+static MAG_AINLINE void mag_vf32_storeu(mag_f32_t *p, mag_vf32_t v) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     vst1q_f32(p, v);
   #elif defined(__AVX512F__)
@@ -466,28 +462,28 @@ static MAG_AINLINE void mag_vf32_storeu(float *p, mag_vf32_t v) {
     *p = v;
   #endif
 }
-static MAG_AINLINE void mag_vf32_storeu_masked(float *p, mag_vf32_t v, int n) {
+static MAG_AINLINE void mag_vf32_storeu_masked(mag_f32_t *p, mag_vf32_t v, mag_i32_t n) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
-    mag_alignas(16) float tmp[4];
+    mag_alignas(16) mag_f32_t tmp[4];
     vst1q_f32(tmp, v);
-    for (int i=0; i < n; ++i) p[i] = tmp[i];
+    for (mag_i32_t i=0; i < n; ++i) p[i] = tmp[i];
   #elif defined(__AVX512F__)
     _mm512_mask_storeu_ps(p, (__mmask16)((1u<<n)-1u), v);
   #elif defined(__AVX2__)
     __m256i m = _mm256_cmpgt_epi32(_mm256_set1_epi32(n), _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7));
     _mm256_maskstore_ps(p, m, v);
   #elif defined(__SSE2__)
-    mag_alignas(16) float tmp[4];
+    mag_alignas(16) mag_f32_t tmp[4];
     _mm_store_ps(tmp, v);
-    for (int i=0; i < n; ++i) p[i] = tmp[i];
+    for (mag_i32_t i=0; i < n; ++i) p[i] = tmp[i];
   #elif defined(__loongarch_asx)
-    mag_alignas(32) float tmp[8];
+    mag_alignas(32) mag_f32_t tmp[8];
     __lasx_xvst((__m256i)v, tmp, 0);
-    for (int i=0; i < n; ++i) p[i] = tmp[i];
+    for (mag_i32_t i=0; i < n; ++i) p[i] = tmp[i];
   #elif defined(__loongarch_sx)
-    mag_alignas(16) float tmp[4];
+    mag_alignas(16) mag_f32_t tmp[4];
     __lsx_vst((__m128i)v, tmp, 0);
-    for (int i=0; i < n; ++i) p[i] = tmp[i];
+    for (mag_i32_t i=0; i < n; ++i) p[i] = tmp[i];
   #else
     if (n) *p = v;
   #endif
@@ -503,23 +499,23 @@ static MAG_AINLINE void mag_vf32_transpose(mag_vf32_t *v) {
     v[3] = vcombine_f32(vget_high_f32(t01.val[1]), vget_high_f32(t23.val[1]));
   #elif defined(__AVX512F__)
     __m512 t[16];
-    for (int i=0; i < 16; i += 2) {
+    for (mag_i32_t i=0; i < 16; i += 2) {
       t[i] = _mm512_unpacklo_ps(v[i], v[i+1]);
       t[i+1] = _mm512_unpackhi_ps(v[i], v[i+1]);
     }
-    for (int i=0; i < 16; i += 4) {
+    for (mag_i32_t i=0; i < 16; i += 4) {
       v[i] = _mm512_shuffle_ps(t[i], t[i+2], _MM_SHUFFLE(1, 0, 1, 0));
       v[i+1] = _mm512_shuffle_ps(t[i], t[i+2], _MM_SHUFFLE(3, 2, 3, 2));
       v[i+2] = _mm512_shuffle_ps(t[i+1], t[i+3], _MM_SHUFFLE(1, 0, 1, 0));
       v[i+3] = _mm512_shuffle_ps(t[i+1], t[i+3], _MM_SHUFFLE(3, 2, 3, 2));
     }
-    for (int i=0; i < 4; ++i) {
+    for (mag_i32_t i=0; i < 4; ++i) {
       t[i] = _mm512_shuffle_f32x4(v[i], v[i+4], 0x88);
       t[i+4] = _mm512_shuffle_f32x4(v[i], v[i+4], 0xdd);
       t[i+8] = _mm512_shuffle_f32x4(v[i+8], v[i+12], 0x88);
       t[i+12] = _mm512_shuffle_f32x4(v[i+8], v[i+12], 0xdd);
     }
-    for (int i=0; i < 4; ++i) {
+    for (mag_i32_t i=0; i < 4; ++i) {
       v[i] = _mm512_shuffle_f32x4(t[i], t[i+8], 0x88);
       v[i+8] = _mm512_shuffle_f32x4(t[i], t[i+8], 0xdd);
       v[i+4] = _mm512_shuffle_f32x4(t[i+4], t[i+12], 0x88);
@@ -527,30 +523,30 @@ static MAG_AINLINE void mag_vf32_transpose(mag_vf32_t *v) {
     }
   #elif defined(__AVX2__)
     __m256 t[8];
-    for (int i=0; i < 8; i += 2) {
+    for (mag_i32_t i=0; i < 8; i += 2) {
       t[i] = _mm256_unpacklo_ps(v[i], v[i+1]);
       t[i+1] = _mm256_unpackhi_ps(v[i], v[i+1]);
     }
-    for (int i=0; i < 8; i += 4) {
+    for (mag_i32_t i=0; i < 8; i += 4) {
       v[i] = _mm256_shuffle_ps(t[i], t[i+2], _MM_SHUFFLE(1, 0, 1, 0));
       v[i+1] = _mm256_shuffle_ps(t[i], t[i+2], _MM_SHUFFLE(3, 2, 3, 2));
       v[i+2] = _mm256_shuffle_ps(t[i+1], t[i+3], _MM_SHUFFLE(1, 0, 1, 0));
       v[i+3] = _mm256_shuffle_ps(t[i+1], t[i+3], _MM_SHUFFLE(3, 2, 3, 2));
     }
-    for (int i=0; i < 4; ++i) {
+    for (mag_i32_t i=0; i < 4; ++i) {
       t[i] = _mm256_permute2f128_ps(v[i], v[i+4], 0x20);
       t[i+4] = _mm256_permute2f128_ps(v[i], v[i+4], 0x31);
     }
-    for (int i=0; i < 8; ++i) v[i] = t[i];
+    for (mag_i32_t i=0; i < 8; ++i) v[i] = t[i];
   #elif defined(__SSE2__)
     _MM_TRANSPOSE4_PS(v[0], v[1], v[2], v[3]);
   #elif defined(__loongarch_asx) || defined(__loongarch_sx) /* TODO: native shuffles, generic through memory for now */
-    enum { L = sizeof(mag_vf32_t)/sizeof(float) };
-    mag_alignas(32) float m[L][L];
-    for (int i=0; i < L; ++i) mag_vf32_storea(m[i], v[i]);
-    for (int i=0; i < L; ++i) {
-      mag_alignas(32) float c[L];
-      for (int j=0; j < L; ++j) c[j] = m[j][i];
+    enum { L = sizeof(mag_vf32_t)/sizeof(mag_f32_t) };
+    mag_alignas(32) mag_f32_t m[L][L];
+    for (mag_i32_t i=0; i < L; ++i) mag_vf32_storea(m[i], v[i]);
+    for (mag_i32_t i=0; i < L; ++i) {
+      mag_alignas(32) mag_f32_t c[L];
+      for (mag_i32_t j=0; j < L; ++j) c[j] = m[j][i];
       v[i] = mag_vf32_loadu(c);
     }
   #else
@@ -694,10 +690,10 @@ static MAG_AINLINE mag_vf32_t mag_vf32_blend(mag_vmask32_t m, mag_vf32_t t, mag_
   #elif defined(__loongarch_sx)
     return (__m128)__lsx_vbitsel_v((__m128i)f, (__m128i)t, m);
   #else
-    uint32_t tb, fb;
+    mag_u32_t tb, fb;
     memcpy(&tb, &t, sizeof(tb));
     memcpy(&fb, &f, sizeof(fb));
-    uint32_t rb = ((m&tb)|(~m&fb));
+    mag_u32_t rb = ((m&tb)|(~m&fb));
     mag_vf32_t r;
     memcpy(&r, &rb, sizeof(r));
     return r;
@@ -855,7 +851,7 @@ static MAG_AINLINE mag_vf32_t mag_vf32_fnmadd(mag_vf32_t x, mag_vf32_t y, mag_vf
     return z - x*y;
   #endif
 }
-static MAG_AINLINE float mag_vf32_reduce_add(mag_vf32_t x) {
+static MAG_AINLINE mag_f32_t mag_vf32_reduce_add(mag_vf32_t x) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vaddvq_f32(x);
   #elif defined(__AVX512F__)
@@ -876,18 +872,18 @@ static MAG_AINLINE float mag_vf32_reduce_add(mag_vf32_t x) {
     x = _mm_add_ss(x, shuf);
     return _mm_cvtss_f32(x);
   #elif defined(__loongarch_asx)
-    mag_alignas(32) float t[8];
+    mag_alignas(32) mag_f32_t t[8];
     __lasx_xvst((__m256i)x, t, 0);
     return t[0]+t[1]+t[2]+t[3]+t[4]+t[5]+t[6]+t[7];
   #elif defined(__loongarch_sx)
-    mag_alignas(16) float t[4];
+    mag_alignas(16) mag_f32_t t[4];
     __lsx_vst((__m128i)x, t, 0);
     return t[0]+t[1]+t[2]+t[3];
   #else
     return x;
   #endif
 }
-static MAG_AINLINE float mag_vf32_reduce_min(mag_vf32_t x) {
+static MAG_AINLINE mag_f32_t mag_vf32_reduce_min(mag_vf32_t x) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vminvq_f32(x);
   #elif defined(__AVX512F__)
@@ -909,22 +905,22 @@ static MAG_AINLINE float mag_vf32_reduce_min(mag_vf32_t x) {
     x = _mm_min_ss(x, shuf);
     return _mm_cvtss_f32(x);
   #elif defined(__loongarch_asx)
-    mag_alignas(32) float t[8];
+    mag_alignas(32) mag_f32_t t[8];
     __lasx_xvst((__m256i)x, t, 0);
-    float a = mag_vmin(mag_vmin(t[0], t[1]), mag_vmin(t[2], t[3]));
-    float b = mag_vmin(mag_vmin(t[4], t[5]), mag_vmin(t[6], t[7]));
+    mag_f32_t a = mag_vmin(mag_vmin(t[0], t[1]), mag_vmin(t[2], t[3]));
+    mag_f32_t b = mag_vmin(mag_vmin(t[4], t[5]), mag_vmin(t[6], t[7]));
     return mag_vmin(a, b);
   #elif defined(__loongarch_sx)
-    mag_alignas(16) float t[4];
+    mag_alignas(16) mag_f32_t t[4];
     __lsx_vst((__m128i)x, t, 0);
-    float a = mag_vmin(t[0], t[1]);
-    float b = mag_vmin(t[2], t[3]);
+    mag_f32_t a = mag_vmin(t[0], t[1]);
+    mag_f32_t b = mag_vmin(t[2], t[3]);
     return mag_vmin(a, b);
   #else
     return x;
   #endif
 }
-static MAG_AINLINE float mag_vf32_reduce_max(mag_vf32_t x) {
+static MAG_AINLINE mag_f32_t mag_vf32_reduce_max(mag_vf32_t x) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vmaxvq_f32(x);
   #elif defined(__AVX512F__)
@@ -946,16 +942,16 @@ static MAG_AINLINE float mag_vf32_reduce_max(mag_vf32_t x) {
     x = _mm_max_ss(x, shuf);
     return _mm_cvtss_f32(x);
   #elif defined(__loongarch_asx)
-    mag_alignas(32) float t[8];
+    mag_alignas(32) mag_f32_t t[8];
     __lasx_xvst((__m256i)x, t, 0);
-    float a = mag_vmax(mag_vmax(t[0], t[1]), mag_vmax(t[2], t[3]));
-    float b = mag_vmax(mag_vmax(t[4], t[5]), mag_vmax(t[6], t[7]));
+    mag_f32_t a = mag_vmax(mag_vmax(t[0], t[1]), mag_vmax(t[2], t[3]));
+    mag_f32_t b = mag_vmax(mag_vmax(t[4], t[5]), mag_vmax(t[6], t[7]));
     return mag_vmax(a, b);
   #elif defined(__loongarch_sx)
-    mag_alignas(16) float t[4];
+    mag_alignas(16) mag_f32_t t[4];
     __lsx_vst((__m128i)x, t, 0);
-    float a = mag_vmax(t[0], t[1]);
-    float b = mag_vmax(t[2], t[3]);
+    mag_f32_t a = mag_vmax(t[0], t[1]);
+    mag_f32_t b = mag_vmax(t[2], t[3]);
     return mag_vmax(a, b);
   #else
     return x;
@@ -1011,7 +1007,7 @@ static MAG_AINLINE mag_vf32_t mag_vf32_rcp_refine_step(mag_vf32_t x, mag_vf32_t 
 #endif
 static MAG_AINLINE mag_vf32_t mag_vf32_rcp(mag_vf32_t x) {
   mag_vf32_t r = mag_vf32_rcp_approx(x);
-  for (int i=0; i < MAG_VF32_RCP_REFINE_STEPS; ++i) r = mag_vf32_rcp_refine_step(x, r);
+  for (mag_i32_t i=0; i < MAG_VF32_RCP_REFINE_STEPS; ++i) r = mag_vf32_rcp_refine_step(x, r);
   return r;
 }
 
@@ -1029,10 +1025,10 @@ static MAG_AINLINE mag_vf32_t mag_vf32_and(mag_vf32_t x, mag_vf32_t y) {
   #elif defined(__loongarch_sx)
     return (__m128)__lsx_vand_v((__m128i)x, (__m128i)y);
   #else
-    uint32_t xb, yb;
+    mag_u32_t xb, yb;
     memcpy(&xb, &x, sizeof(xb));
     memcpy(&yb, &y, sizeof(yb));
-    uint32_t rb = xb&yb;
+    mag_u32_t rb = xb&yb;
     mag_vf32_t r;
     memcpy(&r, &rb, sizeof(rb));
     return r;
@@ -1069,10 +1065,10 @@ static MAG_AINLINE mag_vf32_t mag_vf32_or(mag_vf32_t x, mag_vf32_t y) {
   #elif defined(__loongarch_sx)
     return (__m128)__lsx_vor_v((__m128i)x, (__m128i)y);
   #else
-    uint32_t xb, yb;
+    mag_u32_t xb, yb;
     memcpy(&xb, &x, sizeof(xb));
     memcpy(&yb, &y, sizeof(yb));
-    uint32_t rb = xb|yb;
+    mag_u32_t rb = xb|yb;
     mag_vf32_t r;
     memcpy(&r, &rb, sizeof(rb));
     return r;
@@ -1092,10 +1088,10 @@ static MAG_AINLINE mag_vf32_t mag_vf32_xor(mag_vf32_t x, mag_vf32_t y) {
   #elif defined(__loongarch_sx)
     return (__m128)__lsx_vxor_v((__m128i)x, (__m128i)y);
   #else
-    uint32_t xb, yb;
+    mag_u32_t xb, yb;
     memcpy(&xb, &x, sizeof(xb));
     memcpy(&yb, &y, sizeof(yb));
-    uint32_t rb = xb^yb;
+    mag_u32_t rb = xb^yb;
     mag_vf32_t r;
     memcpy(&r, &rb, sizeof(rb));
     return r;
@@ -1116,7 +1112,7 @@ static MAG_AINLINE mag_vf32_t mag_vf32_not(mag_vf32_t x) {
   #elif defined(__loongarch_sx)
     return (__m128)__lsx_vxor_v((__m128i)x, __lsx_vreplgr2vr_w(-1));
   #else
-    uint32_t xb;
+    mag_u32_t xb;
     memcpy(&xb, &x, sizeof(xb));
     xb = ~xb;
     mag_vf32_t r;
@@ -1138,10 +1134,10 @@ static MAG_AINLINE mag_vf32_t mag_vf32_andnot(mag_vf32_t x, mag_vf32_t y) {
   #elif defined(__loongarch_sx)
     return (__m128)__lsx_vandn_v((__m128i)x, (__m128i)y);
   #else
-    uint32_t xb, yb;
+    mag_u32_t xb, yb;
     memcpy(&xb, &x, sizeof(xb));
     memcpy(&yb, &y, sizeof(yb));
-    uint32_t rb = ~xb&yb;
+    mag_u32_t rb = ~xb&yb;
     mag_vf32_t r;
     memcpy(&r, &rb, sizeof(rb));
     return r;
@@ -1154,30 +1150,30 @@ static MAG_AINLINE mag_vf32_t mag_vf32_loadu_f16(const mag_float16_t *p) {
   #elif defined(__AVX512F__) && defined(__F16C__)
     return _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i *)p));
   #elif defined(__AVX512F__)
-    mag_alignas(64) float tmp[16];
-    for (int i=0; i < 16; ++i)
+    mag_alignas(64) mag_f32_t tmp[16];
+    for (mag_i32_t i=0; i < 16; ++i)
       tmp[i] = mag_float16_to_float32(p[i]);
     return _mm512_load_ps(tmp);
   #elif defined(__AVX2__) && defined(__F16C__)
     return _mm256_cvtph_ps(_mm_loadu_si128((const __m128i *)p));
   #elif defined(__AVX2__)
-    mag_alignas(32) float tmp[8];
-    for (int i=0; i < 8; ++i)
+    mag_alignas(32) mag_f32_t tmp[8];
+    for (mag_i32_t i=0; i < 8; ++i)
       tmp[i] = mag_float16_to_float32(p[i]);
     return _mm256_load_ps(tmp);
   #elif defined(__SSE2__)
-    mag_alignas(16) float tmp[4];
-    for (int i=0; i < 4; ++i)
+    mag_alignas(16) mag_f32_t tmp[4];
+    for (mag_i32_t i=0; i < 4; ++i)
       tmp[i] = mag_float16_to_float32(p[i]);
     return _mm_load_ps(tmp);
   #elif defined(__loongarch_asx)
-    mag_alignas(32) float tmp[8];
-    for (int i=0; i < 8; ++i)
+    mag_alignas(32) mag_f32_t tmp[8];
+    for (mag_i32_t i=0; i < 8; ++i)
       tmp[i] = mag_float16_to_float32(p[i]);
     return (__m256)__lasx_xvld(tmp, 0);
   #elif defined(__loongarch_sx)
-    mag_alignas(16) float tmp[4];
-    for (int i=0; i < 4; ++i)
+    mag_alignas(16) mag_f32_t tmp[4];
+    for (mag_i32_t i=0; i < 4; ++i)
       tmp[i] = mag_float16_to_float32(p[i]);
     return (__m128)__lsx_vld(tmp, 0);
   #else
@@ -1191,47 +1187,47 @@ static MAG_AINLINE void mag_vf32_storeu_f16(mag_float16_t *p, mag_vf32_t v) {
   #elif defined(__AVX512F__) && defined(__F16C__)
     _mm256_storeu_si256((__m256i *)p, _mm512_cvtps_ph(v, _MM_FROUND_TO_NEAREST_INT|_MM_FROUND_NO_EXC));
   #elif defined(__AVX512F__)
-    mag_alignas(64) float tmp[16];
+    mag_alignas(64) mag_f32_t tmp[16];
     _mm512_store_ps(tmp, v);
-    for (int i=0; i < 16; ++i)
+    for (mag_i32_t i=0; i < 16; ++i)
       p[i] = mag_float32_to_float16(tmp[i]);
   #elif defined(__AVX2__) && defined(__F16C__)
     _mm_storeu_si128((__m128i *)p, _mm256_cvtps_ph(v, _MM_FROUND_TO_NEAREST_INT|_MM_FROUND_NO_EXC));
   #elif defined(__AVX2__)
-    mag_alignas(32) float tmp[8];
+    mag_alignas(32) mag_f32_t tmp[8];
     _mm256_store_ps(tmp, v);
-    for (int i=0; i < 8; ++i)
+    for (mag_i32_t i=0; i < 8; ++i)
       p[i] = mag_float32_to_float16(tmp[i]);
   #elif defined(__SSE2__)
-    mag_alignas(16) float tmp[4];
+    mag_alignas(16) mag_f32_t tmp[4];
     _mm_store_ps(tmp, v);
-    for (int i=0; i < 4; ++i)
+    for (mag_i32_t i=0; i < 4; ++i)
       p[i] = mag_float32_to_float16(tmp[i]);
   #elif defined(__loongarch_asx)
-    mag_alignas(32) float tmp[8];
+    mag_alignas(32) mag_f32_t tmp[8];
     __lasx_xvst((__m256i)v, tmp, 0);
-    for (int i=0; i < 8; ++i)
+    for (mag_i32_t i=0; i < 8; ++i)
       p[i] = mag_float32_to_float16(tmp[i]);
   #elif defined(__loongarch_sx)
-    mag_alignas(16) float tmp[4];
+    mag_alignas(16) mag_f32_t tmp[4];
     __lsx_vst((__m128i)v, tmp, 0);
-    for (int i=0; i < 4; ++i)
+    for (mag_i32_t i=0; i < 4; ++i)
       p[i] = mag_float32_to_float16(tmp[i]);
   #else
     *p = mag_float32_to_float16(v);
   #endif
 }
 
-static MAG_AINLINE void mag_vf32_storeu_masked_f16(mag_float16_t *p, mag_vf32_t v, int n) {
+static MAG_AINLINE void mag_vf32_storeu_masked_f16(mag_float16_t *p, mag_vf32_t v, mag_i32_t n) {
   #if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__) && defined(__F16C__)
     _mm256_mask_storeu_epi16(p, (__mmask16)((1u<<n)-1u), _mm512_cvtps_ph(v, _MM_FROUND_TO_NEAREST_INT|_MM_FROUND_NO_EXC));
   #else
     mag_float16_t tmp[MAG_VF32_LANES];
     mag_vf32_storeu_f16(tmp, v);
-    for (int i=0; i < n; ++i) p[i] = tmp[i];
+    for (mag_i32_t i=0; i < n; ++i) p[i] = tmp[i];
   #endif
 }
-static MAG_AINLINE mag_vf32_t mag_vf32_loadu_masked_f16(const mag_float16_t *p, int n) {
+static MAG_AINLINE mag_vf32_t mag_vf32_loadu_masked_f16(const mag_float16_t *p, mag_i32_t n) {
   #if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__) && defined(__F16C__)
     return _mm512_cvtph_ps(_mm256_maskz_loadu_epi16((__mmask16)((1u<<n)-1u), p));
   #else
@@ -1244,7 +1240,7 @@ static MAG_AINLINE mag_vf32_t mag_vf32_loadu_masked_f16(const mag_float16_t *p, 
 
 static MAG_AINLINE mag_vf32_t mag_vf32_loadu_bf16(const mag_bfloat16_t *p) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
-    uint16x4_t h = vld1_u16((const uint16_t *)p);
+    uint16x4_t h = vld1_u16((const mag_u16_t *)p);
     uint32x4_t u = vshll_n_u16(h, 16);
     return vreinterpretq_f32_u32(u);
   #elif defined(__AVX512F__)
@@ -1268,15 +1264,15 @@ static MAG_AINLINE mag_vf32_t mag_vf32_loadu_bf16(const mag_bfloat16_t *p) {
       "xvinsgr2vr.d %u[h], %[q0], 0\n"
       "xvinsgr2vr.d %u[h], %[q1], 2\n"
       : [h]"+f"(h)
-      : [q0]"r"(*((uint64_t *)p+0)),
-        [q1]"r"(*((uint64_t *)p+1))
+      : [q0]"r"(*((mag_u64_t *)p+0)),
+        [q1]"r"(*((mag_u64_t *)p+1))
       :
     );
   __m256i u = __lasx_xvilvl_h(__lasx_xvldi(0), h);
   return (__m256)__lasx_xvslli_w(u, 16);
   #elif defined(__loongarch_sx)
-    mag_alignas(16) float tmp[4];
-    for (int i=0; i < 4; ++i)
+    mag_alignas(16) mag_f32_t tmp[4];
+    for (mag_i32_t i=0; i < 4; ++i)
       tmp[i] = mag_bfloat16_to_float32(p[i]);
     return (__m128)__lsx_vld(tmp, 0);
   #else
@@ -1307,7 +1303,7 @@ static MAG_AINLINE void mag_vf32_storeu_bf16(mag_bfloat16_t *p, mag_vf32_t v) {
     uint32x4_t is_nan = vcgtq_u32(vandq_u32(u, vdupq_n_u32(0x7fffffffu)), vdupq_n_u32(0x7f800000u));
     rounded = vbslq_u32(is_nan, vdupq_n_u32(0x7fc00000u), rounded);
     uint16x4_t h = vmovn_u32(vshrq_n_u32(rounded, 16));
-    vst1_u16((uint16_t *)p, h);
+    vst1_u16((mag_u16_t *)p, h);
   #elif defined(__AVX512F__)
     _mm256_storeu_si256((__m256i *)p, mag_vf32_cvt_bf16_bits_avx512(v));
   #elif defined(__AVX2__)
@@ -1348,7 +1344,7 @@ static MAG_AINLINE void mag_vf32_storeu_bf16(mag_bfloat16_t *p, mag_vf32_t v) {
     rounded = __lasx_xvbitsel_v(rounded, __lasx_xvreplgr2vr_w(0x7fc00000), is_nan);
     u = __lasx_xvsrli_w(rounded, 16);
     __m256i h = __lasx_xvpickev_h(u, u);
-    uint64_t q0, q1;
+    mag_u64_t q0, q1;
     __asm__ __volatile__(
       "xvpickve2gr.d %[q0], %u[h], 0\n\t"
       "xvpickve2gr.d %[q1], %u[h], 2\n\t"
@@ -1357,28 +1353,28 @@ static MAG_AINLINE void mag_vf32_storeu_bf16(mag_bfloat16_t *p, mag_vf32_t v) {
       : [h] "f" (h)
       : 
     );
-    *((uint64_t *)p+0) = q0;
-    *((uint64_t *)p+1) = q1;
+    *((mag_u64_t *)p+0) = q0;
+    *((mag_u64_t *)p+1) = q1;
   #elif defined(__loongarch_sx)
-    mag_alignas(16) float tmp[4];
+    mag_alignas(16) mag_f32_t tmp[4];
     __lsx_vst((__m128i)v, tmp, 0);
-    for (int i=0; i < 4; ++i)
+    for (mag_i32_t i=0; i < 4; ++i)
       p[i] = mag_float32_to_bfloat16(tmp[i]);
   #else
     *p = mag_float32_to_bfloat16(v);
   #endif
 }
 
-static MAG_AINLINE void mag_vf32_storeu_masked_bf16(mag_bfloat16_t *p, mag_vf32_t v, int n) {
+static MAG_AINLINE void mag_vf32_storeu_masked_bf16(mag_bfloat16_t *p, mag_vf32_t v, mag_i32_t n) {
   #if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__)
     _mm256_mask_storeu_epi16(p, (__mmask16)((1u<<n)-1u), mag_vf32_cvt_bf16_bits_avx512(v));
   #else
     mag_bfloat16_t tmp[MAG_VF32_LANES];
     mag_vf32_storeu_bf16(tmp, v);
-    for (int i=0; i < n; ++i) p[i] = tmp[i];
+    for (mag_i32_t i=0; i < n; ++i) p[i] = tmp[i];
   #endif
 }
-static MAG_AINLINE mag_vf32_t mag_vf32_loadu_masked_bf16(const mag_bfloat16_t *p, int n) {
+static MAG_AINLINE mag_vf32_t mag_vf32_loadu_masked_bf16(const mag_bfloat16_t *p, mag_i32_t n) {
   #if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__)
     return _mm512_castsi512_ps(_mm512_slli_epi32(_mm512_cvtepu16_epi32(_mm256_maskz_loadu_epi16((__mmask16)((1u<<n)-1u), p)), 16));
   #else
@@ -1391,7 +1387,7 @@ static MAG_AINLINE mag_vf32_t mag_vf32_loadu_masked_bf16(const mag_bfloat16_t *p
 
 static MAG_AINLINE mag_vbf16_t mag_vbf16_loadu(const mag_bfloat16_t *p) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
-    return vld1q_u16((const uint16_t *)p);
+    return vld1q_u16((const mag_u16_t *)p);
   #elif defined(__AVX512F__)
     return (mag_vbf16_t)_mm512_loadu_si512((const void *)p);
   #elif defined(__AVX2__)
@@ -1407,16 +1403,16 @@ static MAG_AINLINE mag_vbf16_t mag_vbf16_loadu(const mag_bfloat16_t *p) {
   #endif
 }
 static MAG_AINLINE mag_vbf16_t mag_vbf16_broadcast_pair(const mag_bfloat16_t *p) {
-  uint32_t pb;
+  mag_u32_t pb;
   memcpy(&pb, p, sizeof pb);
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vreinterpretq_u16_u32(vdupq_n_u32(pb));
   #elif defined(__AVX512F__)
-    return (mag_vbf16_t)_mm512_set1_epi32((int)pb);
+    return (mag_vbf16_t)_mm512_set1_epi32((mag_i32_t)pb);
   #elif defined(__AVX2__)
-    return _mm256_set1_epi32((int)pb);
+    return _mm256_set1_epi32((mag_i32_t)pb);
   #elif defined(__SSE2__)
-    return _mm_set1_epi32((int)pb);
+    return _mm_set1_epi32((mag_i32_t)pb);
   #elif defined(__loongarch_asx)
     #error "TODO"
   #elif defined(__loongarch_sx)
@@ -1499,9 +1495,9 @@ static MAG_AINLINE __m512 mag_e4m3fn_decode_avx512(__m128i b) {
 
 static MAG_AINLINE mag_vf32_t mag_vf32_loadu_float8_e4m3fn(const mag_float8_e4m3fn_t *p) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
-    uint32_t w;
+    mag_u32_t w;
     memcpy(&w, p, sizeof(w));
-    uint32x4_t x = vmovl_u16(vget_low_u16(vmovl_u8(vcreate_u8((uint64_t)w))));
+    uint32x4_t x = vmovl_u16(vget_low_u16(vmovl_u8(vcreate_u8((mag_u64_t)w))));
     uint32x4_t sign = vshlq_n_u32(vandq_u32(x, vdupq_n_u32(0x80)), 24);
     uint32x4_t abs = vandq_u32(x, vdupq_n_u32(0x7f));
     uint32x4_t exp = vshrq_n_u32(abs, 3);
@@ -1525,7 +1521,7 @@ static MAG_AINLINE mag_vf32_t mag_vf32_loadu_float8_e4m3fn(const mag_float8_e4m3
     bits = _mm256_blendv_epi8(bits, _mm256_or_si256(sign, _mm256_set1_epi32(0x7ff00000)), _mm256_cmpeq_epi32(abs, _mm256_set1_epi32(0x7f)));
     return _mm256_castsi256_ps(bits);
   #elif defined(__SSE4_1__)
-    int32_t w;
+    mag_i32_t w;
     memcpy(&w, p, sizeof(w));
     __m128i x = _mm_cvtepu8_epi32(_mm_cvtsi32_si128(w));
     __m128i sign = _mm_slli_epi32(_mm_and_si128(x, _mm_set1_epi32(0x80)), 24);
@@ -1539,8 +1535,8 @@ static MAG_AINLINE mag_vf32_t mag_vf32_loadu_float8_e4m3fn(const mag_float8_e4m3
     return _mm_castsi128_ps(bits);
   #else
     mag_vf32_t r;
-    for (int i=0; i < MAG_VF32_LANES; ++i)
-      ((float *)&r)[i] = mag_float8_e4m3fn_to_float32(p[i]);
+    for (mag_i32_t i=0; i < MAG_VF32_LANES; ++i)
+      ((mag_f32_t *)&r)[i] = mag_float8_e4m3fn_to_float32(p[i]);
     return r;
   #endif
 }
@@ -1575,7 +1571,7 @@ static MAG_AINLINE void mag_vf32_storeu_float8_e4m3fn(mag_float8_e4m3fn_t *p, ma
     uint32x4_t r = vorrq_u32(norm_r, vshrq_n_u32(sign, 24));
     uint16x4_t r16 = vmovn_u32(r);
     uint8x8_t r8 = vmovn_u16(vcombine_u16(r16, vdup_n_u16(0)));
-    uint32_t w = vget_lane_u32(vreinterpret_u32_u8(r8), 0);
+    mag_u32_t w = vget_lane_u32(vreinterpret_u32_u8(r8), 0);
     memcpy(p, &w, sizeof(w));
   #elif defined(__AVX512F__)
     _mm_storeu_si128((__m128i *)p, _mm512_cvtepi32_epi8(mag_e4m3fn_encode_avx512(v)));
@@ -1595,7 +1591,7 @@ static MAG_AINLINE void mag_vf32_storeu_float8_e4m3fn(mag_float8_e4m3fn_t *p, ma
     _mm_storel_epi64((__m128i *)p, _mm_packus_epi16(_mm_packus_epi32(_mm256_castsi256_si128(r32), _mm256_extracti128_si256(r32, 1)), _mm_setzero_si128()));
   #elif defined(__SSE4_1__)
     __m128i b = _mm_castps_si128(v);
-    __m128i sign = _mm_and_si128(b, _mm_set1_epi32((int)0x80000000u));
+    __m128i sign = _mm_and_si128(b, _mm_set1_epi32((mag_i32_t)0x80000000u));
     __m128i abs = _mm_xor_si128(b, sign);
     __m128 denorm_f = _mm_add_ps(_mm_castsi128_ps(abs), _mm_castsi128_ps(_mm_set1_epi32(0x46800000u)));
     __m128i denorm_r = _mm_sub_epi32(_mm_castps_si128(denorm_f), _mm_set1_epi32(0x46800000u));
@@ -1603,25 +1599,25 @@ static MAG_AINLINE void mag_vf32_storeu_float8_e4m3fn(mag_float8_e4m3fn_t *p, ma
     __m128i norm_r = _mm_srli_epi32(_mm_add_epi32(_mm_add_epi32(abs, _mm_set1_epi32(-1006108673)), mant_lsb), 20);
     norm_r = _mm_blendv_epi8(_mm_min_epu32(norm_r, _mm_set1_epi32(0x7e)), denorm_r, _mm_cmplt_epi32(abs, _mm_set1_epi32(0x3c800000)));
     norm_r = _mm_blendv_epi8(norm_r, _mm_blendv_epi8(_mm_set1_epi32(0x7e), _mm_set1_epi32(0x7f), _mm_cmpgt_epi32(abs, _mm_set1_epi32(0x7f800000))), _mm_cmpgt_epi32(abs, _mm_set1_epi32(0x43efffff)));
-    uint32_t w = (uint32_t)_mm_cvtsi128_si32(_mm_packus_epi16(_mm_packus_epi32(_mm_or_si128(norm_r, _mm_srli_epi32(sign, 24)), _mm_setzero_si128()), _mm_setzero_si128()));
+    mag_u32_t w = (mag_u32_t)_mm_cvtsi128_si32(_mm_packus_epi16(_mm_packus_epi32(_mm_or_si128(norm_r, _mm_srli_epi32(sign, 24)), _mm_setzero_si128()), _mm_setzero_si128()));
     memcpy(p, &w, sizeof(w));
   #else
-    for (int i=0; i < MAG_VF32_LANES; ++i) {
-      p[i] = mag_float32_to_float8_e4m3fn(((const float *)&v)[i]);
+    for (mag_i32_t i=0; i < MAG_VF32_LANES; ++i) {
+      p[i] = mag_float32_to_float8_e4m3fn(((const mag_f32_t *)&v)[i]);
     }
   #endif
 }
 
-static MAG_AINLINE void mag_vf32_storeu_masked_float8_e4m3fn(mag_float8_e4m3fn_t *p, mag_vf32_t v, int n) {
+static MAG_AINLINE void mag_vf32_storeu_masked_float8_e4m3fn(mag_float8_e4m3fn_t *p, mag_vf32_t v, mag_i32_t n) {
   #if defined(__AVX512F__)
     _mm512_mask_cvtepi32_storeu_epi8(p, (__mmask16)((1u<<n)-1u), mag_e4m3fn_encode_avx512(v));
   #else
     mag_float8_e4m3fn_t tmp[MAG_VF32_LANES];
     mag_vf32_storeu_float8_e4m3fn(tmp, v);
-    for (int i=0; i < n; ++i) p[i] = tmp[i];
+    for (mag_i32_t i=0; i < n; ++i) p[i] = tmp[i];
   #endif
 }
-static MAG_AINLINE mag_vf32_t mag_vf32_loadu_masked_float8_e4m3fn(const mag_float8_e4m3fn_t *p, int n) {
+static MAG_AINLINE mag_vf32_t mag_vf32_loadu_masked_float8_e4m3fn(const mag_float8_e4m3fn_t *p, mag_i32_t n) {
   #if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__)
     return mag_e4m3fn_decode_avx512(_mm_maskz_loadu_epi8((__mmask16)((1u<<n)-1u), p));
   #else
@@ -1650,7 +1646,7 @@ static MAG_AINLINE mag_vi32_t mag_vi32_zero(void) {
     return 0;
   #endif
 }
-static MAG_AINLINE mag_vi32_t mag_vi32_splat(int32_t x) {
+static MAG_AINLINE mag_vi32_t mag_vi32_splat(mag_i32_t x) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vdupq_n_s32(x);
   #elif defined(__AVX512F__)
@@ -1667,7 +1663,7 @@ static MAG_AINLINE mag_vi32_t mag_vi32_splat(int32_t x) {
     return x;
   #endif
 }
-static MAG_AINLINE mag_vi32_t mag_vi32_broadcast(const int32_t *p) {
+static MAG_AINLINE mag_vi32_t mag_vi32_broadcast(const mag_i32_t *p) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vdupq_n_s32(*p);
   #elif defined(__AVX512F__)
@@ -1684,7 +1680,7 @@ static MAG_AINLINE mag_vi32_t mag_vi32_broadcast(const int32_t *p) {
     return *p;
   #endif
 }
-static MAG_AINLINE mag_vi32_t mag_vi32_loada(const int32_t *p) {
+static MAG_AINLINE mag_vi32_t mag_vi32_loada(const mag_i32_t *p) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vld1q_s32(p);
   #elif defined(__AVX512F__)
@@ -1701,7 +1697,7 @@ static MAG_AINLINE mag_vi32_t mag_vi32_loada(const int32_t *p) {
     return *p;
   #endif
 }
-static MAG_AINLINE mag_vi32_t mag_vi32_loadu(const int32_t *p) {
+static MAG_AINLINE mag_vi32_t mag_vi32_loadu(const mag_i32_t *p) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vld1q_s32(p);
   #elif defined(__AVX512F__)
@@ -1718,34 +1714,34 @@ static MAG_AINLINE mag_vi32_t mag_vi32_loadu(const int32_t *p) {
     return *p;
   #endif
 }
-static MAG_AINLINE mag_vi32_t mag_vi32_loadu_masked(const int32_t *p, int n) {
+static MAG_AINLINE mag_vi32_t mag_vi32_loadu_masked(const mag_i32_t *p, mag_i32_t n) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
-    mag_alignas(16) int32_t tmp[4] = {0};
-    for (int i=0; i < n; ++i) tmp[i] = p[i];
+    mag_alignas(16) mag_i32_t tmp[4] = {0};
+    for (mag_i32_t i=0; i < n; ++i) tmp[i] = p[i];
     return vld1q_s32(tmp);
   #elif defined(__AVX512F__)
     return _mm512_maskz_loadu_epi32((__mmask16)((1u<<n)-1u), p);
   #elif defined(__AVX2__)
-    mag_alignas(32) int32_t tmp[8] = {0};
-    for (int i=0; i < n; ++i) tmp[i] = p[i];
+    mag_alignas(32) mag_i32_t tmp[8] = {0};
+    for (mag_i32_t i=0; i < n; ++i) tmp[i] = p[i];
     return _mm256_load_si256((const __m256i *)tmp);
   #elif defined(__SSE2__)
-    mag_alignas(16) int32_t tmp[4] = {0};
-    for (int i=0; i < n; ++i) tmp[i] = p[i];
+    mag_alignas(16) mag_i32_t tmp[4] = {0};
+    for (mag_i32_t i=0; i < n; ++i) tmp[i] = p[i];
     return _mm_load_si128((const __m128i *)tmp);
   #elif defined(__loongarch_asx)
-    mag_alignas(32) int32_t tmp[8] = {0};
-    for (int i=0; i < n; ++i) tmp[i] = p[i];
+    mag_alignas(32) mag_i32_t tmp[8] = {0};
+    for (mag_i32_t i=0; i < n; ++i) tmp[i] = p[i];
     return __lasx_xvld(tmp, 0);
   #elif defined(__loongarch_sx)
-    mag_alignas(16) int32_t tmp[4] = {0};
-    for (int i=0; i < n; ++i) tmp[i] = p[i];
+    mag_alignas(16) mag_i32_t tmp[4] = {0};
+    for (mag_i32_t i=0; i < n; ++i) tmp[i] = p[i];
     return __lsx_vld(tmp, 0);
   #else
     return n ? *p : 0;
   #endif
 }
-static MAG_AINLINE void mag_vi32_storea(int32_t *p, mag_vi32_t v) {
+static MAG_AINLINE void mag_vi32_storea(mag_i32_t *p, mag_vi32_t v) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     vst1q_s32(p, v);
   #elif defined(__AVX512F__)
@@ -1762,7 +1758,7 @@ static MAG_AINLINE void mag_vi32_storea(int32_t *p, mag_vi32_t v) {
     *p = v;
   #endif
 }
-static MAG_AINLINE void mag_vi32_storeu(int32_t *p, mag_vi32_t v) {
+static MAG_AINLINE void mag_vi32_storeu(mag_i32_t *p, mag_vi32_t v) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     vst1q_s32(p, v);
   #elif defined(__AVX512F__)
@@ -1779,29 +1775,29 @@ static MAG_AINLINE void mag_vi32_storeu(int32_t *p, mag_vi32_t v) {
     *p = v;
   #endif
 }
-static MAG_AINLINE void mag_vi32_storeu_masked(int32_t *p, mag_vi32_t v, int n) {
+static MAG_AINLINE void mag_vi32_storeu_masked(mag_i32_t *p, mag_vi32_t v, mag_i32_t n) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
-    mag_alignas(16) int32_t tmp[4];
+    mag_alignas(16) mag_i32_t tmp[4];
     vst1q_s32(tmp, v);
-    for (int i=0; i < n; ++i) p[i] = tmp[i];
+    for (mag_i32_t i=0; i < n; ++i) p[i] = tmp[i];
   #elif defined(__AVX512F__)
     _mm512_mask_storeu_epi32(p, (__mmask16)((1u<<n)-1u), v);
   #elif defined(__AVX2__)
-    mag_alignas(32) int32_t tmp[8];
+    mag_alignas(32) mag_i32_t tmp[8];
     _mm256_store_si256((__m256i *)tmp, v);
-    for (int i=0; i < n; ++i) p[i] = tmp[i];
+    for (mag_i32_t i=0; i < n; ++i) p[i] = tmp[i];
   #elif defined(__SSE2__)
-    mag_alignas(16) int32_t tmp[4];
+    mag_alignas(16) mag_i32_t tmp[4];
     _mm_store_si128((__m128i *)tmp, v);
-    for (int i=0; i < n; ++i) p[i] = tmp[i];
+    for (mag_i32_t i=0; i < n; ++i) p[i] = tmp[i];
   #elif defined(__loongarch_asx)
-    mag_alignas(32) int32_t tmp[8];
+    mag_alignas(32) mag_i32_t tmp[8];
     __lasx_xvst(v, tmp, 0);
-    for (int i=0; i < n; ++i) p[i] = tmp[i];
+    for (mag_i32_t i=0; i < n; ++i) p[i] = tmp[i];
   #elif defined(__loongarch_sx)
-    mag_alignas(16) int32_t tmp[4];
+    mag_alignas(16) mag_i32_t tmp[4];
     __lsx_vst(v, tmp, 0);
-    for (int i=0; i < n; ++i) p[i] = tmp[i];
+    for (mag_i32_t i=0; i < n; ++i) p[i] = tmp[i];
   #else
     if (n) *p = v;
   #endif
@@ -1851,10 +1847,10 @@ static MAG_AINLINE mag_vmask32_t mag_vi32_cmpgt(mag_vi32_t x, mag_vi32_t y) {
   #elif defined(__SSE4_1__)
     return _mm_cmpgt_epi32(x, y);
   #elif defined(__SSE2__)
-    mag_alignas(16) int32_t ax[4], ay[4], r[4];
+    mag_alignas(16) mag_i32_t ax[4], ay[4], r[4];
     _mm_store_si128((__m128i *)ax, x);
     _mm_store_si128((__m128i *)ay, y);
-    for (int i=0; i < 4; ++i) r[i] = ax[i] > ay[i] ? -1 : 0;
+    for (mag_i32_t i=0; i < 4; ++i) r[i] = ax[i] > ay[i] ? -1 : 0;
     return _mm_load_si128((const __m128i *)r);
   #elif defined(__loongarch_asx)
     return __lasx_xvslt_w(y, x);
@@ -1875,10 +1871,10 @@ static MAG_AINLINE mag_vmask32_t mag_vi32_cmplt(mag_vi32_t x, mag_vi32_t y) {
   #elif defined(__SSE4_1__)
     return _mm_cmpgt_epi32(y, x);
   #elif defined(__SSE2__)
-    mag_alignas(16) int32_t ax[4], ay[4], r[4];
+    mag_alignas(16) mag_i32_t ax[4], ay[4], r[4];
     _mm_store_si128((__m128i *)ax, x);
     _mm_store_si128((__m128i *)ay, y);
-    for (int i=0; i < 4; ++i) r[i] = ax[i] < ay[i] ? -1 : 0;
+    for (mag_i32_t i=0; i < 4; ++i) r[i] = ax[i] < ay[i] ? -1 : 0;
     return _mm_load_si128((const __m128i *)r);
   #elif defined(__loongarch_asx)
     return __lasx_xvslt_w(x, y);
@@ -1899,10 +1895,10 @@ static MAG_AINLINE mag_vmask32_t mag_vi32_cmpge(mag_vi32_t x, mag_vi32_t y) {
   #elif defined(__SSE4_1__)
     return _mm_xor_si128(_mm_cmpgt_epi32(y, x), _mm_set1_epi32(-1));
   #elif defined(__SSE2__)
-    mag_alignas(16) int32_t ax[4], ay[4], r[4];
+    mag_alignas(16) mag_i32_t ax[4], ay[4], r[4];
     _mm_store_si128((__m128i *)ax, x);
     _mm_store_si128((__m128i *)ay, y);
-    for (int i=0; i < 4; ++i) r[i] = ax[i] >= ay[i] ? -1 : 0;
+    for (mag_i32_t i=0; i < 4; ++i) r[i] = ax[i] >= ay[i] ? -1 : 0;
     return _mm_load_si128((const __m128i *)r);
   #elif defined(__loongarch_asx)
     return __lasx_xvsle_w(y, x);
@@ -1923,10 +1919,10 @@ static MAG_AINLINE mag_vmask32_t mag_vi32_cmple(mag_vi32_t x, mag_vi32_t y) {
   #elif defined(__SSE4_1__)
     return _mm_xor_si128(_mm_cmpgt_epi32(x, y), _mm_set1_epi32(-1));
   #elif defined(__SSE2__)
-    mag_alignas(16) int32_t ax[4], ay[4], r[4];
+    mag_alignas(16) mag_i32_t ax[4], ay[4], r[4];
     _mm_store_si128((__m128i *)ax, x);
     _mm_store_si128((__m128i *)ay, y);
-    for (int i=0; i < 4; ++i) r[i] = ax[i] <= ay[i] ? -1 : 0;
+    for (mag_i32_t i=0; i < 4; ++i) r[i] = ax[i] <= ay[i] ? -1 : 0;
     return _mm_load_si128((const __m128i *)r);
   #elif defined(__loongarch_asx)
     return __lasx_xvsle_w(x, y);
@@ -1967,7 +1963,7 @@ static MAG_AINLINE mag_vi32_t mag_vi32_add(mag_vi32_t x, mag_vi32_t y) {
   #elif defined(__loongarch_sx)
     return __lsx_vadd_w(x, y);
   #else
-    return (int32_t)((uint32_t)x+(uint32_t)y);
+    return (mag_i32_t)((mag_u32_t)x+(mag_u32_t)y);
   #endif
 }
 static MAG_AINLINE mag_vi32_t mag_vi32_sub(mag_vi32_t x, mag_vi32_t y) {
@@ -1984,7 +1980,7 @@ static MAG_AINLINE mag_vi32_t mag_vi32_sub(mag_vi32_t x, mag_vi32_t y) {
   #elif defined(__loongarch_sx)
     return __lsx_vsub_w(x, y);
   #else
-    return (int32_t)((uint32_t)x-(uint32_t)y);
+    return (mag_i32_t)((mag_u32_t)x-(mag_u32_t)y);
   #endif
 }
 static MAG_AINLINE mag_vi32_t mag_vi32_mul(mag_vi32_t x, mag_vi32_t y) {
@@ -2005,7 +2001,7 @@ static MAG_AINLINE mag_vi32_t mag_vi32_mul(mag_vi32_t x, mag_vi32_t y) {
   #elif defined(__loongarch_sx)
     return __lsx_vmul_w(x, y);
   #else
-    return (int32_t)((uint32_t)x*(uint32_t)y);
+    return (mag_i32_t)((mag_u32_t)x*(mag_u32_t)y);
   #endif
 }
 static MAG_AINLINE mag_vi32_t mag_vi32_mulhi_u32(mag_vi32_t x, mag_vi32_t y) {
@@ -2040,7 +2036,7 @@ static MAG_AINLINE mag_vi32_t mag_vi32_mulhi_u32(mag_vi32_t x, mag_vi32_t y) {
     __m128i odd_hi  = _mm_slli_epi64(_mm_srli_epi64(odd, 32), 32);
     return _mm_or_si128(even_hi, odd_hi);
   #else
-    return (uint32_t)(((uint64_t)(uint32_t)x*(uint64_t)(uint32_t)y)>>32);
+    return (mag_u32_t)(((mag_u64_t)(mag_u32_t)x*(mag_u64_t)(mag_u32_t)y)>>32);
   #endif
 }
 static MAG_AINLINE mag_vi32_t mag_vi32_and(mag_vi32_t x, mag_vi32_t y) {
@@ -2128,7 +2124,7 @@ static MAG_AINLINE mag_vi32_t mag_vi32_not(mag_vi32_t x) {
     return ~x;
   #endif
 }
-static MAG_AINLINE mag_vi32_t mag_vi32_slli(mag_vi32_t x, int n) {
+static MAG_AINLINE mag_vi32_t mag_vi32_slli(mag_vi32_t x, mag_i32_t n) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vreinterpretq_s32_u32(vshlq_u32(vreinterpretq_u32_s32(x), vdupq_n_s32(n)));
   #elif defined(__AVX512F__)
@@ -2145,7 +2141,7 @@ static MAG_AINLINE mag_vi32_t mag_vi32_slli(mag_vi32_t x, int n) {
     return x<<n;
   #endif
 }
-static MAG_AINLINE mag_vi32_t mag_vi32_srli(mag_vi32_t x, int n) {
+static MAG_AINLINE mag_vi32_t mag_vi32_srli(mag_vi32_t x, mag_i32_t n) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vreinterpretq_s32_u32(vshlq_u32(vreinterpretq_u32_s32(x), vdupq_n_s32(-n)));
   #elif defined(__AVX512F__)
@@ -2159,10 +2155,10 @@ static MAG_AINLINE mag_vi32_t mag_vi32_srli(mag_vi32_t x, int n) {
   #elif defined(__loongarch_sx)
     return __lsx_vsrl_w(x, __lsx_vreplgr2vr_w(n));
   #else
-    return (mag_vi32_t)((uint32_t)x >> n);
+    return (mag_vi32_t)((mag_u32_t)x >> n);
   #endif
 }
-static MAG_AINLINE mag_vi32_t mag_vi32_srai(mag_vi32_t x, int n) {
+static MAG_AINLINE mag_vi32_t mag_vi32_srai(mag_vi32_t x, mag_i32_t n) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vshlq_s32(x, vdupq_n_s32(-n));
   #elif defined(__AVX512F__)
@@ -2189,10 +2185,10 @@ static MAG_AINLINE mag_vi32_t mag_vi32_min(mag_vi32_t x, mag_vi32_t y) {
   #elif defined(__SSE4_1__)
     return _mm_min_epi32(x, y);
   #elif defined(__SSE2__)
-    mag_alignas(16) int32_t ax[4], ay[4], r[4];
+    mag_alignas(16) mag_i32_t ax[4], ay[4], r[4];
     _mm_store_si128((__m128i *)ax, x);
     _mm_store_si128((__m128i *)ay, y);
-    for (int i=0; i < 4; ++i) r[i] = ax[i] < ay[i] ? ax[i] : ay[i];
+    for (mag_i32_t i=0; i < 4; ++i) r[i] = ax[i] < ay[i] ? ax[i] : ay[i];
     return _mm_load_si128((const __m128i *)r);
   #elif defined(__loongarch_asx)
     return __lasx_xvmin_w(x, y);
@@ -2212,10 +2208,10 @@ static MAG_AINLINE mag_vi32_t mag_vi32_max(mag_vi32_t x, mag_vi32_t y) {
   #elif defined(__SSE4_1__)
     return _mm_max_epi32(x, y);
   #elif defined(__SSE2__)
-    mag_alignas(16) int32_t ax[4], ay[4], r[4];
+    mag_alignas(16) mag_i32_t ax[4], ay[4], r[4];
     _mm_store_si128((__m128i *)ax, x);
     _mm_store_si128((__m128i *)ay, y);
-    for (int i=0; i < 4; ++i) r[i] = ax[i] > ay[i] ? ax[i] : ay[i];
+    for (mag_i32_t i=0; i < 4; ++i) r[i] = ax[i] > ay[i] ? ax[i] : ay[i];
     return _mm_load_si128((const __m128i *)r);
   #elif defined(__loongarch_asx)
     return __lasx_xvmax_w(x, y);
@@ -2225,7 +2221,7 @@ static MAG_AINLINE mag_vi32_t mag_vi32_max(mag_vi32_t x, mag_vi32_t y) {
     return x>y ? x : y;
   #endif
 }
-static MAG_AINLINE int32_t mag_vi32_reduce_add(mag_vi32_t x) {
+static MAG_AINLINE mag_i32_t mag_vi32_reduce_add(mag_vi32_t x) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     return vaddvq_s32(x);
   #elif defined(__AVX512F__)
@@ -2240,11 +2236,11 @@ static MAG_AINLINE int32_t mag_vi32_reduce_add(mag_vi32_t x) {
     acc = _mm_add_epi32(acc, _mm_srli_si128(acc, 4));
     return _mm_cvtsi128_si32(acc);
   #elif defined(__loongarch_asx)
-    mag_alignas(32) uint32_t t[8];
+    mag_alignas(32) mag_u32_t t[8];
     __lasx_xvst(x, t, 0);
     return t[0]+t[1]+t[2]+t[3]+t[4]+t[5]+t[6]+t[7];
   #elif defined(__loongarch_sx)
-    mag_alignas(16) uint32_t t[4];
+    mag_alignas(16) mag_u32_t t[4];
     __lsx_vst(x, t, 0);
     return t[0]+t[1]+t[2]+t[3];
   #else
@@ -2391,7 +2387,7 @@ static MAG_AINLINE mag_vi32_t mag_vi32_iota(void) {
   #define MAG_VF32_FUSED_FMA 0
 #endif
 
-static MAG_AINLINE mag_vf32_t mag_vf32_signmask(void) { return mag_vf32_reinterpret_from_vi32(mag_vi32_splat((int32_t)0x80000000u)); }
+static MAG_AINLINE mag_vf32_t mag_vf32_signmask(void) { return mag_vf32_reinterpret_from_vi32(mag_vi32_splat((mag_i32_t)0x80000000u)); }
 static MAG_AINLINE mag_vf32_t mag_vf32_trunc_generic(mag_vf32_t x) {
   mag_vmask32_t frac = mag_vf32_cmplt(mag_vf32_abs(x), mag_vf32_splat(0x1p23f));
   mag_vf32_t t = mag_vf32_or(mag_vi32_to_f32(mag_vf32_trunc_to_vi32(x)), mag_vf32_and(x, mag_vf32_signmask()));
@@ -2447,7 +2443,7 @@ static MAG_AINLINE mag_vf32_t mag_vf32_rint_generic(mag_vf32_t x) {
 #else
   static MAG_AINLINE mag_vf32_t mag_vf32_getmant(mag_vf32_t x) {
     mag_vi32_t b = mag_vi32_reinterpret_from_vf32(x);
-    b = mag_vi32_or(mag_vi32_and(b, mag_vi32_splat((int32_t)0x807fffff)), mag_vi32_splat(127<<23));
+    b = mag_vi32_or(mag_vi32_and(b, mag_vi32_splat((mag_i32_t)0x807fffff)), mag_vi32_splat(127<<23));
     return mag_vf32_reinterpret_from_vi32(b);
   }
 
@@ -2461,11 +2457,11 @@ static MAG_AINLINE mag_vmask32_t mag_vf32_getexp_special(mag_vi32_t e) {
   return mag_vmask32_or(mag_vi32_cmplt(e, mag_vi32_splat(-126)), mag_vi32_cmpgt(e, mag_vi32_splat(127)));
 }
 
-static MAG_AINLINE void mag_vmask32_store_u8(uint8_t *p, mag_vmask32_t m) {
+static MAG_AINLINE void mag_vmask32_store_u8(mag_u8_t *p, mag_vmask32_t m) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
     uint16x4_t h = vmovn_u32(vandq_u32(m, vdupq_n_u32(1)));
     uint8x8_t b = vmovn_u16(vcombine_u16(h, h));
-    uint32_t w = vget_lane_u32(vreinterpret_u32_u8(b), 0);
+    mag_u32_t w = vget_lane_u32(vreinterpret_u32_u8(b), 0);
     memcpy(p, &w, sizeof(w));
   #elif defined(__AVX512F__)
     _mm_storeu_si128((__m128i *)p, _mm512_cvtepi32_epi8(_mm512_maskz_set1_epi32(m, 1)));
@@ -2476,12 +2472,12 @@ static MAG_AINLINE void mag_vmask32_store_u8(uint8_t *p, mag_vmask32_t m) {
   #elif defined(__SSE2__)
     __m128i v = _mm_and_si128(m, _mm_set1_epi32(1));
     __m128i h = _mm_packs_epi32(v, v);
-    int32_t b = _mm_cvtsi128_si32(_mm_packus_epi16(h, h));
+    mag_i32_t b = _mm_cvtsi128_si32(_mm_packus_epi16(h, h));
     memcpy(p, &b, sizeof(b));
   #elif defined(__loongarch_asx) || defined(__loongarch_sx)
-    int32_t tmp[MAG_VF32_LANES];
+    mag_i32_t tmp[MAG_VF32_LANES];
     mag_vi32_storeu(tmp, mag_vi32_from_vmask32(m));
-    for (int i=0; i < MAG_VF32_LANES; ++i) p[i] = tmp[i] != 0;
+    for (mag_i32_t i=0; i < MAG_VF32_LANES; ++i) p[i] = tmp[i] != 0;
   #else
     *p = m != 0;
   #endif
@@ -2500,12 +2496,12 @@ static MAG_AINLINE mag_vf32_t mag_vf32_frexp_pos(mag_vf32_t x, mag_vf32_t *e) {
     *e = _mm512_add_ps(_mm512_getexp_ps(x), _mm512_set1_ps(1.f));
     return _mm512_getmant_ps(x, _MM_MANT_NORM_p5_1, _MM_MANT_SIGN_zero);
   #else
-    mag_vmask32_t sub = mag_vf32_cmplt(x, mag_vf32_splat(FLT_MIN));
+    mag_vmask32_t sub = mag_vf32_cmplt(x, mag_vf32_splat(MAG_F32_MIN));
     x = mag_vf32_blend(sub, mag_vf32_mul(x, mag_vf32_splat(0x1p23f)), x);
     mag_vi32_t ix = mag_vi32_reinterpret_from_vf32(x);
     mag_vi32_t ei = mag_vi32_sub(mag_vi32_srli(ix, 23), mag_vi32_splat(0x7f));
     *e = mag_vf32_add(mag_vi32_to_f32(ei), mag_vf32_blend(sub, mag_vf32_splat(1.f-23.f), mag_vf32_splat(1.f)));
-    return mag_vf32_reinterpret_from_vi32(mag_vi32_or(mag_vi32_and(ix, mag_vi32_splat((int32_t)~0x7f800000u)), mag_vi32_splat((int32_t)0x3f000000u)));
+    return mag_vf32_reinterpret_from_vi32(mag_vi32_or(mag_vi32_and(ix, mag_vi32_splat((mag_i32_t)~0x7f800000u)), mag_vi32_splat((mag_i32_t)0x3f000000u)));
   #endif
 }
 
@@ -2529,9 +2525,9 @@ static MAG_AINLINE mag_vmask32_t mag_vf32_isfinite(mag_vf32_t x) {
   #endif
 }
 
-static MAG_AINLINE int mag_vmask32_popcount(mag_vmask32_t m) {
+static MAG_AINLINE mag_i32_t mag_vmask32_popcount(mag_vmask32_t m) {
   #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
-    return (int)vaddvq_u32(vshrq_n_u32(m, 31));
+    return (mag_i32_t)vaddvq_u32(vshrq_n_u32(m, 31));
   #elif defined(__AVX512F__) || defined(__AVX2__) || defined(__SSE2__)
     #if defined(__AVX512F__)
       unsigned b = (unsigned)m;
@@ -2541,35 +2537,35 @@ static MAG_AINLINE int mag_vmask32_popcount(mag_vmask32_t m) {
       unsigned b = (unsigned)_mm_movemask_ps(_mm_castsi128_ps(m));
     #endif
     #ifdef _MSC_VER
-      return (int)__popcnt(b);
+      return (mag_i32_t)__popcnt(b);
     #else
       return __builtin_popcount(b);
     #endif
   #elif defined(__loongarch_asx) || defined(__loongarch_sx)
-    int32_t t[MAG_VF32_LANES];
+    mag_i32_t t[MAG_VF32_LANES];
     mag_vi32_storeu(t, mag_vi32_from_vmask32(m));
-    int c = 0;
-    for (int i=0; i < MAG_VF32_LANES; ++i) c += t[i] != 0;
+    mag_i32_t c = 0;
+    for (mag_i32_t i=0; i < MAG_VF32_LANES; ++i) c += t[i] != 0;
     return c;
   #else
     return m != 0;
   #endif
 }
 
-static MAG_AINLINE int64_t mag_vmask32_compress_iota_i64(int64_t *dst, int64_t base, mag_vmask32_t m) {
+static MAG_AINLINE mag_i64_t mag_vmask32_compress_iota_i64(mag_i64_t *dst, mag_i64_t base, mag_vmask32_t m) {
   #if defined(__AVX512F__)
     __m512i lo = _mm512_add_epi64(_mm512_set1_epi64(base), _mm512_setr_epi64(0, 1, 2, 3, 4, 5, 6, 7));
     __m512i hi = _mm512_add_epi64(lo, _mm512_set1_epi64(8));
     __mmask8 mlo = (__mmask8)m, mhi = (__mmask8)(m>>8);
     _mm512_storeu_si512(dst, _mm512_maskz_compress_epi64(mlo, lo));
-    int64_t nlo = mag_vmask32_popcount((__mmask16)mlo);
+    mag_i64_t nlo = mag_vmask32_popcount((__mmask16)mlo);
     _mm512_storeu_si512(dst+nlo, _mm512_maskz_compress_epi64(mhi, hi));
     return nlo + mag_vmask32_popcount((__mmask16)mhi);
   #else
-    uint8_t b[MAG_VF32_LANES];
+    mag_u8_t b[MAG_VF32_LANES];
     mag_vmask32_store_u8(b, m);
-    int64_t c = 0;
-    for (int64_t l=0; l < MAG_VF32_LANES; ++l) { dst[c] = base+l; c += b[l]; }
+    mag_i64_t c = 0;
+    for (mag_i64_t l=0; l < MAG_VF32_LANES; ++l) { dst[c] = base+l; c += b[l]; }
     return c;
   #endif
 }

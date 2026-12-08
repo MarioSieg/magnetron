@@ -28,7 +28,7 @@ extern "C" {
 #define MAG_CPU_ASYNC_STREAM_RECLAIM_BATCH 16
 
 typedef mag_status_t (mag_cpu_stream_dispatch_fn_t)(mag_error_t *err, void *usr, const mag_command_t *cmd);
-typedef void (mag_cpu_stream_seed_fn_t)(void *usr, uint64_t seed);
+typedef void (mag_cpu_stream_seed_fn_t)(void *usr, mag_u64_t seed);
 typedef void (mag_cpu_stream_thread_ctor_fn_t)(void *usr);
 
 typedef enum mag_cpu_cmd_type_t {
@@ -42,16 +42,16 @@ typedef struct mag_cpu_cmd_t {
   mag_command_t cmd;
   mag_tensor_t **tensors;
   mag_tensor_t *tensors_intrusive[MAG_CPU_CMD_INTRUSIVE_T];
-  uint32_t num_tensors;
-  uint32_t cap_tensors;
+  mag_u32_t num_tensors;
+  mag_u32_t cap_tensors;
   mag_op_params_t *params;
-  int64_t *aux;
-  uint64_t seed;
+  mag_i64_t *aux;
+  mag_u64_t seed;
   size_t out_nb;
 } mag_cpu_cmd_t;
 
 extern void mag_cpu_cmd_init(mag_cpu_cmd_t *rec);
-extern bool mag_cpu_cmd_reserve_dyn_tensors(mag_cpu_cmd_t *rec, uint32_t extra);
+extern bool mag_cpu_cmd_reserve_dyn_tensors(mag_cpu_cmd_t *rec, mag_u32_t extra);
 extern bool mag_cpu_cmd_set_params(
   mag_cpu_cmd_t *rec,
   mag_context_t *ctx,
@@ -69,7 +69,7 @@ extern void mag_cpu_cmd_release(mag_cpu_cmd_t *rec, mag_context_t *ctx);
 typedef struct mag_cpu_stream_t {
   mag_context_t *ctx;
   mag_cpu_cmd_t *ring_slots;
-  uint32_t cap;
+  mag_u32_t cap;
   size_t max_inflight_nb;
   mag_cpu_stream_dispatch_fn_t *dispatch;
   mag_cpu_stream_seed_fn_t *seeder;
@@ -102,7 +102,7 @@ extern mag_status_t mag_cpu_stream_create(
   mag_error_t *err,
   mag_cpu_stream_t **out,
   mag_context_t *ctx,
-  uint32_t cap,
+  mag_u32_t cap,
   size_t max_inflight_nb,
   mag_cpu_stream_dispatch_fn_t *dispatch,
   mag_cpu_stream_seed_fn_t *seeder,
@@ -113,8 +113,8 @@ extern mag_status_t mag_cpu_stream_create(
 extern mag_status_t mag_cpu_stream_wait(mag_error_t *err, mag_cpu_stream_t *stream, mag_sync_barrier_seq_t seq);
 extern mag_status_t mag_cpu_stream_barrier(mag_error_t *err, mag_cpu_stream_t *stream);
 extern mag_status_t mag_cpu_stream_submit(mag_error_t *err, mag_cpu_stream_t *stream, const mag_command_t *cmd, bool inline_ok);
-extern mag_status_t mag_cpu_stream_submit_seed(mag_error_t *err, mag_cpu_stream_t *stream, uint64_t seed);
-extern bool mag_cpu_stream_query(mag_cpu_stream_t *stream, uint64_t seq);
+extern mag_status_t mag_cpu_stream_submit_seed(mag_error_t *err, mag_cpu_stream_t *stream, mag_u64_t seed);
+extern bool mag_cpu_stream_query(mag_cpu_stream_t *stream, mag_u64_t seq);
 extern void mag_cpu_stream_shutdown(mag_cpu_stream_t *stream);
 
 #ifdef __cplusplus

@@ -89,15 +89,15 @@ typedef enum mag_amd64_cap_t {
 #undef _
 } mag_amd64_cap_t;
 
-typedef uint64_t mag_amd64_cap_bitset_t;
-mag_static_assert(sizeof(mag_amd64_cap_bitset_t) == sizeof(uint64_t) && MAG_AMD64_CAP__NUM <= sizeof(mag_amd64_cap_bitset_t)<<3); /* Must fit in 64 bits. */
+typedef mag_u64_t mag_amd64_cap_bitset_t;
+mag_static_assert(sizeof(mag_amd64_cap_bitset_t) == sizeof(mag_u64_t) && MAG_AMD64_CAP__NUM <= sizeof(mag_amd64_cap_bitset_t)<<3); /* Must fit in 64 bits. */
 
 #define mag_amd64_cap_bit(x) (((mag_amd64_cap_bitset_t)1)<<((x)&63))
 #define mag_amd64_cap(name) mag_amd64_cap_bit(MAG_AMD64_CAP_##name)
 
 extern const char *const mag_amd64_cpu_cap_names[MAG_AMD64_CAP__NUM]; /* Names of x86-64 CPU capabilities. */
 extern void mag_probe_cpu_cache_topology(mag_amd64_cap_bitset_t caps, size_t *ol1, size_t *ol2, size_t *ol3);
-extern void mag_probe_cpu_amd64(mag_amd64_cap_bitset_t *o, uint32_t *avx10ver);
+extern void mag_probe_cpu_amd64(mag_amd64_cap_bitset_t *o, mag_u32_t *avx10ver);
 
 #elif defined(__aarch64__) || defined(_M_ARM64) /* ARM 64 specific CPU features. */
 
@@ -122,14 +122,14 @@ typedef enum mag_arm64_cap_t {
 #undef _
 } mag_arm64_cap_t;
 
-typedef uint64_t mag_arm64_cap_bitset_t;
-mag_static_assert(sizeof(mag_arm64_cap_bitset_t) == sizeof(uint64_t) && MAG_ARM64_CAP__NUM <= sizeof(mag_arm64_cap_bitset_t)<<3); /* Must fit in 64 bits. */
+typedef mag_u64_t mag_arm64_cap_bitset_t;
+mag_static_assert(sizeof(mag_arm64_cap_bitset_t) == sizeof(mag_u64_t) && MAG_ARM64_CAP__NUM <= sizeof(mag_arm64_cap_bitset_t)<<3); /* Must fit in 64 bits. */
 
 #define mag_arm64_cap_bit(x) (((mag_arm64_cap_bitset_t)1)<<((x)&63))
 #define mag_arm64_cap(name) mag_arm64_cap_bit(MAG_ARM64_CAP_##name)
 
 extern const char *const mag_arm64_cpu_cap_names[MAG_ARM64_CAP__NUM];
-extern void mag_probe_cpu_arm64(mag_arm64_cap_bitset_t *o, int64_t *sve_width);
+extern void mag_probe_cpu_arm64(mag_arm64_cap_bitset_t *o, mag_i64_t *sve_width);
 extern void mag_probe_cpu_cache_topology(mag_arm64_cap_bitset_t caps, size_t *ol1, size_t *ol2, size_t *ol3);
 
 #elif defined(__loongarch64) /* Loongson / Godson */
@@ -146,8 +146,8 @@ typedef enum mag_loongarch64_cap_t {
   #undef _
 } mag_loongarch64_cap_t;
 
-typedef uint64_t mag_loongarch64_cap_bitset_t;
-mag_static_assert(sizeof(mag_loongarch64_cap_bitset_t) == sizeof(uint64_t) && MAG_LOONGARCH64_CAP__NUM <= sizeof(mag_loongarch64_cap_bitset_t)<<3); /* Must fit in 64 bits. */
+typedef mag_u64_t mag_loongarch64_cap_bitset_t;
+mag_static_assert(sizeof(mag_loongarch64_cap_bitset_t) == sizeof(mag_u64_t) && MAG_LOONGARCH64_CAP__NUM <= sizeof(mag_loongarch64_cap_bitset_t)<<3); /* Must fit in 64 bits. */
 
 #define mag_loongarch64_cap_bit(x) (((mag_loongarch64_cap_bitset_t)1)<<((x)&63))
 #define mag_loongarch64_cap(name) mag_loongarch64_cap_bit(MAG_LOONGARCH64_CAP_##name)

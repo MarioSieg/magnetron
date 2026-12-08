@@ -28,10 +28,10 @@
 #endif
 
 #ifdef __APPLE__
-static bool mag_sysctl_mib01(uint8_t (*out)[256], size_t *o_len, int mib0, int mib1) { /* Get sysctl data */
+static bool mag_sysctl_mib01(mag_u8_t (*out)[256], size_t *o_len, mag_i32_t mib0, mag_i32_t mib1) { /* Get sysctl data */
   memset(out, 0, sizeof(*out));
   *o_len = 0;
-  int name[2] = {mib0, mib1};
+  mag_i32_t name[2] = {mib0, mib1};
   size_t len = 0;
   if (mag_unlikely(sysctl(name, sizeof(name) / sizeof(*name), NULL, &len, NULL, 0))) return false; /* Get length */
   if (mag_unlikely(len >= sizeof(*out))) return false; /* Buffer too small */
@@ -39,7 +39,7 @@ static bool mag_sysctl_mib01(uint8_t (*out)[256], size_t *o_len, int mib0, int m
   *o_len = len;
   return true;
 }
-static bool mag_sysctl_key(uint8_t (*out)[256], size_t *o_len, const char *key) { /* Get sysctl data */
+static bool mag_sysctl_key(mag_u8_t (*out)[256], size_t *o_len, const char *key) { /* Get sysctl data */
   memset(out, 0, sizeof(*out));
   *o_len = 0;
   size_t len = 0;
@@ -49,20 +49,20 @@ static bool mag_sysctl_key(uint8_t (*out)[256], size_t *o_len, const char *key) 
   *o_len = len;
   return true;
 }
-static uint64_t mag_sysctl_unpack_int(const uint8_t (*in)[256], size_t len) { /* Unpack sysctl data */
+static mag_u64_t mag_sysctl_unpack_int(const mag_u8_t (*in)[256], size_t len) { /* Unpack sysctl data */
   switch (len) {
-  case sizeof(uint16_t): {
-    uint16_t r;
+  case sizeof(mag_u16_t): {
+    mag_u16_t r;
     memcpy(&r, *in, sizeof(r));
     return r;
   }
-  case sizeof(uint32_t): {
-    uint32_t r;
+  case sizeof(mag_u32_t): {
+    mag_u32_t r;
     memcpy(&r, *in, sizeof(r));
     return r;
   }
-  case sizeof(uint64_t): {
-    uint64_t r;
+  case sizeof(mag_u64_t): {
+    mag_u64_t r;
     memcpy(&r, *in, sizeof(r));
     return r;
   }
@@ -100,14 +100,14 @@ static bool mag_cpuinfo_parse_value(const char *key, char (*out)[128]) {
   fclose(cpuinfo);
   return false;
 }
-static uint64_t mag_parse_meminfo_value(const char *line) {
+static mag_u64_t mag_parse_meminfo_value(const char *line) {
   const char *p = strchr(line, ':');
   if (mag_unlikely(!p)) return 0;
   ++p;
   p += strspn(p, " \t");
   errno = 0;
   char *end;
-  uint64_t value = strtoull(p, &end, 10);
+  mag_u64_t value = strtoull(p, &end, 10);
   if (mag_unlikely(errno != 0 || p == end)) return 0;
   return value<<10;
 }
@@ -132,7 +132,7 @@ static void mag_machine_probe_os_name(char (*out_os_name)[128]) { /* Get OS name
 
 #elif defined(__APPLE__)
   size_t len;
-  uint8_t tmp[256];
+  mag_u8_t tmp[256];
   if (mag_likely(mag_sysctl_mib01(&tmp, &len, CTL_KERN, KERN_VERSION) && len && *tmp)) {
     char *colon = strchr((const char *)tmp, ':');
     if (colon) *colon = '\0';
@@ -206,8 +206,8 @@ static void mag_machine_probe_os_name(char (*out_os_name)[128]) { /* Get OS name
 
 #if defined(__aarch64__) && defined(__linux__)
 typedef struct mag_arm64_cpu_part_t {
-  uint16_t implementer;
-  uint16_t part;
+  mag_u16_t implementer;
+  mag_u16_t part;
   const char *name;
 } mag_arm64_cpu_part_t;
 
@@ -284,7 +284,7 @@ static void mag_machine_probe_cpu_name(char (*out_cpu_name)[128]) { /* Get CPU n
   snprintf(*out_cpu_name, sizeof(*out_cpu_name), "%s", tmp);
 #elif defined(__APPLE__)
   size_t len;
-  uint8_t tmp[256];
+  mag_u8_t tmp[256];
   if (mag_likely(mag_sysctl_key(&tmp, &len, "machdep.cpu.brand_string") && len && *tmp))
     snprintf(*out_cpu_name, sizeof(*out_cpu_name), "%s", (const char *)tmp);
 #else
@@ -298,19 +298,19 @@ static void mag_machine_probe_cpu_name(char (*out_cpu_name)[128]) { /* Get CPU n
 }
 
 #ifdef __APPLE__
-static uint32_t mag_machine_probe_apple_throughput_cpus(void) {
-  uint8_t tmp[256];
+static mag_u32_t mag_machine_probe_apple_throughput_cpus(void) {
+  mag_u8_t tmp[256];
   size_t len;
   if (!mag_sysctl_key(&tmp, &len, "hw.nperflevels") || !len) return 0;
-  uint32_t levels = (uint32_t)mag_sysctl_unpack_int(&tmp, len);
+  mag_u32_t levels = (mag_u32_t)mag_sysctl_unpack_int(&tmp, len);
   if (levels <= 1) return 0;
-  uint32_t fast = 0;
+  mag_u32_t fast = 0;
   bool ecores = false;
-  for (uint32_t i=0; i < levels; ++i) {
+  for (mag_u32_t i=0; i < levels; ++i) {
     char key[64];
     snprintf(key, sizeof(key), "hw.perflevel%u.logicalcpu", i);
     if (!mag_sysctl_key(&tmp, &len, key) || !len) return 0;
-    uint32_t cpus = (uint32_t)mag_sysctl_unpack_int(&tmp, len);
+    mag_u32_t cpus = (mag_u32_t)mag_sysctl_unpack_int(&tmp, len);
     snprintf(key, sizeof(key), "hw.perflevel%u.name", i);
     bool named = mag_sysctl_key(&tmp, &len, key) && len && *tmp;
     bool efficiency = named ? !strcmp((const char *)tmp, "Efficiency") : i > 0;
@@ -320,14 +320,14 @@ static uint32_t mag_machine_probe_apple_throughput_cpus(void) {
   return ecores ? fast : 0;
 }
 #elif defined(__linux__)
-static uint32_t mag_machine_count_cpulist(const char *path) {
+static mag_u32_t mag_machine_count_cpulist(const char *path) {
   FILE *f = mag_fopen(path, "r");
   if (!f) return 0;
   char buf[1024];
   bool ok = fgets(buf, sizeof(buf), f) != NULL;
   fclose(f);
   if (!ok) return 0;
-  uint32_t n = 0;
+  mag_u32_t n = 0;
   for (char *p = buf; *p && *p != '\n';) {
     char *end;
     unsigned long lo = strtoul(p, &end, 10);
@@ -339,14 +339,14 @@ static uint32_t mag_machine_count_cpulist(const char *path) {
       if (end == p+1 || hi < lo) return 0;
       p = end;
     }
-    n += (uint32_t)(hi-lo+1);
+    n += (mag_u32_t)(hi-lo+1);
     if (*p == ',') ++p;
   }
   return n;
 }
 #endif
 
-static void mag_machine_probe_cpu_cores(uint32_t *out_virtual, uint32_t *out_perf_virtual, uint32_t *out_physical, uint32_t *out_sockets) { /* Get CPU virtual (logical) cores. */
+static void mag_machine_probe_cpu_cores(mag_u32_t *out_virtual, mag_u32_t *out_perf_virtual, mag_u32_t *out_physical, mag_u32_t *out_sockets) { /* Get CPU virtual (logical) cores. */
   *out_perf_virtual = 0;
 #ifdef _WIN32
   DWORD size = 0;
@@ -375,7 +375,7 @@ static void mag_machine_probe_cpu_cores(uint32_t *out_virtual, uint32_t *out_per
 end:
   (*mag_alloc)(info, 0, 0);
 #elif defined(__APPLE__)
-  uint8_t tmp[256];
+  mag_u8_t tmp[256];
   size_t len;
   if (mag_likely(mag_sysctl_key(&tmp, &len, "machdep.cpu.thread_count") && len))
     *out_virtual = mag_sysctl_unpack_int(&tmp, len);
@@ -388,15 +388,15 @@ end:
   long nprocs = sysconf(_SC_NPROCESSORS_ONLN);
   FILE *cpuinfo = mag_fopen("/proc/cpuinfo", "r");
   if (mag_unlikely(!cpuinfo)) return;
-  uint32_t *physical_ids = NULL;
-  uint32_t *core_ids = NULL;
-  uint32_t *package_ids = NULL;
-  uint32_t cpu_cap = 0;
-  uint32_t pkg_cap = 0;
-  uint32_t cpu_len = 0;
-  uint32_t package_count = 0;
-  uint32_t current_physical_id = 0;
-  uint32_t current_core_id = 0;
+  mag_u32_t *physical_ids = NULL;
+  mag_u32_t *core_ids = NULL;
+  mag_u32_t *package_ids = NULL;
+  mag_u32_t cpu_cap = 0;
+  mag_u32_t pkg_cap = 0;
+  mag_u32_t cpu_len = 0;
+  mag_u32_t package_count = 0;
+  mag_u32_t current_physical_id = 0;
+  mag_u32_t current_core_id = 0;
   bool got_physical_id = false;
   bool got_core_id = false;
   char line[256];
@@ -407,7 +407,7 @@ end:
         ++ptr;
         for (; *ptr && !isdigit((unsigned char)*ptr); ++ptr);
         if (*ptr) {
-          current_physical_id = (uint32_t)strtoul(ptr, NULL, 10);
+          current_physical_id = (mag_u32_t)strtoul(ptr, NULL, 10);
           got_physical_id = true;
         }
       }
@@ -417,24 +417,24 @@ end:
         ++ptr;
         for (; *ptr && !isdigit((unsigned char)*ptr); ++ptr);
         if (*ptr) {
-          current_core_id = (uint32_t)strtoul(ptr, NULL, 10);
+          current_core_id = (mag_u32_t)strtoul(ptr, NULL, 10);
           got_core_id = true;
         }
       }
     } else if (*line == '\n') {
       if (got_physical_id && got_core_id) {
         bool is_unique = true;
-        for (int32_t i=0; i < cpu_len; ++i) if (physical_ids[i] == current_physical_id && core_ids[i] == current_core_id) {
+        for (mag_i32_t i=0; i < cpu_len; ++i) if (physical_ids[i] == current_physical_id && core_ids[i] == current_core_id) {
             is_unique = false;
             break;
           }
         if (is_unique) {
           if (cpu_len == cpu_cap) {
-            uint32_t new_cap = cpu_cap ? cpu_cap<<1 : mag_vmax(16u, nprocs > 0 ? (uint32_t)nprocs : 0u);
-            uint32_t *new_physical = (*mag_try_alloc)(physical_ids, new_cap*sizeof(*physical_ids), 0);
+            mag_u32_t new_cap = cpu_cap ? cpu_cap<<1 : mag_vmax(16u, nprocs > 0 ? (mag_u32_t)nprocs : 0u);
+            mag_u32_t *new_physical = (*mag_try_alloc)(physical_ids, new_cap*sizeof(*physical_ids), 0);
             if (mag_unlikely(!new_physical)) break;
             physical_ids = new_physical;
-            uint32_t *new_core = (*mag_try_alloc)(core_ids, new_cap*sizeof(*core_ids), 0);
+            mag_u32_t *new_core = (*mag_try_alloc)(core_ids, new_cap*sizeof(*core_ids), 0);
             if (mag_unlikely(!new_core)) break;
             core_ids = new_core;
             cpu_cap = new_cap;
@@ -444,14 +444,14 @@ end:
           ++cpu_len;
         }
         is_unique = true;
-        for (int32_t i=0; i < package_count; ++i) if (package_ids[i] == current_physical_id) {
+        for (mag_i32_t i=0; i < package_count; ++i) if (package_ids[i] == current_physical_id) {
             is_unique = false;
             break;
           }
         if (is_unique) {
           if (package_count == pkg_cap) {
-            uint32_t new_cap = pkg_cap ? pkg_cap<<1 : 4u;
-            uint32_t *new_package = (*mag_try_alloc)(package_ids, new_cap*sizeof(*package_ids), 0);
+            mag_u32_t new_cap = pkg_cap ? pkg_cap<<1 : 4u;
+            mag_u32_t *new_package = (*mag_try_alloc)(package_ids, new_cap*sizeof(*package_ids), 0);
             if (mag_unlikely(!new_package)) break;
             package_ids = new_package;
             pkg_cap = new_cap;
@@ -467,10 +467,10 @@ end:
   if (physical_ids) (*mag_try_alloc)(physical_ids, 0, 0);
   if (core_ids) (*mag_try_alloc)(core_ids, 0, 0);
   if (package_ids) (*mag_try_alloc)(package_ids, 0, 0);
-  *out_virtual = nprocs > 0 ? (uint32_t)nprocs : 0;
+  *out_virtual = nprocs > 0 ? (mag_u32_t)nprocs : 0;
   if (!cpu_len && *out_virtual) cpu_len = *out_virtual;
   *out_physical = mag_vmax(1, cpu_len);
-  *out_virtual = nprocs > 0 ? (uint32_t)nprocs : *out_physical;
+  *out_virtual = nprocs > 0 ? (mag_u32_t)nprocs : *out_physical;
   *out_sockets = mag_vmax(1, package_count);
 #ifdef __linux__
   if (mag_machine_count_cpulist("/sys/devices/cpu_atom/cpus")) /* Intel hybrid (Alder Lake+) the kernel exposes one PMU per core type */
@@ -488,7 +488,7 @@ static void mag_machine_probe_memory(size_t *out_phys_mem_total, size_t *out_phy
     *out_phys_mem_free = mem.ullAvailPhys;
   }
 #elif defined(__APPLE__)
-  uint8_t tmp[256];
+  mag_u8_t tmp[256];
   size_t len;
   if (mag_likely(mag_sysctl_mib01(&tmp, &len, CTL_HW, HW_MEMSIZE) && len))
     *out_phys_mem_total = mag_sysctl_unpack_int(&tmp, len);
@@ -515,7 +515,7 @@ void mag_machine_info_probe(mag_machine_info_t *ma) {
   mag_machine_probe_cpu_name(&ma->cpu_name);
   mag_machine_probe_cpu_cores(&ma->cpu_virtual_cores, &ma->cpu_perf_virtual_cores, &ma->cpu_physical_cores, &ma->cpu_sockets);
   mag_machine_probe_memory(&ma->phys_mem_total, &ma->phys_mem_free);
-  uint64_t caps = 0;
+  mag_u64_t caps = 0;
   (void)caps;
 #if defined(__x86_64__) || defined(_M_X64)
   mag_probe_cpu_amd64(&ma->amd64_cpu_caps, &ma->amd64_avx10_ver);

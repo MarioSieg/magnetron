@@ -20,16 +20,16 @@ extern "C" {
 #endif
 
 typedef struct mag_interp_axis_t {
-  int64_t in;
-  int64_t out;
-  int64_t max_taps;
-  int64_t *ntaps;
-  int64_t *idx;
-  float *w;
+  mag_i64_t in;
+  mag_i64_t out;
+  mag_i64_t max_taps;
+  mag_i64_t *ntaps;
+  mag_i64_t *idx;
+  mag_f32_t *w;
 } mag_interp_axis_t;
 
 typedef struct mag_interp_plan_t {
-  int64_t planes;
+  mag_i64_t planes;
   mag_interp_axis_t axes[3];
 } mag_interp_plan_t;
 
@@ -39,9 +39,9 @@ extern MAG_EXPORT bool mag_interp_mode_is_nearest(mag_interp_mode_t mode);
 extern MAG_EXPORT bool mag_interp_plan_build(
   mag_interp_plan_t *plan,
   const mag_op_params_t *params,
-  const int64_t *small_shape,
-  const int64_t *big_shape,
-  int64_t rank,
+  const mag_i64_t *small_shape,
+  const mag_i64_t *big_shape,
+  mag_i64_t rank,
   bool transposed,
   mag_interp_alloc_fn *alloc,
   void *ud

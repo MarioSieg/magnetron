@@ -97,7 +97,7 @@ namespace mag::bindings {
     context.def("is_grad_recording", []() -> bool {
       return mag_ctx_grad_recorder_is_running(get_ctx());
     }, "True if gradient recording is active.");
-    context.def("manual_seed", [](uint64_t seed) -> void {
+    context.def("manual_seed", [](mag_u64_t seed) -> void {
       mag_ctx_manual_seed(get_ctx(), seed);
     }, "seed"_a, "Set RNG seed for reproducibility.");
     context.def("is_device_available", [](const std::string &device) -> bool {

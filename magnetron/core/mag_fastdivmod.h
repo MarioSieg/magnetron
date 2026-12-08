@@ -19,14 +19,14 @@ extern "C" {
 #endif
 
 typedef struct mag_fastdiv_t {
-  uint64_t magic;
-  uint8_t flags;
+  mag_u64_t magic;
+  mag_u8_t flags;
 } mag_fastdiv_t;
 
-extern MAG_EXPORT mag_fastdiv_t mag_fastdiv_init(uint64_t d);
+extern MAG_EXPORT mag_fastdiv_t mag_fastdiv_init(mag_u64_t d);
 
-static MAG_AINLINE uint64_t mag_fastdiv_eval(uint64_t numer, const mag_fastdiv_t *denom) {
-  uint64_t q = mag_mulhilo64(numer, denom->magic);
+static MAG_AINLINE mag_u64_t mag_fastdiv_eval(mag_u64_t numer, const mag_fastdiv_t *denom) {
+  mag_u64_t q = mag_mulhilo64(numer, denom->magic);
   return (((numer-q)>>1)+q)>>denom->flags;
 }
 

@@ -24,9 +24,9 @@ extern mag_status_t mag_dispatch(
   mag_opcode_t op,
   bool inplace,
   mag_tensor_t **in,
-  uint32_t num_in,
+  mag_u32_t num_in,
   mag_tensor_t **out,
-  uint32_t num_out,
+  mag_u32_t num_out,
   const mag_op_params_t *params
 );
 

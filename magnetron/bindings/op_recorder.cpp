@@ -80,7 +80,7 @@ namespace mag::bindings {
     std::stringstream strides_ss {};
     for (size_t i=0; i < count; ++i) {
       auto *tensor = data[i];
-      auto fmt_shape_tuple = [&](std::stringstream &ss, const int64_t (&dims)[MAG_MAX_DIMS]) {
+      auto fmt_shape_tuple = [&](std::stringstream &ss, const mag_i64_t (&dims)[MAG_MAX_DIMS]) {
         char shape_buf[MAG_FMT_DIM_BUF_SIZE];
         mag_fmt_shape(&shape_buf, &dims, tensor->meta.coords.rank);
         ss << shape_buf << (i < count-1 ? ", " : "");
@@ -131,12 +131,12 @@ namespace mag::bindings {
       return a.p.total > b.p.total;
     });
 
-    double grand_total_ms = 0.0;
+    mag_f64_t grand_total_ms = 0.0;
     for (auto &&r : rows)
-      grand_total_ms += std::chrono::duration<double, std::milli>(r.p.total).count();
+      grand_total_ms += std::chrono::duration<mag_f64_t, std::milli>(r.p.total).count();
 
-    constexpr int top_n = 20;
-    int shown = static_cast<int>(std::min(rows.size(), static_cast<size_t>(top_n)));
+    constexpr mag_i32_t top_n = 20;
+    mag_i32_t shown = static_cast<mag_i32_t>(std::min(rows.size(), static_cast<size_t>(top_n)));
 
     std::cout << "\n[Magnetron Op Profile] " << rows.size() << " unique op signatures, "
               << std::fixed << std::setprecision(2) << grand_total_ms << " ms total\n";
@@ -153,14 +153,14 @@ namespace mag::bindings {
               << std::setw(8)  << "%time"
               << '\n';
     std::cout << std::string(89, '-') << '\n';
-    for (int i = 0; i < shown; ++i) {
+    for (mag_i32_t i = 0; i < shown; ++i) {
       auto &&r = rows[static_cast<size_t>(i)];
-      double total_ms = std::chrono::duration<double, std::milli>(r.p.total).count();
-      double max_us = std::chrono::duration<double, std::micro>(r.p.max).count();
+      mag_f64_t total_ms = std::chrono::duration<mag_f64_t, std::milli>(r.p.total).count();
+      mag_f64_t max_us = std::chrono::duration<mag_f64_t, std::micro>(r.p.max).count();
       std::chrono::nanoseconds avg {};
       if (r.p.calls) avg = r.p.total / r.p.calls;
-      double avg_us = std::chrono::duration<double, std::micro>(avg).count();
-      double pct = grand_total_ms > 0.0 ? 100.0*total_ms / grand_total_ms : 0.0;
+      mag_f64_t avg_us = std::chrono::duration<mag_f64_t, std::micro>(avg).count();
+      mag_f64_t pct = grand_total_ms > 0.0 ? 100.0*total_ms / grand_total_ms : 0.0;
       std::cout << std::left
                 << std::setw(4)  << (std::to_string(i+1) + ".")
                 << std::setw(16) << r.k.opcode
@@ -174,7 +174,7 @@ namespace mag::bindings {
                 << std::setw(7)  << pct << "%"
                 << '\n';
     }
-    if (static_cast<int>(rows.size()) > shown)
+    if (static_cast<mag_i32_t>(rows.size()) > shown)
       std::cout << "  ... and " << rows.size() - shown << " more\n";
     std::cout << std::string(89, '-') << "\n\n";
 
@@ -183,11 +183,11 @@ namespace mag::bindings {
     std::ofstream file {full_path};
     file << "calls,op,shapes,strides,kind,dtype,total_ms,avg_us,max_us\n";
     for (auto &&r : rows) {
-      double total_ms = std::chrono::duration<double, std::milli>(r.p.total).count();
-      double max_us = std::chrono::duration<double, std::micro>(r.p.max).count();
+      mag_f64_t total_ms = std::chrono::duration<mag_f64_t, std::milli>(r.p.total).count();
+      mag_f64_t max_us = std::chrono::duration<mag_f64_t, std::micro>(r.p.max).count();
       std::chrono::nanoseconds avg {};
       if (r.p.calls) avg = r.p.total / r.p.calls;
-      double avg_us = std::chrono::duration<double, std::micro>(avg).count();
+      mag_f64_t avg_us = std::chrono::duration<mag_f64_t, std::micro>(avg).count();
       file
         << r.p.calls << ','
         << r.k.opcode << ','

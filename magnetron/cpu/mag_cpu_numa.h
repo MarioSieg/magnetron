@@ -26,8 +26,8 @@ extern "C" {
 #endif
 
 typedef struct mag_numa_node_t {
-  uint32_t *cpus;
-  uint32_t num_cpus;
+  mag_u32_t *cpus;
+  mag_u32_t num_cpus;
 } mag_numa_node_t;
 
 typedef enum mag_numa_strategy_t {
@@ -40,21 +40,21 @@ typedef enum mag_numa_strategy_t {
 typedef struct mag_numa_node_controller_t {
   mag_numa_strategy_t strategy;
   mag_numa_node_t *nodes;
-  uint32_t *cpu_ids;
-  uint32_t num_nodes;
-  uint32_t num_cpus;
-  uint32_t curr_node;
+  mag_u32_t *cpu_ids;
+  mag_u32_t num_nodes;
+  mag_u32_t num_cpus;
+  mag_u32_t curr_node;
 #ifdef __gnu_linux__
   cpu_set_t cpuset;
 #else  /* Only Linux support for NUMA right now. TODO: Win32 numa support */
-  int cpuset;
+  mag_i32_t cpuset;
 #endif
 } mag_numa_node_controller_t;
 
 extern bool mag_numa_init(mag_numa_node_controller_t *nodes, mag_numa_strategy_t strategy);
 extern void mag_numa_destroy(mag_numa_node_controller_t *nodes);
 extern bool mag_numa_is_numa(const mag_numa_node_controller_t *nodes);
-extern void mag_numa_pin_thread_affinity(mag_numa_node_controller_t *nodes, uint32_t id);
+extern void mag_numa_pin_thread_affinity(mag_numa_node_controller_t *nodes, mag_u32_t id);
 extern void mag_numa_clear_thread_affinity(mag_numa_node_controller_t *nodes);
 
 #ifdef __cplusplus

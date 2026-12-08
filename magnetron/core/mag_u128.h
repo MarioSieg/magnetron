@@ -23,62 +23,62 @@ extern "C" {
 #define MAG_HAS_U128
 #endif
 
-typedef struct mag_uint128_t {
+typedef struct mag_u128_t {
 #ifdef MAG_HAS_U128
   unsigned __int128 v;
 #else
-  uint64_t hi;
-  uint64_t lo;
+  mag_u64_t hi;
+  mag_u64_t lo;
 #endif
-} mag_uint128_t;
+} mag_u128_t;
 
-MAG_CUDA_DEVICE static inline mag_uint128_t mag_uint128_make(uint64_t hi, uint64_t lo) {
+MAG_CUDA_DEVICE static inline mag_u128_t mag_uint128_make(mag_u64_t hi, mag_u64_t lo) {
 #ifdef MAG_HAS_U128
-  return (mag_uint128_t){((unsigned __int128)hi<<64)|(unsigned __int128)lo};
+  return (mag_u128_t){((unsigned __int128)hi<<64)|(unsigned __int128)lo};
 #else
-  return (mag_uint128_t){hi, lo};
+  return (mag_u128_t){hi, lo};
 #endif
 }
 
-MAG_CUDA_DEVICE static inline uint64_t mag_uint128_hi(mag_uint128_t x) {
+MAG_CUDA_DEVICE static inline mag_u64_t mag_uint128_hi(mag_u128_t x) {
 #ifdef MAG_HAS_U128
-  return (uint64_t)(x.v>>64);
+  return (mag_u64_t)(x.v>>64);
 #else
   return x.hi;
 #endif
 }
 
-MAG_CUDA_DEVICE static inline uint64_t mag_uint128_lo(mag_uint128_t x) {
+MAG_CUDA_DEVICE static inline mag_u64_t mag_uint128_lo(mag_u128_t x) {
 #ifdef MAG_HAS_U128
-  return (uint64_t)x.v;
+  return (mag_u64_t)x.v;
 #else
   return x.lo;
 #endif
 }
 
-MAG_CUDA_DEVICE static inline mag_uint128_t mag_uint128_add(mag_uint128_t lhs, uint64_t rhs) {
+MAG_CUDA_DEVICE static inline mag_u128_t mag_uint128_add(mag_u128_t lhs, mag_u64_t rhs) {
 #ifdef MAG_HAS_U128
-  return (mag_uint128_t){lhs.v + (unsigned __int128)rhs};
+  return (mag_u128_t){lhs.v + (unsigned __int128)rhs};
 #else
-  uint64_t lo = lhs.lo + rhs;
-  uint64_t hi = lhs.hi + (lo < lhs.lo);
+  mag_u64_t lo = lhs.lo + rhs;
+  mag_u64_t hi = lhs.hi + (lo < lhs.lo);
   return mag_uint128_make(hi, lo);
 #endif
 }
 
-MAG_CUDA_DEVICE static inline mag_uint128_t mag_uint128_sub(mag_uint128_t lhs, uint64_t rhs) {
+MAG_CUDA_DEVICE static inline mag_u128_t mag_uint128_sub(mag_u128_t lhs, mag_u64_t rhs) {
 #ifdef MAG_HAS_U128
-  return (mag_uint128_t){lhs.v - (unsigned __int128)rhs};
+  return (mag_u128_t){lhs.v - (unsigned __int128)rhs};
 #else
-  uint64_t lo = lhs.lo - rhs;
-  uint64_t hi = lhs.hi - (lhs.lo < rhs);
+  mag_u64_t lo = lhs.lo - rhs;
+  mag_u64_t hi = lhs.hi - (lhs.lo < rhs);
   return mag_uint128_make(hi, lo);
 #endif
 }
 
-MAG_CUDA_DEVICE static MAG_CUDA_DEVICE inline mag_uint128_t mag_uint128_mul128(uint64_t x, uint64_t y) {
+MAG_CUDA_DEVICE static MAG_CUDA_DEVICE inline mag_u128_t mag_uint128_mul128(mag_u64_t x, mag_u64_t y) {
 #ifdef MAG_HAS_U128
-  return (mag_uint128_t){(unsigned __int128)x*(unsigned __int128)y};
+  return (mag_u128_t){(unsigned __int128)x*(unsigned __int128)y};
 #else
   #ifdef __CUDA_ARCH__
     uint2 a = *(const uint2 *)&x;
@@ -100,39 +100,39 @@ MAG_CUDA_DEVICE static MAG_CUDA_DEVICE inline mag_uint128_t mag_uint128_mul128(u
       : "r"(a.x), "r"(a.y), "r"(b.x), "r"(b.y)
       :
     );
-    return mag_uint128_make(((uint64_t)r.w<<32)|r.z, ((uint64_t)r.y<<32)|r.x);
+    return mag_uint128_make(((mag_u64_t)r.w<<32)|r.z, ((mag_u64_t)r.y<<32)|r.x);
   #else
-    uint32_t a = (uint32_t)(x>>32);
-    uint32_t b = (uint32_t)x;
-    uint32_t c = (uint32_t)(y>>32);
-    uint32_t d = (uint32_t)y;
-    uint64_t ac = a*(uint64_t)c;
-    uint64_t bc = b*(uint64_t)c;
-    uint64_t ad = a*(uint64_t)d;
-    uint64_t bd = b*(uint64_t)d;
-    uint64_t imm = (bd>>32) + (uint32_t)ad + (uint32_t)bc;
-    return mag_uint128_make(ac + (imm>>32) + (ad>>32) + (bc>>32), (imm<<32) + (uint32_t)bd);
+    mag_u32_t a = (mag_u32_t)(x>>32);
+    mag_u32_t b = (mag_u32_t)x;
+    mag_u32_t c = (mag_u32_t)(y>>32);
+    mag_u32_t d = (mag_u32_t)y;
+    mag_u64_t ac = a*(mag_u64_t)c;
+    mag_u64_t bc = b*(mag_u64_t)c;
+    mag_u64_t ad = a*(mag_u64_t)d;
+    mag_u64_t bd = b*(mag_u64_t)d;
+    mag_u64_t imm = (bd>>32) + (mag_u32_t)ad + (mag_u32_t)bc;
+    return mag_uint128_make(ac + (imm>>32) + (ad>>32) + (bc>>32), (imm<<32) + (mag_u32_t)bd);
   #endif
 #endif
 }
 
-MAG_CUDA_DEVICE static inline mag_uint128_t mag_uint128_mul(mag_uint128_t lhs, uint64_t rhs) {
+MAG_CUDA_DEVICE static inline mag_u128_t mag_uint128_mul(mag_u128_t lhs, mag_u64_t rhs) {
 #ifdef MAG_HAS_U128
-  return (mag_uint128_t){lhs.v * (unsigned __int128)rhs};
+  return (mag_u128_t){lhs.v * (unsigned __int128)rhs};
 #else
-  mag_uint128_t lo_mul = mag_uint128_mul128(lhs.lo, rhs);
+  mag_u128_t lo_mul = mag_uint128_mul128(lhs.lo, rhs);
   return mag_uint128_make(mag_uint128_hi(lo_mul) + lhs.hi*rhs, mag_uint128_lo(lo_mul));
 #endif
 }
 
-MAG_CUDA_DEVICE static inline mag_uint128_t mag_uint128_div(mag_uint128_t lhs, uint64_t rhs) {
+MAG_CUDA_DEVICE static inline mag_u128_t mag_uint128_div(mag_u128_t lhs, mag_u64_t rhs) {
 #ifdef MAG_HAS_U128
-  return (mag_uint128_t){lhs.v / (unsigned __int128)rhs};
+  return (mag_u128_t){lhs.v / (unsigned __int128)rhs};
 #else
-  mag_uint128_t q = mag_uint128_make(0, 0);
-  uint64_t r=0;
-  for (int i=127; i >= 0; --i) {
-    uint64_t bit = i >= 64 ? (lhs.hi>>(i-64))&1 : (lhs.lo>>i)&1;
+  mag_u128_t q = mag_uint128_make(0, 0);
+  mag_u64_t r=0;
+  for (mag_i32_t i=127; i >= 0; --i) {
+    mag_u64_t bit = i >= 64 ? (lhs.hi>>(i-64))&1 : (lhs.lo>>i)&1;
     bool ge = (r >= ((rhs+1u)>>1));
     r = (r<<1)|bit;
     if (ge || r >= rhs) {
@@ -145,49 +145,49 @@ MAG_CUDA_DEVICE static inline mag_uint128_t mag_uint128_div(mag_uint128_t lhs, u
 #endif
 }
 
-MAG_CUDA_DEVICE static inline uint64_t mag_uint128_mullo128(uint64_t x, uint64_t y) {
+MAG_CUDA_DEVICE static inline mag_u64_t mag_uint128_mullo128(mag_u64_t x, mag_u64_t y) {
 #ifdef MAG_HAS_U128
-  return (uint64_t)(((unsigned __int128)x*(unsigned __int128)y)>>64);
+  return (mag_u64_t)(((unsigned __int128)x*(unsigned __int128)y)>>64);
 #else
   return mag_uint128_hi(mag_uint128_mul128(x, y));
 #endif
 }
 
-MAG_CUDA_DEVICE static inline mag_uint128_t mag_uint128_mulhi192(uint64_t x, mag_uint128_t y) {
+MAG_CUDA_DEVICE static inline mag_u128_t mag_uint128_mulhi192(mag_u64_t x, mag_u128_t y) {
 #ifdef MAG_HAS_U128
   unsigned __int128 r = (unsigned __int128)x*(unsigned __int128)mag_uint128_hi(y);
   r += (unsigned __int128)mag_uint128_mullo128(x, mag_uint128_lo(y));
-  return (mag_uint128_t){r};
+  return (mag_u128_t){r};
 #else
   return mag_uint128_add(mag_uint128_mul128(x, y.hi), mag_uint128_mullo128(x, y.lo));
 #endif
 }
 
-MAG_CUDA_DEVICE static inline mag_uint128_t mag_uint128_mullo192(uint64_t x, mag_uint128_t y) {
+MAG_CUDA_DEVICE static inline mag_u128_t mag_uint128_mullo192(mag_u64_t x, mag_u128_t y) {
 #ifdef MAG_HAS_U128
   unsigned __int128 lo = (unsigned __int128)x*(unsigned __int128)mag_uint128_lo(y);
   unsigned __int128 hi = (unsigned __int128)(x*mag_uint128_hi(y))<<64;
-  return (mag_uint128_t){lo+hi};
+  return (mag_u128_t){lo+hi};
 #else
-  uint64_t hi = x*y.hi;
-  mag_uint128_t hilo = mag_uint128_mul128(x, y.lo);
+  mag_u64_t hi = x*y.hi;
+  mag_u128_t hilo = mag_uint128_mul128(x, y.lo);
   return mag_uint128_make(hi + hilo.hi, hilo.lo);
 #endif
 }
 
-MAG_CUDA_DEVICE static inline uint64_t mag_uint128_mulhi96(uint32_t x, uint64_t y) {
+MAG_CUDA_DEVICE static inline mag_u64_t mag_uint128_mulhi96(mag_u32_t x, mag_u64_t y) {
 #ifdef MAG_HAS_U128
-  return (uint64_t)((((unsigned __int128)x<<32)*(unsigned __int128)y)>>64);
+  return (mag_u64_t)((((unsigned __int128)x<<32)*(unsigned __int128)y)>>64);
 #else
-  uint32_t yh = (uint32_t)(y>>32);
-  uint32_t yl = (uint32_t)y;
-  uint64_t xyh = x*(uint64_t)yh;
-  uint64_t xyl = x*(uint64_t)yl;
+  mag_u32_t yh = (mag_u32_t)(y>>32);
+  mag_u32_t yl = (mag_u32_t)y;
+  mag_u64_t xyh = x*(mag_u64_t)yh;
+  mag_u64_t xyl = x*(mag_u64_t)yl;
   return xyh + (xyl>>32);
 #endif
 }
 
-MAG_CUDA_DEVICE static inline uint64_t mag_uint128_ceildiv(uint64_t a, uint64_t b) {
+MAG_CUDA_DEVICE static inline mag_u64_t mag_uint128_ceildiv(mag_u64_t a, mag_u64_t b) {
   return mag_uint128_lo(mag_uint128_div(mag_uint128_add(mag_uint128_make(0, a), b-1), b));
 }
 

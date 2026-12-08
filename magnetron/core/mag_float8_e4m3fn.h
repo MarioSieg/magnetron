@@ -19,7 +19,7 @@ extern "C" {
 #endif
 
 /* 8 bit floating point type - 4 exponent bits + 3 mantissa bits + sign, bias=7 */
-typedef struct mag_float8_e4m3fn_t { uint8_t bits; } mag_float8_e4m3fn_t;
+typedef struct mag_float8_e4m3fn_t { mag_u8_t bits; } mag_float8_e4m3fn_t;
 mag_static_assert(sizeof(mag_float8_e4m3fn_t) == 1);
 
 #define mag_float8_e4m3fnc(x) (mag_float8_e4m3fn_t){(x)&255}
@@ -36,38 +36,38 @@ mag_static_assert(sizeof(mag_float8_e4m3fn_t) == 1);
 #define MAG_FLOAT8_E4M3FN_ONE mag_float8_e4m3fnc(0x38)
 #define MAG_FLOAT8_E4M3FN_ZERO mag_float8_e4m3fnc(0x00)
 
-static MAG_AINLINE MAG_CUDA_DEVICE mag_float8_e4m3fn_t mag_float8_e4m3fn_from_float32_soft_fp(float x) {
-  uint32_t b;
+static MAG_AINLINE MAG_CUDA_DEVICE mag_float8_e4m3fn_t mag_float8_e4m3fn_from_float32_soft_fp(mag_f32_t x) {
+  mag_u32_t b;
   memcpy(&b, &x, sizeof(b));
-  uint32_t sgn = b&0x80000000u;
+  mag_u32_t sgn = b&0x80000000u;
   b^=sgn;
-  uint8_t r=0;
+  mag_u8_t r=0;
   if (b >= 0x43f00000u) {
       r = b > 0x7f800000u ? 0x7f : 0x7e;
   } else {
     if (b < 0x3c800000u) {
-      uint32_t denorm_mask = 0x46800000;
-      float t, dm;
+      mag_u32_t denorm_mask = 0x46800000;
+      mag_f32_t t, dm;
       memcpy(&t, &b, sizeof(t));
       memcpy(&dm, &denorm_mask, sizeof(dm));
       t += dm;
       memcpy(&b, &t, sizeof(t));
-      r = (uint8_t)(b-denorm_mask);
+      r = (mag_u8_t)(b-denorm_mask);
     } else {
-      uint8_t mant = 1&(b>>20);
-      b += ((uint32_t)(7-127)<<23)+0x7ffff;
+      mag_u8_t mant = 1&(b>>20);
+      b += ((mag_u32_t)(7-127)<<23)+0x7ffff;
       b += mant;
-      r = (uint8_t)(b>>20);
+      r = (mag_u8_t)(b>>20);
       r = r == 0x7f ? 0x7e : r;
     }
   }
-  r|=(uint8_t)(sgn>>24);
+  r|=(mag_u8_t)(sgn>>24);
   return (mag_float8_e4m3fn_t){.bits=r};
 }
 
-static MAG_AINLINE MAG_CUDA_DEVICE float mag_float8_e4m3fn_to_float32_soft_fp(mag_float8_e4m3fn_t x) {
+static MAG_AINLINE MAG_CUDA_DEVICE mag_f32_t mag_float8_e4m3fn_to_float32_soft_fp(mag_float8_e4m3fn_t x) {
   /* LUT lookup is actually much slower than scalar conversion on x86-64
-  static const uint32_t mag_float8_e4m3fn_lut[256] = {
+  static const mag_u32_t mag_float8_e4m3fn_lut[256] = {
     0x00000000, 0x3b000000, 0x3b800000, 0x3bc00000, 0x3c000000, 0x3c200000, 0x3c400000, 0x3c600000,
     0x3c800000, 0x3c900000, 0x3ca00000, 0x3cb00000, 0x3cc00000, 0x3cd00000, 0x3ce00000, 0x3cf00000,
     0x3d000000, 0x3d100000, 0x3d200000, 0x3d300000, 0x3d400000, 0x3d500000, 0x3d600000, 0x3d700000,
@@ -101,27 +101,27 @@ static MAG_AINLINE MAG_CUDA_DEVICE float mag_float8_e4m3fn_to_float32_soft_fp(ma
     0xc3000000, 0xc3100000, 0xc3200000, 0xc3300000, 0xc3400000, 0xc3500000, 0xc3600000, 0xc3700000,
     0xc3800000, 0xc3900000, 0xc3a00000, 0xc3b00000, 0xc3c00000, 0xc3d00000, 0xc3e00000, 0xfff00000,
   };
-  uint32_t bits = mag_float8_e4m3fn_lut[x.bits];
-  float r;
+  mag_u32_t bits = mag_float8_e4m3fn_lut[x.bits];
+  mag_f32_t r;
   memcpy(&r, &bits, sizeof r);
   return r;
   */
-  uint32_t w = (uint32_t)x.bits<<24;
-  uint32_t sgn = w & 0x80000000u;
-  uint32_t dat = w & 0x7fffffffu;
-  uint32_t renorm;
+  mag_u32_t w = (mag_u32_t)x.bits<<24;
+  mag_u32_t sgn = w & 0x80000000u;
+  mag_u32_t dat = w & 0x7fffffffu;
+  mag_u32_t renorm;
   #ifdef __CUDA_ARCH__
     renorm = __clz(dat);
   #elif defined(_MSC_VER)
     unsigned long bsr;
     _BitScanReverse(&bsr, (unsigned long)dat);
-    renorm = 31^(uint32_t)bsr;
+    renorm = 31^(mag_u32_t)bsr;
   #else
-    renorm = dat ? __builtin_clz(dat) : sizeof(uint32_t)<<3;
+    renorm = dat ? __builtin_clz(dat) : sizeof(mag_u32_t)<<3;
   #endif
   renorm = renorm > 4 ? renorm-4 : 0;
-  uint32_t r = sgn|((((dat<<renorm>>4)+((0x78-renorm)<<23))|(((int32_t)(dat+0x01000000)>>8) & 0x7f800000))&~((int32_t)(dat-1)>>31));
-  float rf;
+  mag_u32_t r = sgn|((((dat<<renorm>>4)+((0x78-renorm)<<23))|(((mag_i32_t)(dat+0x01000000)>>8) & 0x7f800000))&~((mag_i32_t)(dat-1)>>31));
+  mag_f32_t rf;
   memcpy(&rf, &r, sizeof(rf));
   return rf;
 }

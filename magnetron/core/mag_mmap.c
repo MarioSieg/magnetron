@@ -26,7 +26,7 @@ static bool mag_mmap_preallocate_grow(
   #ifdef _WIN32
     HANDLE hfile,
   #else
-    int fd,
+    mag_i32_t fd,
   #endif
   size_t size
 ) {
@@ -53,7 +53,7 @@ static bool mag_mmap_preallocate_grow(
   #else
   #if (_XOPEN_SOURCE >= 600) || (_POSIX_C_SOURCE >= 200112L)
   #ifdef __linux__
-    int r = posix_fallocate(fd, 0, (off_t)size);
+    mag_i32_t r = posix_fallocate(fd, 0, (off_t)size);
     if (mag_unlikely(r != 0)) {
       errno = r;
       return false;
@@ -72,7 +72,7 @@ bool mag_mmap_strong_fsync(
   #ifdef _WIN32
     HANDLE hfile
   #else
-    int fd
+    mag_i32_t fd
   #endif
 ) {
   #if defined(_WIN32)
@@ -135,7 +135,7 @@ bool mag_mmap_file(mag_mapped_file_t *mf, const char *path, size_t size, mag_map
         CloseHandle(hfile);
         return false;
       }
-      if (mode == MAG_MAP_READWRITE && size > 0 && (uint64_t)fsz.QuadPart != size) {
+      if (mode == MAG_MAP_READWRITE && size > 0 && (mag_u64_t)fsz.QuadPart != size) {
         if (mag_unlikely(!mag_mmap_preallocate_grow(hfile, size))) {
           CloseHandle(hfile);
           return false;
@@ -145,16 +145,16 @@ bool mag_mmap_file(mag_mapped_file_t *mf, const char *path, size_t size, mag_map
     }
     size_t fs = (size_t)fsz.QuadPart;
     HANDLE hmap = NULL;
-    uint8_t *view = NULL;
+    mag_u8_t *view = NULL;
     if (fs > 0) {
       DWORD pageProt = mf->writable ? PAGE_READWRITE : PAGE_READONLY;
-      hmap = CreateFileMappingA(hfile, NULL, pageProt, (DWORD)((uint64_t)fs>>32), (DWORD)((uint64_t)fs&0xffffffff), NULL);
+      hmap = CreateFileMappingA(hfile, NULL, pageProt, (DWORD)((mag_u64_t)fs>>32), (DWORD)((mag_u64_t)fs&0xffffffff), NULL);
       if (mag_unlikely(!hmap)) {
         CloseHandle(hfile);
         return false;
       }
       DWORD mapAcc = mf->writable ? FILE_MAP_WRITE|FILE_MAP_READ : FILE_MAP_READ;
-      view = (uint8_t *)MapViewOfFile(hmap, mapAcc, 0, 0, 0);
+      view = (mag_u8_t *)MapViewOfFile(hmap, mapAcc, 0, 0, 0);
       if (mag_unlikely(!view)) {
         CloseHandle(hmap);
         CloseHandle(hfile);
@@ -167,9 +167,9 @@ bool mag_mmap_file(mag_mapped_file_t *mf, const char *path, size_t size, mag_map
     mf->fs = fs;
     return true;
   #else
-    int oflags = 0;
-    int prot = 0;
-    int mflags = 0;
+    mag_i32_t oflags = 0;
+    mag_i32_t prot = 0;
+    mag_i32_t mflags = 0;
     switch (mode) {
     case MAG_MAP_READ:
       oflags = O_RDONLY;
@@ -195,7 +195,7 @@ bool mag_mmap_file(mag_mapped_file_t *mf, const char *path, size_t size, mag_map
   #ifdef O_CLOEXEC
     oflags |= O_CLOEXEC;
   #endif
-    int fd = open(path, oflags, 0666);
+    mag_i32_t fd = open(path, oflags, 0666);
     if (mag_unlikely(fd == -1)) return false;
     size_t fs = 0;
     if (mode == MAG_MAP_WRITE) {
@@ -227,14 +227,14 @@ bool mag_mmap_file(mag_mapped_file_t *mf, const char *path, size_t size, mag_map
         fs = size;
       }
     }
-    uint8_t *view = NULL;
+    mag_u8_t *view = NULL;
     if (fs > 0) {
       void *map = mmap(NULL, fs, prot, mflags, fd, 0);
       if (mag_unlikely(map == MAP_FAILED)) {
         close(fd);
         return false;
       }
-      view = (uint8_t *)map;
+      view = (mag_u8_t *)map;
     }
     mf->fd = fd;
     mf->map = view;

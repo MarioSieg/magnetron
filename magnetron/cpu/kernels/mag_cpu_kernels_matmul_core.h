@@ -16,13 +16,13 @@ static MAG_HOTPROC bool mag_matmul_vec_mat_via_gemm(const mag_kernel_payload_t *
   mag_tensor_t *r = payload->cmd->out[0];
   const mag_tensor_t *x = payload->cmd->in[0];
   const mag_tensor_t *y = payload->cmd->in[1];
-  int64_t xr = x->meta.coords.rank;
-  int64_t yr = y->meta.coords.rank;
+  mag_i64_t xr = x->meta.coords.rank;
+  mag_i64_t yr = y->meta.coords.rank;
   if (yr < 2 || x->meta.coords.strides[xr-1] != 1) return false;
-  int64_t K = x->meta.coords.shape[xr-1];
-  int64_t N = y->meta.coords.shape[yr-1];
-  int64_t sy0 = y->meta.coords.strides[yr-2];
-  int64_t sy1 = y->meta.coords.strides[yr-1];
+  mag_i64_t K = x->meta.coords.shape[xr-1];
+  mag_i64_t N = y->meta.coords.shape[yr-1];
+  mag_i64_t sy0 = y->meta.coords.strides[yr-2];
+  mag_i64_t sy1 = y->meta.coords.strides[yr-1];
   if (!((sy1 == K && sy0 == 1) || (sy0 == N && sy1 == 1))) return false;
   if (xr >= 2) {
     mag_matmul_bmm_gemm(payload);
@@ -58,7 +58,7 @@ static MAG_HOTPROC mag_status_t mag_matmul_generic(mag_error_t *err, const mag_k
     case MAG_MATMUL_TYPE_BMM_DOT:
     case MAG_MATMUL_TYPE_BMM_GEMV_MAT_VEC:
     case MAG_MATMUL_TYPE_BMM_GEMM: mag_matmul_bmm(payload, type); break;
-    default: mag_panic("matmul: unsupported kernel type %d.", (int)type);
+    default: mag_panic("matmul: unsupported kernel type %d.", (mag_i32_t)type);
   }
   return MAG_OK;
 }

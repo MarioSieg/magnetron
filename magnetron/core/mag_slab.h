@@ -22,9 +22,9 @@ extern "C" {
 /* Memory chunk for intrusive memory pool. */
 typedef struct mag_slab_chunk_t mag_slab_chunk_t;
 struct mag_slab_chunk_t {
-  uint8_t *bot;               /* Bottom (base) of chunk */
-  uint8_t *top;               /* Top of chunk, grows downwards towards bottom */
-  uint8_t *top_cap;           /* Top capacity of chunk */
+  mag_u8_t *bot;               /* Bottom (base) of chunk */
+  mag_u8_t *top;               /* Top of chunk, grows downwards towards bottom */
+  mag_u8_t *top_cap;           /* Top capacity of chunk */
   mag_slab_chunk_t *next;     /* Link to next chunk */
 };
 
@@ -37,10 +37,10 @@ typedef struct mag_slab_alloc_t {
   mag_slab_chunk_t *chunks;
   mag_slab_chunk_t *chunk_tail;
   void *free_list;
-  uint32_t num_freelist_hits;
-  uint32_t num_pool_hits;
-  uint32_t num_chunks;
-  uint32_t num_allocs;
+  mag_u32_t num_freelist_hits;
+  mag_u32_t num_pool_hits;
+  mag_u32_t num_chunks;
+  mag_u32_t num_allocs;
 } mag_slab_alloc_t;
 
 extern MAG_EXPORT bool mag_slab_init(mag_slab_alloc_t *pool, size_t block_size, size_t block_align, size_t blocks_per_chunk); /* Returns false on OOM. */

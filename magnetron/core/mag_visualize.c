@@ -25,7 +25,7 @@ MAG_COLDPROC mag_status_t mag_tensor_visualize_backprop_graph(mag_error_t *err, 
     mag_topo_set_free(&topo_set);
     return mag_set_error(err, MAG_ERR_OOM, "visualize: failed to allocate traversal stack.");
   }
-  int64_t topo_epoch = 0;
+  mag_i64_t topo_epoch = 0;
   mag_status_t stat = mag_topo_sort(err, tensor->au_state, &topo_stack, post_order, &topo_epoch);
   mag_topo_stack_free(&topo_stack);
   if (mag_unlikely(mag_iserr(stat) || !post_order->len)) {
@@ -43,8 +43,8 @@ MAG_COLDPROC mag_status_t mag_tensor_visualize_backprop_graph(mag_error_t *err, 
     const mag_op_traits_t *meta = mag_op_trait(node->op);
     mag_sstream_append(&out, "    \"%p\" [label=\"%s\\nShape: (", node, meta->mnemonic);
     mag_tensor_t *owner = node->owner;
-    int64_t rank = owner ? owner->meta.coords.rank : 0;
-    for (int64_t r=0; r < rank; ++r) {
+    mag_i64_t rank = owner ? owner->meta.coords.rank : 0;
+    for (mag_i64_t r=0; r < rank; ++r) {
       mag_sstream_append(&out, "%zu", (size_t)owner->meta.coords.shape[r]);
       if (r < rank-1)
         mag_sstream_append(&out, ", ");
@@ -53,7 +53,7 @@ MAG_COLDPROC mag_status_t mag_tensor_visualize_backprop_graph(mag_error_t *err, 
   }
   for (size_t i=0; i < post_order->len; ++i) {
     mag_au_state_t *node = post_order->buf[i];
-    for (uint32_t j=0; j < node->num_in; ++j) {
+    for (mag_u32_t j=0; j < node->num_in; ++j) {
       mag_au_state_t *input = node->in_nodes[j];
       if (input)
         mag_sstream_append(&out, "    \"%p\" -> \"%p\" [label=\"input %u\"];\n", node, input, j);

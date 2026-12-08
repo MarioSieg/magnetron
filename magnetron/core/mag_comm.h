@@ -21,8 +21,8 @@ extern "C" {
 typedef struct mag_comm_ops_t mag_comm_ops_t;
 
 struct mag_communicator_t {
-  uint32_t rank;
-  uint32_t size;
+  mag_u32_t rank;
+  mag_u32_t size;
   const mag_comm_ops_t *com_ops;
   void *impl;
 };
@@ -31,8 +31,8 @@ struct mag_comm_ops_t {
   const char *backend_name;
   mag_status_t (*init)(mag_error_t *err, mag_communicator_t *comm, const void *cfg);
   mag_status_t (*barrier)(mag_error_t *err, mag_communicator_t *comm);
-  mag_status_t (*broadcast)(mag_error_t *err, mag_communicator_t *comm, mag_tensor_t *tensor, uint32_t root);
-  mag_status_t (*reduce)(mag_error_t *err, mag_communicator_t *comm, mag_tensor_t *tensor, uint32_t root, mag_reduce_op_t red);
+  mag_status_t (*broadcast)(mag_error_t *err, mag_communicator_t *comm, mag_tensor_t *tensor, mag_u32_t root);
+  mag_status_t (*reduce)(mag_error_t *err, mag_communicator_t *comm, mag_tensor_t *tensor, mag_u32_t root, mag_reduce_op_t red);
   mag_status_t (*all_reduce)(mag_error_t *err, mag_communicator_t *comm, mag_tensor_t *tensor, mag_reduce_op_t red);
   mag_status_t (*all_gather)(mag_error_t *err, mag_communicator_t *comm, mag_tensor_t *out, mag_tensor_t *in);
   mag_status_t (*reduce_scatter)(mag_error_t *err, mag_communicator_t *comm, mag_tensor_t *out, mag_tensor_t *in, mag_reduce_op_t red);
@@ -47,8 +47,8 @@ struct mag_comm_ops_t {
    mag_tensor_t *recv_counts,
    mag_tensor_t *recv_offsets
   );
-  mag_status_t (*send)(mag_error_t *err, mag_communicator_t *comm, mag_tensor_t *tensor, uint32_t dst);
-  mag_status_t (*recv)(mag_error_t *err, mag_communicator_t *comm, mag_tensor_t *tensor, uint32_t src);
+  mag_status_t (*send)(mag_error_t *err, mag_communicator_t *comm, mag_tensor_t *tensor, mag_u32_t dst);
+  mag_status_t (*recv)(mag_error_t *err, mag_communicator_t *comm, mag_tensor_t *tensor, mag_u32_t src);
   void (*destroy)(mag_communicator_t *comm);
 };
 

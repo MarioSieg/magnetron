@@ -26,15 +26,15 @@ typedef void mag_tcp_socket_t;
 
 extern MAG_EXPORT void mag_tcp_socket_close(mag_tcp_socket_t *sock);
 extern MAG_EXPORT void mag_tcp_socket_shutdown(mag_tcp_socket_t *sock);
-extern MAG_EXPORT bool mag_tcp_socket_listen(mag_tcp_socket_t **out_sock, uint16_t port, uint32_t backlog);
-extern MAG_EXPORT uint16_t mag_tcp_socket_local_port(mag_tcp_socket_t *sock);
+extern MAG_EXPORT bool mag_tcp_socket_listen(mag_tcp_socket_t **out_sock, mag_u16_t port, mag_u32_t backlog);
+extern MAG_EXPORT mag_u16_t mag_tcp_socket_local_port(mag_tcp_socket_t *sock);
 extern MAG_EXPORT bool mag_tcp_socket_peer_addr(mag_tcp_socket_t *sock, char (*buf)[MAG_TCP_ADDR_STRLEN]);
 extern MAG_EXPORT bool mag_tcp_socket_local_addr(mag_tcp_socket_t *sock, char (*buf)[MAG_TCP_ADDR_STRLEN]);
 extern MAG_EXPORT bool mag_tcp_iface_addr(const char *ifname, char (*buf)[MAG_TCP_ADDR_STRLEN]);
-extern MAG_EXPORT bool mag_tcp_socket_accept(mag_tcp_socket_t **out_sock, mag_tcp_socket_t *listener, uint32_t timeout_ms);
-extern MAG_EXPORT bool mag_tcp_socket_connect(mag_tcp_socket_t **out_sock, const char *host, uint16_t port, uint32_t timeout_ms);
-extern MAG_EXPORT bool mag_tcp_socket_send_all(mag_tcp_socket_t *sock, const void *buf, size_t nb, uint32_t timeout_ms);
-extern MAG_EXPORT bool mag_tcp_socket_recv_all(mag_tcp_socket_t *sock, void *buf, size_t nb, uint32_t timeout_ms);
+extern MAG_EXPORT bool mag_tcp_socket_accept(mag_tcp_socket_t **out_sock, mag_tcp_socket_t *listener, mag_u32_t timeout_ms);
+extern MAG_EXPORT bool mag_tcp_socket_connect(mag_tcp_socket_t **out_sock, const char *host, mag_u16_t port, mag_u32_t timeout_ms);
+extern MAG_EXPORT bool mag_tcp_socket_send_all(mag_tcp_socket_t *sock, const void *buf, size_t nb, mag_u32_t timeout_ms);
+extern MAG_EXPORT bool mag_tcp_socket_recv_all(mag_tcp_socket_t *sock, void *buf, size_t nb, mag_u32_t timeout_ms);
 extern MAG_EXPORT bool mag_tcp_socket_exchange(
   mag_tcp_socket_t *send_sock,
   const void *send_buf,
@@ -42,10 +42,10 @@ extern MAG_EXPORT bool mag_tcp_socket_exchange(
   mag_tcp_socket_t *recv_sock,
   void *recv_buf,
   size_t recv_nb,
-  uint32_t timeout_ms
+  mag_u32_t timeout_ms
 );
-extern MAG_EXPORT bool mag_tcp_reserve_fds(uint32_t needed);
-extern MAG_EXPORT uint64_t mag_tcp_now_ms(void);
+extern MAG_EXPORT bool mag_tcp_reserve_fds(mag_u32_t needed);
+extern MAG_EXPORT mag_u64_t mag_tcp_now_ms(void);
 extern MAG_EXPORT void mag_tcp_socket_sleep_ms(unsigned ms);
 
 #ifdef __cplusplus

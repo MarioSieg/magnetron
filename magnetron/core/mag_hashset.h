@@ -19,7 +19,7 @@ extern "C" {
 #endif
 
 /* Fixed bitset. */
-typedef uint64_t mag_bitset64_t;
+typedef mag_u64_t mag_bitset64_t;
 mag_static_assert(sizeof(mag_bitset64_t) == 8);
 #define MAG_BITSET_SHR 6 /* log2(sizeof(mag_bitset32_t)*8) */
 #define MAG_BITSET_MASK ((sizeof(mag_bitset64_t)<<3)-1)

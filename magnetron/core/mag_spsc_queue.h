@@ -23,7 +23,7 @@ typedef struct mag_spsc_queue_t {
   size_t cap;
   size_t el_sz;
   size_t el_al;
-  uint8_t *slots;
+  mag_u8_t *slots;
   void *base;
   mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) volatile mag_atomic64_t write_idx;
   mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) mag_atomic64_t read_idx_cache;

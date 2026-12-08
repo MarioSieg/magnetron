@@ -25,8 +25,8 @@ typedef struct mag_thread_pool_t {
   mag_alignas(MAG_DESTRUCTIVE_INTERFERENCE_SIZE) volatile mag_atomic32_t interrupt;   /* Interrupt flag, 1=stop */
   mag_phase_fence_t fence;
   mag_spin_ctrl_t master_spin;
-  int32_t num_allocated_workers;                      /* Number of intra-op workers allocated */
-  uint32_t num_active_workers;                        /* Number of intra-op workers that are actively used in this compute step. */
+  mag_i32_t num_allocated_workers;                      /* Number of intra-op workers allocated */
+  mag_u32_t num_active_workers;                        /* Number of intra-op workers that are actively used in this compute step. */
   volatile mag_atomic32_t num_workers_online;         /* Number of workers that are online */
   mag_worker_t *workers;                              /* Array of workers */
   const mag_kernel_registry_t *kernels;               /* Specialized compute kernel registry */
@@ -36,7 +36,7 @@ typedef struct mag_thread_pool_t {
 
 struct mag_worker_t {
   mag_worker_gate_t gate;                 /* Wake-up gate the master opens when this worker takes part in an op */
-  int32_t phase;                          /* Current compute phase*/
+  mag_i32_t phase;                          /* Current compute phase*/
   mag_spin_ctrl_t spin;
   mag_kernel_payload_t payload;           /* Compute op payload */
   mag_philox4x32_stream_t prng;           /* Thread local prng */
@@ -51,14 +51,14 @@ extern mag_status_t mag_threadpool_create(
   mag_error_t *err,
   mag_thread_pool_t **out_pool,
   mag_context_t *host_ctx,
-  uint32_t num_workers,
+  mag_u32_t num_workers,
   const mag_kernel_registry_t *kernels,
   mag_numa_node_controller_t *numa,
   mag_thread_prio_t sched_prio
 );
 extern mag_dtype_t mag_command_dispatch_dtype(const mag_command_t *cmd);
 extern mag_status_t mag_worker_exec_thread_local(mag_error_t *err, const mag_kernel_registry_t *kernels, mag_kernel_payload_t *payload);
-extern mag_status_t mag_threadpool_parallel_compute(mag_error_t *err,mag_thread_pool_t *pool, const mag_command_t *cmd, uint32_t num_active_workers);
+extern mag_status_t mag_threadpool_parallel_compute(mag_error_t *err,mag_thread_pool_t *pool, const mag_command_t *cmd, mag_u32_t num_active_workers);
 extern void mag_threadpool_destroy(mag_thread_pool_t *pool);
 
 #ifdef __cplusplus

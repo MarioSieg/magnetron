@@ -19,7 +19,7 @@ extern "C" {
 #endif
 
 /* Google Brain Float 16 */
-typedef struct mag_bfloat16_t { uint16_t bits; } mag_bfloat16_t;
+typedef struct mag_bfloat16_t { mag_u16_t bits; } mag_bfloat16_t;
 mag_static_assert(sizeof(mag_bfloat16_t) == 2);
 
 #define mag_bfloat16c(x) (mag_bfloat16_t){(x)&0xffffu}
@@ -44,12 +44,12 @@ mag_static_assert(sizeof(mag_bfloat16_t) == 2);
 ** They are provided as a fallback in case hardware support is not available.
 ** Magnetron's CPU backend contains optimized versions of these functions using SIMD instructions.
 */
-static MAG_AINLINE mag_bfloat16_t mag_bfloat16_from_float32_soft_fp(float x) {
-  union { float f32; uint32_t u32; } f32u32 = {.f32=x};
+static MAG_AINLINE mag_bfloat16_t mag_bfloat16_from_float32_soft_fp(mag_f32_t x) {
+  union { mag_f32_t f32; mag_u32_t u32; } f32u32 = {.f32=x};
   if ((f32u32.u32 & 0x7fffffffu) > 0x7f800000u)
     return MAG_BFLOAT16_NAN;
-  uint32_t bias = 0x7fffu + ((f32u32.u32>>16) & 1u);
-  return (mag_bfloat16_t){(uint16_t)((f32u32.u32+bias)>>16)};
+  mag_u32_t bias = 0x7fffu + ((f32u32.u32>>16) & 1u);
+  return (mag_bfloat16_t){(mag_u16_t)((f32u32.u32+bias)>>16)};
 }
 
 /*
@@ -58,8 +58,8 @@ static MAG_AINLINE mag_bfloat16_t mag_bfloat16_from_float32_soft_fp(float x) {
 ** They are provided as a fallback in case hardware support is not available.
 ** Magnetron's CPU backend contains optimized versions of these functions using SIMD instructions.
 */
-static MAG_AINLINE float mag_bfloat16_to_float32_soft_fp(mag_bfloat16_t x) {
-  union { float f32; uint32_t u32; } f32u32 = {.u32=x.bits};
+static MAG_AINLINE mag_f32_t mag_bfloat16_to_float32_soft_fp(mag_bfloat16_t x) {
+  union { mag_f32_t f32; mag_u32_t u32; } f32u32 = {.u32=x.bits};
   f32u32.u32 <<= 16;
   return f32u32.f32;
 }
