@@ -297,7 +297,7 @@ static void mag_rb_build_plan(mag_rb_plan_t *p, const mag_tensor_t *r, const mag
   else { p->mode = MAG_RB_INNER_REDUCED; p->inner = p->red[p->nred-1].size; }
 }
 
-#define mag_gen_stub_repeat_back(TF, CVT, RCVT, LDV, STV) \
+#define mag_gen_stub_repeat_back(TF) \
   static mag_status_t MAG_HOTPROC mag_repeat_back_##TF(mag_error_t *err,const mag_kernel_payload_t *payload) { \
     mag_tensor_t *r = payload->cmd->out[0]; \
     const mag_tensor_t *x = payload->cmd->in[0]; \
@@ -338,13 +338,13 @@ static void mag_rb_build_plan(mag_rb_plan_t *p, const mag_tensor_t *r, const mag
           { mag_i64_t rt = j; for (mag_i64_t g=plan.nred-1; g >= 0; --g) { mag_i64_t idx = rt % plan.red[g].size; rt /= plan.red[g].size; redoff += idx*plan.red[g].xstride; } } \
           const mag_T(TF) *restrict xp = bx + x_base + redoff + c0; \
           mag_i64_t c = 0; \
-          for (; c + LANES <= w; c += LANES) mag_vf32_storeu(accf+c, mag_vf32_add(mag_vf32_loadu(accf+c), LDV(xp+c))); \
-          for (; c < w; ++c) accf[c] += CVT(xp[c]); \
+          for (; c + LANES <= w; c += LANES) mag_vf32_storeu(accf+c, mag_vf32_add(mag_vf32_loadu(accf+c), mag_vf32_loadu_##TF(xp+c))); \
+          for (; c < w; ++c) accf[c] += mag_##TF##_to_f32(xp[c]); \
         } \
         mag_T(TF) *restrict rp = br + blk_lo + c0; \
         mag_i64_t c = 0; \
-        for (; c + LANES <= w; c += LANES) STV(rp+c, mag_vf32_loadu(accf+c)); \
-        for (; c < w; ++c) rp[c] = RCVT(accf[c]); \
+        for (; c + LANES <= w; c += LANES) mag_vf32_storeu_##TF(rp+c, mag_vf32_loadu(accf+c)); \
+        for (; c < w; ++c) rp[c] = mag_f32_to_##TF(accf[c]); \
       } \
       mag_scratch_arena_reset(&mag_tls_arena, mark); \
       return MAG_OK; \
@@ -365,10 +365,10 @@ static void mag_rb_build_plan(mag_rb_plan_t *p, const mag_tensor_t *r, const mag
           { mag_i64_t rt = jo; for (mag_i64_t g=plan.nred-2; g >= 0; --g) { mag_i64_t idx = rt % plan.red[g].size; rt /= plan.red[g].size; redoff += idx*plan.red[g].xstride; } } \
           const mag_T(TF) *restrict xp = bx + x_base + redoff; \
           mag_i64_t c = 0; \
-          for (; c + LANES <= IN; c += LANES) vacc = mag_vf32_add(vacc, LDV(xp+c)); \
-          for (; c < IN; ++c) sacc += CVT(xp[c]); \
+          for (; c + LANES <= IN; c += LANES) vacc = mag_vf32_add(vacc, mag_vf32_loadu_##TF(xp+c)); \
+          for (; c < IN; ++c) sacc += mag_##TF##_to_f32(xp[c]); \
         } \
-        br[r_off] = RCVT(mag_vf32_reduce_add(vacc) + sacc); \
+        br[r_off] = mag_f32_to_##TF(mag_vf32_reduce_add(vacc) + sacc); \
       } \
       return MAG_OK; \
     } \
@@ -384,15 +384,15 @@ static void mag_rb_build_plan(mag_rb_plan_t *p, const mag_tensor_t *r, const mag
           mag_i64_t redoff = 0; \
           { mag_i64_t rt = j; for (mag_i64_t g=plan.g_nred-1; g >= 0; --g) { mag_i64_t idx = rt % plan.g_red[g].size; rt /= plan.g_red[g].size; redoff += idx*plan.g_red[g].xstride; } } \
           mag_bnd_chk(bx+x_base+redoff, x->storage->base, x->storage->size); \
-          acc += CVT(bx[x_base+redoff]); \
+          acc += mag_##TF##_to_f32(bx[x_base+redoff]); \
         } \
         mag_bnd_chk(br+r_off, r->storage->base, r->storage->size); \
-        br[r_off] = RCVT(acc); \
+        br[r_off] = mag_f32_to_##TF(acc); \
       } \
       return MAG_OK; \
     } \
   }
 
-MAG_DTYPES_FLOAT_IO(mag_gen_stub_repeat_back)
+MAG_DTYPES_FLOAT(mag_gen_stub_repeat_back)
 
 #undef mag_gen_stub_repeat_back

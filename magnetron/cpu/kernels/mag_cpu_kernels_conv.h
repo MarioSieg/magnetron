@@ -51,7 +51,7 @@ static MAG_AINLINE void mag_conv_small_range(mag_i64_t big, mag_i64_t small, mag
   *hi = b <= 0 ? 0 : mag_vmin(small, (b + s - 1)/s);
 }
 
-#define mag_gen_stub_conv(TF, CVT, RCVT) \
+#define mag_gen_stub_conv(TF) \
   static mag_status_t MAG_HOTPROC mag_conv_direct_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     mag_tensor_t *r = payload->cmd->out[0]; \
     const mag_tensor_t *x = payload->cmd->in[0]; \
@@ -90,7 +90,7 @@ static MAG_AINLINE void mag_conv_small_range(mag_i64_t big, mag_i64_t small, mag
       mag_i64_t co = tmp % g.cout; tmp /= g.cout; \
       mag_i64_t n = tmp; \
       mag_i64_t grp = co/coutG; \
-      mag_f32_t bias = bb ? CVT(bb[co]) : .0f; \
+      mag_f32_t bias = bb ? mag_##TF##_to_f32(bb[co]) : .0f; \
       for (mag_i64_t ow=0; ow < Ow; ++ow) acc[ow] = bias; \
       for (mag_i64_t cig=0; cig < cinG; ++cig) { \
         mag_i64_t ci = grp*cinG + cig; \
@@ -105,7 +105,7 @@ static MAG_AINLINE void mag_conv_small_range(mag_i64_t big, mag_i64_t small, mag
             const mag_T(TF) *xrow = xplane + (id*Ih + ih)*Iw; \
             const mag_T(TF) *wrow = wplane + (kd*Kh + kh)*Kw; \
             for (mag_i64_t kw=0; kw < Kw; ++kw) { \
-              mag_f32_t wv = CVT(wrow[kw]); \
+              mag_f32_t wv = mag_##TF##_to_f32(wrow[kw]); \
               mag_i64_t lo, hi; \
               mag_conv_small_range(Iw, Ow, g.s[2], g.p[2], kw*g.d[2], &lo, &hi); \
               if (lo >= hi) continue; \
@@ -113,27 +113,27 @@ static MAG_AINLINE void mag_conv_small_range(mag_i64_t big, mag_i64_t small, mag
                 const mag_T(TF) *xp = xrow + lo - g.p[2] + kw*g.d[2]; \
                 mag_vf32_t vw = mag_vf32_splat(wv); \
                 mag_i64_t ow = lo; \
-                for (; ow + LANES <= hi; ow += LANES) mag_vf32_storeu(acc+ow, mag_vf32_fmadd(vw, mag_dt(vld, TF)(xp + ow - lo), mag_vf32_loadu(acc+ow))); \
-                for (; ow < hi; ++ow) acc[ow] += wv*CVT(xp[ow-lo]); \
+                for (; ow + LANES <= hi; ow += LANES) mag_vf32_storeu(acc+ow, mag_vf32_fmadd(vw, mag_vf32_loadu_##TF(xp + ow - lo), mag_vf32_loadu(acc+ow))); \
+                for (; ow < hi; ++ow) acc[ow] += wv*mag_##TF##_to_f32(xp[ow-lo]); \
               } else { \
-                for (mag_i64_t ow=lo; ow < hi; ++ow) acc[ow] += wv*CVT(xrow[ow*g.s[2] - g.p[2] + kw*g.d[2]]); \
+                for (mag_i64_t ow=lo; ow < hi; ++ow) acc[ow] += wv*mag_##TF##_to_f32(xrow[ow*g.s[2] - g.p[2] + kw*g.d[2]]); \
               } \
             } \
           } \
         } \
       } \
       mag_T(TF) *rrow = br + row*Ow; \
-      for (mag_i64_t ow=0; ow < Ow; ++ow) rrow[ow] = RCVT(acc[ow]); \
+      for (mag_i64_t ow=0; ow < Ow; ++ow) rrow[ow] = mag_f32_to_##TF(acc[ow]); \
     } \
     mag_scratch_arena_reset(&mag_tls_arena, mark); \
     return MAG_OK; \
   }
 
-MAG_DTYPES_FLOAT_CVT(mag_gen_stub_conv)
+MAG_DTYPES_FLOAT(mag_gen_stub_conv)
 
 #undef mag_gen_stub_conv
 
-#define mag_gen_stub_conv_transpose(TF, CVT, RCVT) \
+#define mag_gen_stub_conv_transpose(TF) \
   static mag_status_t MAG_HOTPROC mag_conv_transpose_direct_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     mag_tensor_t *r = payload->cmd->out[0]; \
     const mag_tensor_t *x = payload->cmd->in[0]; \
@@ -171,7 +171,7 @@ MAG_DTYPES_FLOAT_CVT(mag_gen_stub_conv)
       mag_i64_t n = plane / g.cout; \
       mag_i64_t grp = co/coutG; \
       mag_i64_t cog = co - grp*coutG; \
-      mag_f32_t bias = bb ? CVT(bb[co]) : .0f; \
+      mag_f32_t bias = bb ? mag_##TF##_to_f32(bb[co]) : .0f; \
       for (mag_i64_t i=0; i < plane_numel; ++i) acc[i] = bias; \
       for (mag_i64_t cig=0; cig < cinG; ++cig) { \
         mag_i64_t ci = grp*cinG + cig; \
@@ -189,7 +189,7 @@ MAG_DTYPES_FLOAT_CVT(mag_gen_stub_conv)
                 mag_f32_t *arow = acc + (od*Oh + oh)*Ow; \
                 const mag_T(TF) *wrow = wplane + (kd*Kh + kh)*Kw; \
                 for (mag_i64_t kw=0; kw < Kw; ++kw) { \
-                  mag_f32_t wv = CVT(wrow[kw]); \
+                  mag_f32_t wv = mag_##TF##_to_f32(wrow[kw]); \
                   mag_i64_t lo, hi; \
                   mag_conv_small_range(Ow, Iw, g.s[2], g.p[2], kw*g.d[2], &lo, &hi); \
                   if (lo >= hi) continue; \
@@ -197,10 +197,10 @@ MAG_DTYPES_FLOAT_CVT(mag_gen_stub_conv)
                     mag_f32_t *ap = arow + lo - g.p[2] + kw*g.d[2]; \
                     mag_vf32_t vw = mag_vf32_splat(wv); \
                     mag_i64_t iw = lo; \
-                    for (; iw + LANES <= hi; iw += LANES) mag_vf32_storeu(ap + iw - lo, mag_vf32_fmadd(vw, mag_dt(vld, TF)(xrow+iw), mag_vf32_loadu(ap + iw - lo))); \
-                    for (; iw < hi; ++iw) ap[iw-lo] += wv*CVT(xrow[iw]); \
+                    for (; iw + LANES <= hi; iw += LANES) mag_vf32_storeu(ap + iw - lo, mag_vf32_fmadd(vw, mag_vf32_loadu_##TF(xrow+iw), mag_vf32_loadu(ap + iw - lo))); \
+                    for (; iw < hi; ++iw) ap[iw-lo] += wv*mag_##TF##_to_f32(xrow[iw]); \
                   } else { \
-                    for (mag_i64_t iw=lo; iw < hi; ++iw) arow[iw*g.s[2] - g.p[2] + kw*g.d[2]] += wv*CVT(xrow[iw]); \
+                    for (mag_i64_t iw=lo; iw < hi; ++iw) arow[iw*g.s[2] - g.p[2] + kw*g.d[2]] += wv*mag_##TF##_to_f32(xrow[iw]); \
                   } \
                 } \
               } \
@@ -209,17 +209,17 @@ MAG_DTYPES_FLOAT_CVT(mag_gen_stub_conv)
         } \
       } \
       mag_T(TF) *rplane = br + plane*plane_numel; \
-      for (mag_i64_t i=0; i < plane_numel; ++i) rplane[i] = RCVT(acc[i]); \
+      for (mag_i64_t i=0; i < plane_numel; ++i) rplane[i] = mag_f32_to_##TF(acc[i]); \
     } \
     mag_scratch_arena_reset(&mag_tls_arena, mark); \
     return MAG_OK; \
   }
 
-MAG_DTYPES_FLOAT_CVT(mag_gen_stub_conv_transpose)
+MAG_DTYPES_FLOAT(mag_gen_stub_conv_transpose)
 
 #undef mag_gen_stub_conv_transpose
 
-#define mag_gen_stub_conv_wgrad(TF, CVT, RCVT) \
+#define mag_gen_stub_conv_wgrad(TF) \
   static mag_status_t MAG_HOTPROC mag_conv_wgrad_direct_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     mag_tensor_t *r = payload->cmd->out[0]; \
     const mag_tensor_t *a = payload->cmd->in[0]; \
@@ -278,11 +278,11 @@ MAG_DTYPES_FLOAT_CVT(mag_gen_stub_conv_transpose)
                   const mag_T(TF) *ap = arow + lo - g.p[2] + kw*g.d[2]; \
                   mag_vf32_t vacc = mag_vf32_zero(); \
                   mag_i64_t ow = lo; \
-                  for (; ow + LANES <= hi; ow += LANES) vacc = mag_vf32_fmadd(mag_dt(vld, TF)(brow+ow), mag_dt(vld, TF)(ap + ow - lo), vacc); \
+                  for (; ow + LANES <= hi; ow += LANES) vacc = mag_vf32_fmadd(mag_vf32_loadu_##TF(brow+ow), mag_vf32_loadu_##TF(ap + ow - lo), vacc); \
                   sum = mag_vf32_reduce_add(vacc); \
-                  for (; ow < hi; ++ow) sum += CVT(brow[ow])*CVT(ap[ow-lo]); \
+                  for (; ow < hi; ++ow) sum += mag_##TF##_to_f32(brow[ow])*mag_##TF##_to_f32(ap[ow-lo]); \
                 } else { \
-                  for (mag_i64_t ow=lo; ow < hi; ++ow) sum += CVT(brow[ow])*CVT(arow[ow*g.s[2] - g.p[2] + kw*g.d[2]]); \
+                  for (mag_i64_t ow=lo; ow < hi; ++ow) sum += mag_##TF##_to_f32(brow[ow])*mag_##TF##_to_f32(arow[ow*g.s[2] - g.p[2] + kw*g.d[2]]); \
                 } \
                 acc[kh*Kw + kw] += sum; \
               } \
@@ -291,13 +291,13 @@ MAG_DTYPES_FLOAT_CVT(mag_gen_stub_conv_transpose)
         } \
       } \
       mag_T(TF) *rrow = br + ((cb*caG + cag)*Kd + kd)*Kh*Kw; \
-      for (mag_i64_t i=0; i < Kh*Kw; ++i) rrow[i] = RCVT(acc[i]); \
+      for (mag_i64_t i=0; i < Kh*Kw; ++i) rrow[i] = mag_f32_to_##TF(acc[i]); \
     } \
     mag_scratch_arena_reset(&mag_tls_arena, mark); \
     return MAG_OK; \
   }
 
-MAG_DTYPES_FLOAT_CVT(mag_gen_stub_conv_wgrad)
+MAG_DTYPES_FLOAT(mag_gen_stub_conv_wgrad)
 
 #undef mag_gen_stub_conv_wgrad
 
@@ -357,7 +357,7 @@ static MAG_AINLINE void mag_conv_ukernel_sweep(mag_i64_t mbt, mag_i64_t nct, mag
 
 typedef mag_f32_t (mag_conv_ld_t)(const void *p, mag_i64_t i);
 #define mag_conv_ld_impl(TF) \
-  static mag_f32_t mag_conv_ld_##TF(const void *p, mag_i64_t i) { return mag_dt(to_f32, TF)(((const mag_T(TF) *)p)[i]); }
+  static mag_f32_t mag_conv_ld_##TF(const void *p, mag_i64_t i) { return mag_##TF##_to_f32(((const mag_T(TF) *)p)[i]); }
 MAG_DTYPES_FLOAT(mag_conv_ld_impl)
 #undef mag_conv_ld_impl
 
@@ -389,16 +389,16 @@ typedef void (mag_conv_im2col_b_t)(mag_f32_t *restrict bp, const void *pxg, cons
             if (s2 == 1) { \
               if (iw0 >= 0 && iw0+nn <= Iw) { \
                 const mag_T(TF) *src = xrow + iw0; \
-                if (nn == MAG_GEMM_NR) for (mag_i64_t c=0; c < MAG_GEMM_NR; c += MAG_VF32_LANES) mag_vf32_storeu(dst+c, mag_dt(vld, TF)(src+c)); \
-                else for (mag_i64_t c=0; c < nn; ++c) dst[c] = mag_dt(to_f32, TF)(src[c]); \
+                if (nn == MAG_GEMM_NR) for (mag_i64_t c=0; c < MAG_GEMM_NR; c += MAG_VF32_LANES) mag_vf32_storeu(dst+c, mag_vf32_loadu_##TF(src+c)); \
+                else for (mag_i64_t c=0; c < nn; ++c) dst[c] = mag_##TF##_to_f32(src[c]); \
               } else { \
-                for (mag_i64_t c=0; c < nn; ++c) { mag_i64_t iw = iw0+c; dst[c] = (mag_u64_t)iw < (mag_u64_t)Iw ? mag_dt(to_f32, TF)(xrow[iw]) : 0.f; } \
+                for (mag_i64_t c=0; c < nn; ++c) { mag_i64_t iw = iw0+c; dst[c] = (mag_u64_t)iw < (mag_u64_t)Iw ? mag_##TF##_to_f32(xrow[iw]) : 0.f; } \
               } \
             } else { \
               mag_i64_t lo, hi; \
               mag_conv_clip_range(iw0, s2, nn, Iw, &lo, &hi); \
               for (mag_i64_t c=0; c < lo; ++c) dst[c] = 0.f; \
-              for (mag_i64_t c=lo; c < hi; ++c) dst[c] = mag_dt(to_f32, TF)(xrow[iw0+c*s2]); \
+              for (mag_i64_t c=lo; c < hi; ++c) dst[c] = mag_##TF##_to_f32(xrow[iw0+c*s2]); \
               for (mag_i64_t c=hi; c < nn; ++c) dst[c] = 0.f; \
             } \
           } \
@@ -406,7 +406,7 @@ typedef void (mag_conv_im2col_b_t)(mag_f32_t *restrict bp, const void *pxg, cons
           for (mag_i64_t c=0; c < nn; ++c) { \
             mag_i64_t id = cod[c]+kdd, ih = coh[c]+khd, iw = cow[c]+kwd; \
             bool in = (mag_u64_t)id < (mag_u64_t)Id && (mag_u64_t)ih < (mag_u64_t)Ih && (mag_u64_t)iw < (mag_u64_t)Iw; \
-            dst[c] = in ? mag_dt(to_f32, TF)(xplane[(id*Ih + ih)*Iw + iw]) : 0.f; \
+            dst[c] = in ? mag_##TF##_to_f32(xplane[(id*Ih + ih)*Iw + iw]) : 0.f; \
           } \
         } \
         for (mag_i64_t c=nn; c < MAG_GEMM_NR; ++c) dst[c] = 0.f; \
@@ -469,7 +469,7 @@ typedef void (mag_conv_wgrad_pack_a_t)(mag_f32_t *restrict ap, const void *pdy, 
           const mag_T(TF) *src = dy + ((mag_i64_t)runs->img[r]*cout + co)*Osp + runs->sp[r]; \
           mag_f32_t *d = dst + (mag_i64_t)runs->k0[r]*MAG_GEMM_MR + i; \
           mag_i64_t len = runs->len[r]; \
-          for (mag_i64_t j=0; j < len; ++j) d[j*MAG_GEMM_MR] = mag_dt(to_f32, TF)(src[j]); \
+          for (mag_i64_t j=0; j < len; ++j) d[j*MAG_GEMM_MR] = mag_##TF##_to_f32(src[j]); \
         } \
       } \
       for (; i < MAG_GEMM_MR; ++i) for (mag_i64_t k=0; k < kct; ++k) dst[k*MAG_GEMM_MR + i] = 0.f; \
@@ -504,8 +504,8 @@ typedef void (mag_conv_wgrad_pack_b_t)(mag_f32_t *restrict bp, const void *pxg, 
           mag_i64_t lo, hi; \
           mag_conv_clip_range(iw0, s2, len, Iw, &lo, &hi); \
           for (mag_i64_t j=0; j < lo; ++j) d[j*MAG_GEMM_NR] = 0.f; \
-          if (s2 == 1) for (mag_i64_t j=lo; j < hi; ++j) d[j*MAG_GEMM_NR] = mag_dt(to_f32, TF)(xrow[iw0+j]); \
-          else for (mag_i64_t j=lo; j < hi; ++j) d[j*MAG_GEMM_NR] = mag_dt(to_f32, TF)(xrow[iw0+j*s2]); \
+          if (s2 == 1) for (mag_i64_t j=lo; j < hi; ++j) d[j*MAG_GEMM_NR] = mag_##TF##_to_f32(xrow[iw0+j]); \
+          else for (mag_i64_t j=lo; j < hi; ++j) d[j*MAG_GEMM_NR] = mag_##TF##_to_f32(xrow[iw0+j*s2]); \
           for (mag_i64_t j=hi; j < len; ++j) d[j*MAG_GEMM_NR] = 0.f; \
         } \
       } \

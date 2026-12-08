@@ -26,9 +26,9 @@
 #include <vector>
 
 #include <magnetron/magnetron.h>
-#include <core/mag_bfloat16.h>
-#include <core/mag_float16.h>
-#include <core/mag_float8_e4m3fn.h>
+#include <core/mag_bf16.h>
+#include <core/mag_f16.h>
+#include <core/mag_f8e4m3fn.h>
 
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
@@ -289,7 +289,7 @@ namespace mag::bindings {
 }
 
 namespace nanobind::detail { // Specialization for magnetron's half precision types
-  template <> struct dtype_traits<mag_float16_t> {
+  template <> struct dtype_traits<mag_f16_t> {
     static constexpr dlpack::dtype value {
       static_cast<mag_u8_t>(dlpack::dtype_code::Float),
       16,
@@ -297,7 +297,7 @@ namespace nanobind::detail { // Specialization for magnetron's half precision ty
     };
     static constexpr auto name = const_name("float16");
   };
-  template <> struct dtype_traits<mag_bfloat16_t> {
+  template <> struct dtype_traits<mag_bf16_t> {
     static constexpr dlpack::dtype value {
       static_cast<mag_u8_t>(dlpack::dtype_code::Bfloat),
       16,
@@ -305,7 +305,7 @@ namespace nanobind::detail { // Specialization for magnetron's half precision ty
     };
     static constexpr auto name = const_name("bfloat16");
   };
-  template <> struct dtype_traits<mag_float8_e4m3fn_t> {
+  template <> struct dtype_traits<mag_f8e4m3fn_t> {
     static constexpr dlpack::dtype value {
       static_cast<mag_u8_t>(dlpack::dtype_code::Float8_E4M3FN),
       8,

@@ -75,7 +75,7 @@
     return MAG_OK; \
   }
 
-mag_gen_stub_bincount(int64, mag_cvt_nop, mag_cvt_nop)
+mag_gen_stub_bincount(i64, mag_cvt_nop, mag_cvt_nop)
 MAG_DTYPES_FLOAT_CVT(mag_gen_stub_bincount)
 
 #undef mag_gen_stub_bincount
@@ -92,7 +92,7 @@ MAG_DTYPES_FLOAT_CVT(mag_gen_stub_bincount)
 #define mag_nz_vmask_f16_ok 1
 #define mag_nz_vmask_bf16(p) mag_vf32_cmpne(mag_vf32_loadu_bf16(p), mag_vf32_zero())
 #define mag_nz_vmask_bf16_ok 1
-#define mag_nz_vmask_e4m3fn(p) mag_vf32_cmpne(mag_vf32_loadu_float8_e4m3fn(p), mag_vf32_zero())
+#define mag_nz_vmask_e4m3fn(p) mag_vf32_cmpne(mag_vf32_loadu_f8e4m3fn(p), mag_vf32_zero())
 #define mag_nz_vmask_e4m3fn_ok 1
 #define mag_nz_vmask_b32(p) mag_vmask32_not(mag_vi32_cmpeq(mag_vi32_loadu((const mag_i32_t *)(p)), mag_vi32_zero()))
 #define mag_nz_vmask_b32_ok 1
@@ -189,18 +189,18 @@ MAG_DTYPES_FLOAT_CVT(mag_gen_stub_bincount)
     return MAG_OK; \
   }
 
-mag_gen_stub_nonzero(float32, mag_nonzero_pred_arith, mag_nz_vmask_f32)
-mag_gen_stub_nonzero(float16, mag_nonzero_pred_bits16, mag_nz_vmask_f16)
-mag_gen_stub_nonzero(bfloat16, mag_nonzero_pred_bits16, mag_nz_vmask_bf16)
-mag_gen_stub_nonzero(float8_e4m3fn, mag_nonzero_pred_bits8, mag_nz_vmask_e4m3fn)
-mag_gen_stub_nonzero(uint8, mag_nonzero_pred_arith, mag_nz_vmask_none)
-mag_gen_stub_nonzero(int8, mag_nonzero_pred_arith, mag_nz_vmask_none)
-mag_gen_stub_nonzero(uint16, mag_nonzero_pred_arith, mag_nz_vmask_none)
-mag_gen_stub_nonzero(int16, mag_nonzero_pred_arith, mag_nz_vmask_none)
-mag_gen_stub_nonzero(uint32, mag_nonzero_pred_arith, mag_nz_vmask_b32)
-mag_gen_stub_nonzero(int32, mag_nonzero_pred_arith, mag_nz_vmask_b32)
-mag_gen_stub_nonzero(uint64, mag_nonzero_pred_arith, mag_nz_vmask_none)
-mag_gen_stub_nonzero(int64, mag_nonzero_pred_arith, mag_nz_vmask_none)
+mag_gen_stub_nonzero(f32, mag_nonzero_pred_arith, mag_nz_vmask_f32)
+mag_gen_stub_nonzero(f16, mag_nonzero_pred_bits16, mag_nz_vmask_f16)
+mag_gen_stub_nonzero(bf16, mag_nonzero_pred_bits16, mag_nz_vmask_bf16)
+mag_gen_stub_nonzero(f8e4m3fn, mag_nonzero_pred_bits8, mag_nz_vmask_e4m3fn)
+mag_gen_stub_nonzero(u8, mag_nonzero_pred_arith, mag_nz_vmask_none)
+mag_gen_stub_nonzero(i8, mag_nonzero_pred_arith, mag_nz_vmask_none)
+mag_gen_stub_nonzero(u16, mag_nonzero_pred_arith, mag_nz_vmask_none)
+mag_gen_stub_nonzero(i16, mag_nonzero_pred_arith, mag_nz_vmask_none)
+mag_gen_stub_nonzero(u32, mag_nonzero_pred_arith, mag_nz_vmask_b32)
+mag_gen_stub_nonzero(i32, mag_nonzero_pred_arith, mag_nz_vmask_b32)
+mag_gen_stub_nonzero(u64, mag_nonzero_pred_arith, mag_nz_vmask_none)
+mag_gen_stub_nonzero(i64, mag_nonzero_pred_arith, mag_nz_vmask_none)
 
 #undef mag_gen_stub_nonzero
 #undef mag_nonzero_pred_arith

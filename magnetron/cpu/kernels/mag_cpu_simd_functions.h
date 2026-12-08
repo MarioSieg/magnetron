@@ -711,3 +711,16 @@ static MAG_AINLINE mag_vf32_t mag_vf32_floordiv(mag_vf32_t x, mag_vf32_t y) {
   for (; (i)+MAG_VF32_LANES <= (n); (i) += MAG_VF32_LANES) a0 = VOP(a0, VLOAD((p)+(i))); \
 } while (0)
 #define mag_vf32_tree4(VOP, a0, a1, a2, a3) VOP(VOP(a0, a1), VOP(a2, a3))
+
+/* per-dtype load/store names: mag_vf32_loadu_<dtype>, mag_vf32_storeu_<dtype> and their masked _tail forms */
+static MAG_AINLINE mag_vf32_t mag_vf32_loadu_f32(const mag_f32_t *p) { return mag_vf32_loadu(p); }
+static MAG_AINLINE void mag_vf32_storeu_f32(mag_f32_t *p, mag_vf32_t v) { mag_vf32_storeu(p, v);}
+
+static MAG_AINLINE mag_vf32_t mag_vf32_loadu_f32_tail(const mag_f32_t *p, mag_i64_t n) { return mag_vf32_loadu_masked(p, (mag_i32_t)n); }
+static MAG_AINLINE void mag_vf32_storeu_f32_tail(mag_f32_t *p, mag_vf32_t v, mag_i64_t n) { mag_vf32_storeu_masked(p, v, (mag_i32_t)n); }
+static MAG_AINLINE mag_vf32_t mag_vf32_loadu_f16_tail(const mag_f16_t *p, mag_i64_t n) { return mag_vf32_loadu_masked_f16(p, (mag_i32_t)n); }
+static MAG_AINLINE void mag_vf32_storeu_f16_tail(mag_f16_t *p, mag_vf32_t v, mag_i64_t n) { mag_vf32_storeu_masked_f16(p, v, (mag_i32_t)n); }
+static MAG_AINLINE mag_vf32_t mag_vf32_loadu_bf16_tail(const mag_bf16_t *p, mag_i64_t n) { return mag_vf32_loadu_masked_bf16(p, (mag_i32_t)n); }
+static MAG_AINLINE void mag_vf32_storeu_bf16_tail(mag_bf16_t *p, mag_vf32_t v, mag_i64_t n) { mag_vf32_storeu_masked_bf16(p, v, (mag_i32_t)n); }
+static MAG_AINLINE mag_vf32_t mag_vf32_loadu_f8e4m3fn_tail(const mag_f8e4m3fn_t *p, mag_i64_t n) { return mag_vf32_loadu_masked_f8e4m3fn(p, (mag_i32_t)n); }
+static MAG_AINLINE void mag_vf32_storeu_f8e4m3fn_tail(mag_f8e4m3fn_t *p, mag_vf32_t v, mag_i64_t n) { mag_vf32_storeu_masked_f8e4m3fn(p, v, (mag_i32_t)n); }

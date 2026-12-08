@@ -26,9 +26,9 @@ namespace mag::bindings {
   [[nodiscard]] static mag_dtype_t ndarray_dtype_to_mag_dtype(const nb::ndarray<Args...> &arr) {
     /* MAG_DTYPE_FLOAT64 not yet in magnetron; float64 arrays rejected below */
     if (arr.dtype() == nb::dtype<mag_f32_t>()) return MAG_DTYPE_FLOAT32;
-    if (arr.dtype() == nb::dtype<mag_float16_t>()) return MAG_DTYPE_FLOAT16;
-    if (arr.dtype() == nb::dtype<mag_bfloat16_t>()) return MAG_DTYPE_BFLOAT16;
-    if (arr.dtype() == nb::dtype<mag_float8_e4m3fn_t>()) return MAG_DTYPE_FLOAT8_E4M3FN;
+    if (arr.dtype() == nb::dtype<mag_f16_t>()) return MAG_DTYPE_FLOAT16;
+    if (arr.dtype() == nb::dtype<mag_bf16_t>()) return MAG_DTYPE_BFLOAT16;
+    if (arr.dtype() == nb::dtype<mag_f8e4m3fn_t>()) return MAG_DTYPE_FLOAT8_E4M3FN;
     if (arr.dtype() == nb::dtype<bool>()) return MAG_DTYPE_BOOLEAN;
     if (arr.dtype() == nb::dtype<mag_u8_t>()) return MAG_DTYPE_UINT8;
     if (arr.dtype() == nb::dtype<mag_i8_t>()) return MAG_DTYPE_INT8;

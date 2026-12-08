@@ -98,9 +98,9 @@ static bool mag_red_flat_dense(const mag_tensor_t *x, const mag_u8_t **base, mag
       mag_i64_t be = mag_vmin(n, b0 + MAG_RED_SUM_BLOCK); \
       mag_vf32_t a0 = mag_vf32_zero(), a1 = mag_vf32_zero(), a2 = mag_vf32_zero(), a3 = mag_vf32_zero(); \
       mag_i64_t i = b0; \
-      mag_vf32_fold4(mag_vf32_add, mag_dt(vld, TF), p, i, be, a0, a1, a2, a3); \
+      mag_vf32_fold4(mag_vf32_add, mag_vf32_loadu_##TF, p, i, be, a0, a1, a2, a3); \
       mag_f32_t s = mag_vf32_reduce_add(mag_vf32_tree4(mag_vf32_add, a0, a1, a2, a3)); \
-      for (; i < be; ++i) s += mag_dt(to_f32, TF)(p[i]); \
+      for (; i < be; ++i) s += mag_##TF##_to_f32(p[i]); \
       tot += (mag_f64_t)s; \
     } \
     return tot; \
@@ -180,7 +180,7 @@ static bool mag_red_flat_dense(const mag_tensor_t *x, const mag_u8_t **base, mag
     mag_red_prologue(mag_T(TF), mag_T(TF)) \
     mag_red_split_inner() \
     mag_i64_t row_len = mag_reduce_plan_row_len(plan); \
-    mag_red_full_try(mag_T(TF), mag_f64_t, mag_red_part_##FUNC##_##TF, mag_red_comb_##FUNC, br[0] = mag_dt(from_f32, TF)((mag_f32_t)FINAL_ACC(acc_));) \
+    mag_red_full_try(mag_T(TF), mag_f64_t, mag_red_part_##FUNC##_##TF, mag_red_comb_##FUNC, br[0] = mag_f32_to_##TF((mag_f32_t)FINAL_ACC(acc_));) \
     mag_i64_t chunk = (numel+tc - 1)/tc; \
     if (row_len >= MAG_VF32_LANES && inner == 1) { \
       chunk = mag_red_chunk_align(chunk, sizeof(mag_T(TF))); \
@@ -202,10 +202,10 @@ static bool mag_red_flat_dense(const mag_tensor_t *x, const mag_u8_t **base, mag
             const mag_T(TF) *p = bx+roff; \
             mag_bnd_chk(p+nb - 1, x->storage->base, x->storage->size); \
             mag_i64_t j = 0; \
-            for (; j+MAG_VF32_LANES <= nb; j += MAG_VF32_LANES) mag_vf32_storeu(accs+j, VACC(mag_vf32_loadu(accs+j), mag_dt(vld, TF)(p+j))); \
-            for (; j < nb; ++j) { mag_f32_t xv = mag_dt(to_f32, TF)(p[j]); accs[j] = SCOMB(accs[j], xv); } \
+            for (; j+MAG_VF32_LANES <= nb; j += MAG_VF32_LANES) mag_vf32_storeu(accs+j, VACC(mag_vf32_loadu(accs+j), mag_vf32_loadu_##TF(p+j))); \
+            for (; j < nb; ++j) { mag_f32_t xv = mag_##TF##_to_f32(p[j]); accs[j] = SCOMB(accs[j], xv); } \
           } \
-          for (mag_i64_t j=0; j < nb; ++j) br[row_start+j0+j] = mag_dt(from_f32, TF)(FINAL_ACC(accs[j])); \
+          for (mag_i64_t j=0; j < nb; ++j) br[row_start+j0+j] = mag_f32_to_##TF(FINAL_ACC(accs[j])); \
         } \
         oi = seg_end; \
         continue; \
@@ -221,32 +221,32 @@ static bool mag_red_flat_dense(const mag_tensor_t *x, const mag_u8_t **base, mag
         const mag_T(TF) *p = bx+roff; \
         mag_bnd_chk(p+inner - 1, x->storage->base, x->storage->size); \
         mag_i64_t i = 0; \
-        mag_vf32_fold4(VACC, mag_dt(vld, TF), p, i, inner, vacc, vacc1, vacc2, vacc3); \
-        for (; i < inner; ++i) { mag_f32_t xv = mag_dt(to_f32, TF)(p[i]); acc = SCOMB(acc, xv); } \
+        mag_vf32_fold4(VACC, mag_vf32_loadu_##TF, p, i, inner, vacc, vacc1, vacc2, vacc3); \
+        for (; i < inner; ++i) { mag_f32_t xv = mag_##TF##_to_f32(p[i]); acc = SCOMB(acc, xv); } \
       } \
       acc = SCOMB(acc, VRED(mag_vf32_tree4(VACC, vacc, vacc1, vacc2, vacc3))); \
-      br[oi] = mag_dt(from_f32, TF)(FINAL_ACC(acc)); \
+      br[oi] = mag_f32_to_##TF(FINAL_ACC(acc)); \
       ++oi; \
     } \
     return MAG_OK; \
   }
 
-mag_red_gen_part_vsum(float32)
-mag_red_gen_part_vsum(float16)
-mag_red_gen_part_vsum(bfloat16)
-#define mag_red_part_mean_float32 mag_red_part_sum_float32
-#define mag_red_part_mean_float16 mag_red_part_sum_float16
-#define mag_red_part_mean_bfloat16 mag_red_part_sum_bfloat16
+mag_red_gen_part_vsum(f32)
+mag_red_gen_part_vsum(f16)
+mag_red_gen_part_vsum(bf16)
+#define mag_red_part_mean_f32 mag_red_part_sum_f32
+#define mag_red_part_mean_f16 mag_red_part_sum_f16
+#define mag_red_part_mean_bf16 mag_red_part_sum_bf16
 #define mag_red_comb_sum(a, b) ((a)+(b))
 #define mag_red_comb_mean mag_red_comb_sum
 static MAG_AINLINE mag_f64_t mag_red_comb_minima(mag_f64_t a, mag_f64_t b) { return a != a || b != b ? a+b : a < b ? a : b; }
 static MAG_AINLINE mag_f64_t mag_red_comb_maxima(mag_f64_t a, mag_f64_t b) { return a != a || b != b ? a+b : a > b ? a : b; }
-mag_cpu_impl_reduce_hfp(float32, sum, mag_vf32_zero(), mag_vf32_add, mag_vf32_reduce_add, 0.0f, mag_red_comb_sum, mag_cvt_nop)
-mag_cpu_impl_reduce_hfp(float16, sum, mag_vf32_zero(), mag_vf32_add, mag_vf32_reduce_add, 0.0f, mag_red_comb_sum, mag_cvt_nop)
-mag_cpu_impl_reduce_hfp(bfloat16, sum, mag_vf32_zero(), mag_vf32_add, mag_vf32_reduce_add, 0.0f, mag_red_comb_sum, mag_cvt_nop)
-mag_cpu_impl_reduce_hfp(float32, mean, mag_vf32_zero(), mag_vf32_add, mag_vf32_reduce_add, 0.0f, mag_red_comb_sum, mag_final_mean)
-mag_cpu_impl_reduce_hfp(float16, mean, mag_vf32_zero(), mag_vf32_add, mag_vf32_reduce_add, 0.0f, mag_red_comb_sum, mag_final_mean)
-mag_cpu_impl_reduce_hfp(bfloat16, mean, mag_vf32_zero(), mag_vf32_add, mag_vf32_reduce_add, 0.0f, mag_red_comb_sum, mag_final_mean)
+mag_cpu_impl_reduce_hfp(f32, sum, mag_vf32_zero(), mag_vf32_add, mag_vf32_reduce_add, 0.0f, mag_red_comb_sum, mag_cvt_nop)
+mag_cpu_impl_reduce_hfp(f16, sum, mag_vf32_zero(), mag_vf32_add, mag_vf32_reduce_add, 0.0f, mag_red_comb_sum, mag_cvt_nop)
+mag_cpu_impl_reduce_hfp(bf16, sum, mag_vf32_zero(), mag_vf32_add, mag_vf32_reduce_add, 0.0f, mag_red_comb_sum, mag_cvt_nop)
+mag_cpu_impl_reduce_hfp(f32, mean, mag_vf32_zero(), mag_vf32_add, mag_vf32_reduce_add, 0.0f, mag_red_comb_sum, mag_final_mean)
+mag_cpu_impl_reduce_hfp(f16, mean, mag_vf32_zero(), mag_vf32_add, mag_vf32_reduce_add, 0.0f, mag_red_comb_sum, mag_final_mean)
+mag_cpu_impl_reduce_hfp(bf16, mean, mag_vf32_zero(), mag_vf32_add, mag_vf32_reduce_add, 0.0f, mag_red_comb_sum, mag_final_mean)
 #define MAG_REDUCE_PROD_UNROLL 8
 
 typedef struct mag_prod_acc_t {
@@ -351,7 +351,7 @@ static MAG_AINLINE mag_prod_acc_t mag_red_prod_combine(mag_vf32_t a0, mag_vf32_t
     mag_vi32_t e0 = mag_vi32_zero(), e1 = e0, e2 = e0, e3 = e0; \
     mag_i64_t i = 0; \
     for (; i+4*MAG_VF32_LANES <= n; i += 4*MAG_VF32_LANES) { \
-      mag_vf32_t v0 = mag_dt(vld, TF)(p+i), v1 = mag_dt(vld, TF)(p+i+MAG_VF32_LANES), v2 = mag_dt(vld, TF)(p+i+2*MAG_VF32_LANES), v3 = mag_dt(vld, TF)(p+i+3*MAG_VF32_LANES); \
+      mag_vf32_t v0 = mag_vf32_loadu_##TF(p+i), v1 = mag_vf32_loadu_##TF(p+i+MAG_VF32_LANES), v2 = mag_vf32_loadu_##TF(p+i+2*MAG_VF32_LANES), v3 = mag_vf32_loadu_##TF(p+i+3*MAG_VF32_LANES); \
       mag_vf32_t n0 = mag_vf32_mul(a0, v0), n1 = mag_vf32_mul(a1, v1), n2 = mag_vf32_mul(a2, v2), n3 = mag_vf32_mul(a3, v3); \
       mag_vf32_t b0 = mag_vf32_abs(n0), b1 = mag_vf32_abs(n1), b2 = mag_vf32_abs(n2), b3 = mag_vf32_abs(n3); \
       mag_vf32_t hi = mag_vf32_max(mag_vf32_max(b0, b1), mag_vf32_max(b2, b3)); \
@@ -367,13 +367,13 @@ static MAG_AINLINE mag_prod_acc_t mag_red_prod_combine(mag_vf32_t a0, mag_vf32_t
       e0 = ve[0]; e1 = ve[1]; e2 = ve[2]; e3 = ve[3]; \
     } \
     for (; i+MAG_VF32_LANES <= n; i += MAG_VF32_LANES) { \
-      mag_vf32_t v = mag_dt(vld, TF)(p+i); \
+      mag_vf32_t v = mag_vf32_loadu_##TF(p+i); \
       mag_vf32_t np = mag_vf32_mul(a0, v); \
       if (mag_likely(!mag_vmask32_any(mag_red_prod_oor(np)))) { a0 = np; continue; } \
       mag_red_prod_rescue(lanes, &flushed, &a0, &e0, &v, 1); \
     } \
     mag_prod_acc_t res = mag_red_prod_combine(a0, a1, a2, a3, e0, e1, e2, e3); \
-    for (; i < n; ++i) mag_prod_acc_mul(&res, (mag_f64_t)mag_dt(to_f32, TF)(p[i])); \
+    for (; i < n; ++i) mag_prod_acc_mul(&res, (mag_f64_t)mag_##TF##_to_f32(p[i])); \
     if (flushed) for (mag_i64_t l=0; l < 4*MAG_VF32_LANES; ++l) mag_prod_acc_merge(&res, lanes[l]); \
     return res; \
   }
@@ -383,7 +383,7 @@ MAG_DTYPES_FLOAT(mag_red_gen_part_prod)
 #define mag_cpu_impl_reduce_prod_hfp(TF) \
   static mag_status_t MAG_HOTPROC mag_prod_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     mag_red_prologue(mag_T(TF), mag_T(TF)) \
-    mag_red_full_try(mag_T(TF), mag_prod_acc_t, mag_red_part_prod_##TF, mag_red_comb_prod, br[0] = mag_dt(from_f32, TF)(mag_prod_acc_final(acc_));) \
+    mag_red_full_try(mag_T(TF), mag_prod_acc_t, mag_red_part_prod_##TF, mag_red_comb_prod, br[0] = mag_f32_to_##TF(mag_prod_acc_final(acc_));) \
     bool mag_contig = plan->red_rank == 1 && plan->red_strides[0] == 1; \
     mag_i64_t row_len = mag_reduce_plan_row_len(plan); \
     mag_i64_t chunk = (numel + tc - 1)/tc; \
@@ -404,11 +404,11 @@ MAG_DTYPES_FLOAT(mag_red_gen_part_prod)
         mag_i64_t i = 0; \
         for (; i + MAG_REDUCE_PROD_UNROLL <= red_prod; i += MAG_REDUCE_PROD_UNROLL) { \
           mag_bnd_chk(p + i + MAG_REDUCE_PROD_UNROLL - 1, x->storage->base, x->storage->size); \
-          for (mag_i32_t u=0; u < MAG_REDUCE_PROD_UNROLL; ++u) mag_prod_acc_mul(&lanes[u], (mag_f64_t)mag_dt(to_f32, TF)(p[i + u])); \
+          for (mag_i32_t u=0; u < MAG_REDUCE_PROD_UNROLL; ++u) mag_prod_acc_mul(&lanes[u], (mag_f64_t)mag_##TF##_to_f32(p[i + u])); \
         } \
         for (; i < red_prod; ++i) { \
           mag_bnd_chk(p + i, x->storage->base, x->storage->size); \
-          mag_prod_acc_mul(&acc, (mag_f64_t)mag_dt(to_f32, TF)(p[i])); \
+          mag_prod_acc_mul(&acc, (mag_f64_t)mag_##TF##_to_f32(p[i])); \
         } \
         for (mag_i32_t u=0; u < MAG_REDUCE_PROD_UNROLL; ++u) mag_prod_acc_merge(&acc, lanes[u]); \
       } else if (row_len >= 2) { \
@@ -429,7 +429,7 @@ MAG_DTYPES_FLOAT(mag_red_gen_part_prod)
             const mag_T(TF) *p = bx + roff0; \
             for (mag_i64_t j=0; j < nbv; j += MAG_VF32_LANES) { \
               mag_vf32_t a = mag_vf32_loadu(pv+j); \
-              mag_vf32_t v = mag_dt(vld, TF)(p+j); \
+              mag_vf32_t v = mag_vf32_loadu_##TF(p+j); \
               mag_vf32_t np = mag_vf32_mul(a, v); \
               if (mag_unlikely(mag_vmask32_any(mag_red_prod_oor(np)))) { \
                 mag_vi32_t ve = mag_vi32_loadu(pe+j); \
@@ -445,11 +445,11 @@ MAG_DTYPES_FLOAT(mag_red_gen_part_prod)
               } \
               mag_vf32_storeu(pv+j, np); \
             } \
-            for (mag_i64_t j=nbv; j < nb; ++j) mag_prod_acc_mul(&accs[j], (mag_f64_t)mag_dt(to_f32, TF)(p[j])); \
+            for (mag_i64_t j=nbv; j < nb; ++j) mag_prod_acc_mul(&accs[j], (mag_f64_t)mag_##TF##_to_f32(p[j])); \
           } \
           for (mag_i64_t j=0; j < nbv; j += MAG_VF32_LANES) mag_red_prod_flush(accs+j, mag_vf32_loadu(pv+j), NULL); \
           for (mag_i64_t j=0; j < nbv; ++j) accs[j].e += pe[j]; \
-          for (mag_i64_t j=0; j < nb; ++j) br[row_start + j0 + j] = mag_dt(from_f32, TF)(mag_prod_acc_final(accs[j])); \
+          for (mag_i64_t j=0; j < nb; ++j) br[row_start + j0 + j] = mag_f32_to_##TF(mag_prod_acc_final(accs[j])); \
         } \
         oi = seg_end - 1; \
         continue; \
@@ -457,17 +457,17 @@ MAG_DTYPES_FLOAT(mag_red_gen_part_prod)
         for (mag_i64_t ri=0; ri < red_prod; ++ri) { \
           mag_i64_t roff = mag_reduce_plan_red_offset(plan, base, ri, plan->red_rank); \
           mag_bnd_chk(bx + roff, x->storage->base, x->storage->size); \
-          mag_prod_acc_mul(&acc, (mag_f64_t)mag_dt(to_f32, TF)(bx[roff])); \
+          mag_prod_acc_mul(&acc, (mag_f64_t)mag_##TF##_to_f32(bx[roff])); \
         } \
       } \
-      br[oi] = mag_dt(from_f32, TF)(mag_prod_acc_final(acc)); \
+      br[oi] = mag_f32_to_##TF(mag_prod_acc_final(acc)); \
     } \
     return MAG_OK; \
   }
 
 #define mag_red_gen_part_minmax(TF) \
-  mag_red_gen_part_vext(TF, minima_f, mag_dt(vld, TF), mag_dt(to_f32, TF), mag_vf32_min_nan, mag_vf32_reduce_min_nan, mag_fminf_nan, INFINITY) \
-  mag_red_gen_part_vext(TF, maxima_f, mag_dt(vld, TF), mag_dt(to_f32, TF), mag_vf32_max_nan, mag_vf32_reduce_max_nan, mag_fmaxf_nan, -INFINITY) \
+  mag_red_gen_part_vext(TF, minima_f, mag_vf32_loadu_##TF, mag_##TF##_to_f32, mag_vf32_min_nan, mag_vf32_reduce_min_nan, mag_fminf_nan, INFINITY) \
+  mag_red_gen_part_vext(TF, maxima_f, mag_vf32_loadu_##TF, mag_##TF##_to_f32, mag_vf32_max_nan, mag_vf32_reduce_max_nan, mag_fmaxf_nan, -INFINITY) \
   static MAG_AINLINE mag_f64_t mag_red_part_minima_##TF(const mag_T(TF) *p, mag_i64_t n) { return (mag_f64_t)mag_red_part_minima_f_##TF(p, n); } \
   static MAG_AINLINE mag_f64_t mag_red_part_maxima_##TF(const mag_T(TF) *p, mag_i64_t n) { return (mag_f64_t)mag_red_part_maxima_f_##TF(p, n); }
 MAG_DTYPES_FLOAT(mag_red_gen_part_minmax)
@@ -577,7 +577,7 @@ static mag_i64_t mag_red_flat_to_logical(const mag_tensor_t *x, mag_i64_t p) {
     mag_i64_t chunk = (numel+tc - 1)/tc; \
     mag_i64_t oa = ti*chunk; \
     mag_i64_t ob = mag_vmin(oa+chunk, numel); \
-    mag_red_argext_full_try(mag_T(TF), mag_dt(to_f32, TF), mag_red_argext_part_##FUNC##_##TF, mag_red_argext_comb_##FUNC) \
+    mag_red_argext_full_try(mag_T(TF), mag_##TF##_to_f32, mag_red_argext_part_##FUNC##_##TF, mag_red_argext_comb_##FUNC) \
     bool mag_contig = plan->red_rank == 1 && plan->red_strides[0] == 1; \
     mag_i64_t row_len = mag_reduce_plan_row_len(plan); \
     if (row_len > 0 && !mag_contig) { /* whole interference units per thread */ \
@@ -594,11 +594,11 @@ static mag_i64_t mag_red_flat_to_logical(const mag_tensor_t *x, mag_i64_t p) {
         mag_f32_t lane_ids[MAG_VF32_LANES]; \
         for (mag_i64_t l=0; l < MAG_VF32_LANES; ++l) lane_ids[l] = (mag_f32_t)l; \
         mag_vf32_t vlane = mag_vf32_loadu(lane_ids); \
-        mag_vf32_t vbest = mag_dt(vld, TF)(p); \
+        mag_vf32_t vbest = mag_vf32_loadu_##TF(p); \
         mag_vf32_t vidx = vlane; \
         for (ri=MAG_VF32_LANES; ri+MAG_VF32_LANES <= red_prod; ri += MAG_VF32_LANES) { \
           mag_bnd_chk(p+ri+MAG_VF32_LANES - 1, x->storage->base, x->storage->size); \
-          mag_vf32_t v = mag_dt(vld, TF)(p+ri); \
+          mag_vf32_t v = mag_vf32_loadu_##TF(p+ri); \
           mag_vmask32_t m = VCMP(v, vbest); \
           vbest = mag_vf32_blend(m, v, vbest); \
           vidx = mag_vf32_blend(m, mag_vf32_add(vlane, mag_vf32_splat((mag_f32_t)ri)), vidx); \
@@ -612,7 +612,7 @@ static mag_i64_t mag_red_flat_to_logical(const mag_tensor_t *x, mag_i64_t p) {
           if (!set || SCMP(bests[l], best) || ((bests[l] == best || (bests[l] != bests[l] && best != best)) && li < best_idx)) { best = bests[l]; best_idx = li; set = true; } \
         } \
         for (; ri < red_prod; ++ri) { \
-          mag_f32_t xv = mag_dt(to_f32, TF)(p[ri]); \
+          mag_f32_t xv = mag_##TF##_to_f32(p[ri]); \
           if (SCMP(xv, best)) { best = xv; best_idx = ri; } \
         } \
       } else if (row_len >= 2) { \
@@ -630,11 +630,11 @@ static mag_i64_t mag_red_flat_to_logical(const mag_tensor_t *x, mag_i64_t p) {
             const mag_T(TF) *p = bx + roff0; \
             mag_bnd_chk(p + nb - 1, x->storage->base, x->storage->size); \
             if (ri == 0) { \
-              for (mag_i64_t j=0; j < nbv; j += MAG_VF32_LANES) { mag_vf32_storeu(bests+j, mag_dt(vld, TF)(p+j)); mag_vf32_storeu(vids+j, mag_vf32_zero()); } \
+              for (mag_i64_t j=0; j < nbv; j += MAG_VF32_LANES) { mag_vf32_storeu(bests+j, mag_vf32_loadu_##TF(p+j)); mag_vf32_storeu(vids+j, mag_vf32_zero()); } \
             } else { \
               mag_vf32_t vri = mag_vf32_splat((mag_f32_t)ri); \
               for (mag_i64_t j=0; j < nbv; j += MAG_VF32_LANES) { \
-                mag_vf32_t v = mag_dt(vld, TF)(p+j); \
+                mag_vf32_t v = mag_vf32_loadu_##TF(p+j); \
                 mag_vf32_t vb = mag_vf32_loadu(bests+j); \
                 mag_vmask32_t m = VCMP(v, vb); \
                 mag_vf32_storeu(bests+j, mag_vf32_blend(m, v, vb)); \
@@ -642,7 +642,7 @@ static mag_i64_t mag_red_flat_to_logical(const mag_tensor_t *x, mag_i64_t p) {
               } \
             } \
             for (mag_i64_t j=nbv; j < nb; ++j) { \
-              mag_f32_t xv = mag_dt(to_f32, TF)(p[j]); \
+              mag_f32_t xv = mag_##TF##_to_f32(p[j]); \
               if (ri == 0 || SCMP(xv, bests[j])) { bests[j] = xv; idxs[j] = ri; } \
             } \
           } \
@@ -655,7 +655,7 @@ static mag_i64_t mag_red_flat_to_logical(const mag_tensor_t *x, mag_i64_t p) {
         for (ri=0; ri < red_prod; ++ri) { \
           mag_i64_t roff = mag_contig ? base + ri : mag_reduce_plan_red_offset(plan, base, ri, plan->red_rank); \
           mag_bnd_chk(bx+roff, x->storage->base, x->storage->size); \
-          mag_f32_t xv = mag_dt(to_f32, TF)(bx[roff]); \
+          mag_f32_t xv = mag_##TF##_to_f32(bx[roff]); \
           if (!set || SCMP(xv, best)) { best = xv; best_idx = ri; set = true; } \
         } \
       } \
@@ -666,14 +666,14 @@ static mag_i64_t mag_red_flat_to_logical(const mag_tensor_t *x, mag_i64_t p) {
 
 #define mag_scmp_gt(a, b) ((a) > (b) || ((a) != (a) && (b) == (b)))
 #define mag_scmp_lt(a, b) ((a) < (b) || ((a) != (a) && (b) == (b)))
-#define mag_red_argext_part_argmax_float32 mag_red_part_maxima_float32
-#define mag_red_argext_part_argmin_float32 mag_red_part_minima_float32
-#define mag_red_argext_part_argmax_float16 mag_red_part_maxima_float16
-#define mag_red_argext_part_argmin_float16 mag_red_part_minima_float16
-#define mag_red_argext_part_argmax_bfloat16 mag_red_part_maxima_bfloat16
-#define mag_red_argext_part_argmin_bfloat16 mag_red_part_minima_bfloat16
-#define mag_red_argext_part_argmax_float8_e4m3fn mag_red_part_maxima_float8_e4m3fn
-#define mag_red_argext_part_argmin_float8_e4m3fn mag_red_part_minima_float8_e4m3fn
+#define mag_red_argext_part_argmax_f32 mag_red_part_maxima_f32
+#define mag_red_argext_part_argmin_f32 mag_red_part_minima_f32
+#define mag_red_argext_part_argmax_f16 mag_red_part_maxima_f16
+#define mag_red_argext_part_argmin_f16 mag_red_part_minima_f16
+#define mag_red_argext_part_argmax_bf16 mag_red_part_maxima_bf16
+#define mag_red_argext_part_argmin_bf16 mag_red_part_minima_bf16
+#define mag_red_argext_part_argmax_f8e4m3fn mag_red_part_maxima_f8e4m3fn
+#define mag_red_argext_part_argmin_f8e4m3fn mag_red_part_minima_f8e4m3fn
 #define mag_red_argext_comb_argmax mag_red_comb_maxima
 #define mag_red_argext_comb_argmin mag_red_comb_minima
 MAG_DTYPES_FLOAT(mag_cpu_impl_argext_hfp, argmax, mag_vf32_cmpgt_nan, mag_scmp_gt)
@@ -712,8 +712,8 @@ MAG_DTYPES_INT(mag_cpu_impl_argminmax_int)
 #undef mag_cpu_impl_argminmax_int
 #undef mag_argkey_int
 
-mag_cpu_impl_reduce_axes(mag_float8_e4m3fn_t, float8_e4m3fn, sum, mag_f32_t, 0.0f, acc += mag_float8_e4m3fn_to_float32(bx[roff]);, *o = mag_float32_to_float8_e4m3fn(acc); , )
-mag_cpu_impl_reduce_axes(mag_float8_e4m3fn_t, float8_e4m3fn, mean, mag_f32_t, 0.0f, acc += mag_float8_e4m3fn_to_float32(bx[roff]);, acc /= (mag_f32_t)red_prod; *o = mag_float32_to_float8_e4m3fn(acc); , )
+mag_cpu_impl_reduce_axes(mag_f8e4m3fn_t, f8e4m3fn, sum, mag_f32_t, 0.0f, acc += mag_f8e4m3fn_to_f32(bx[roff]);, *o = mag_f32_to_f8e4m3fn(acc); , )
+mag_cpu_impl_reduce_axes(mag_f8e4m3fn_t, f8e4m3fn, mean, mag_f32_t, 0.0f, acc += mag_f8e4m3fn_to_f32(bx[roff]);, acc /= (mag_f32_t)red_prod; *o = mag_f32_to_f8e4m3fn(acc); , )
 #undef mag_cpu_impl_reduce_axes
 
 #define mag_cpu_impl_reduce_axes_logical(TF, FUNC, IDENTITY, UPDATE_STMT, BREAK_COND) \
@@ -755,10 +755,10 @@ mag_cpu_impl_reduce_axes(mag_float8_e4m3fn_t, float8_e4m3fn, mean, mag_f32_t, 0.
 #define mag_unpack_h16(x) ((x).bits&0x7fff)
 #define mag_unpack_f8(x) ((x).bits&0x7f)
 
-mag_impl_logical_reduce_pair(float32, mag_cvt_nop);
-mag_impl_logical_reduce_pair(float16, mag_unpack_h16);
-mag_impl_logical_reduce_pair(bfloat16, mag_unpack_h16);
-mag_impl_logical_reduce_pair(float8_e4m3fn, mag_unpack_f8);
+mag_impl_logical_reduce_pair(f32, mag_cvt_nop);
+mag_impl_logical_reduce_pair(f16, mag_unpack_h16);
+mag_impl_logical_reduce_pair(bf16, mag_unpack_h16);
+mag_impl_logical_reduce_pair(f8e4m3fn, mag_unpack_f8);
 MAG_DTYPES_INT(mag_impl_logical_reduce_pair, mag_cvt_nop)
 
 #undef mag_unpack_h16

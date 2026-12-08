@@ -251,10 +251,10 @@ MAG_DTYPES_NUMERIC(mag_gen_stub_embedding)
 #define mag_index_add_mul_float(x, a) ((mag_f64_t)(x)*(a))
 #define mag_index_add_mul_int(x, a) ((mag_i64_t)(x)*(mag_i64_t)(a))
 
-mag_gen_stub_index_add(float32, mag_cvt_nop, mag_f64_t, mag_index_add_mul_float, mag_cvt_nop, 1)
-mag_gen_stub_index_add(float16, mag_float16_to_float32, mag_f32_t, mag_index_add_mul_float, mag_float32_to_float16, 0)
-mag_gen_stub_index_add(bfloat16, mag_bfloat16_to_float32, mag_f32_t, mag_index_add_mul_float, mag_float32_to_bfloat16, 0)
-mag_gen_stub_index_add(float8_e4m3fn, mag_float8_e4m3fn_to_float32, mag_f32_t, mag_index_add_mul_float, mag_float32_to_float8_e4m3fn, 0)
+mag_gen_stub_index_add(f32, mag_cvt_nop, mag_f64_t, mag_index_add_mul_float, mag_cvt_nop, 1)
+mag_gen_stub_index_add(f16, mag_f16_to_f32, mag_f32_t, mag_index_add_mul_float, mag_f32_to_f16, 0)
+mag_gen_stub_index_add(bf16, mag_bf16_to_f32, mag_f32_t, mag_index_add_mul_float, mag_f32_to_bf16, 0)
+mag_gen_stub_index_add(f8e4m3fn, mag_f8e4m3fn_to_f32, mag_f32_t, mag_index_add_mul_float, mag_f32_to_f8e4m3fn, 0)
 MAG_DTYPES_INT(mag_gen_stub_index_add, mag_cvt_nop, mag_i64_t, mag_index_add_mul_int, mag_cvt_nop, 0)
 
 #undef mag_index_add_mul_int
@@ -331,7 +331,7 @@ MAG_DTYPES_NUMERIC(mag_gen_stub_scatter)
     mag_gen_stub_scatter_body(mag_T(TF), bs[dst_off] = FROM_ACC((ACC_T)(CVT(bs[dst_off])) + (ACC_T)(CVT(bx[src_off])))) \
   }
 
-#define mag_gen_stub_scatter_add_f_(TF) mag_gen_stub_scatter_add(TF, mag_dt(to_f32, TF), mag_f32_t, mag_dt(from_f32, TF))
+#define mag_gen_stub_scatter_add_f_(TF) mag_gen_stub_scatter_add(TF, mag_##TF##_to_f32, mag_f32_t, mag_f32_to_##TF)
 MAG_DTYPES_FLOAT(mag_gen_stub_scatter_add_f_)
 MAG_DTYPES_INT(mag_gen_stub_scatter_add, mag_cvt_nop, mag_i64_t, mag_cvt_nop)
 

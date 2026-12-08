@@ -18,7 +18,7 @@
 #include <core/mag_rc.h>
 #include <core/mag_backend.h>
 #include <core/mag_tensor.h>
-#include <core/mag_float16.h>
+#include <core/mag_f16.h>
 
 #include <algorithm>
 #include <stdexcept>
@@ -106,7 +106,7 @@ namespace magnetron {
         if constexpr (std::is_same_v<T, uint64_t>) return dtype::u64;
         if constexpr (std::is_same_v<T, int64_t>) return dtype::i64;
         if constexpr (std::is_same_v<T, float>) return dtype::float32;
-        if constexpr (std::is_same_v<T, mag_float16_t>) return dtype::float16;
+        if constexpr (std::is_same_v<T, mag_f16_t>) return dtype::float16;
         if constexpr (std::is_same_v<T, half_float::half>) return dtype::float16;
         return std::nullopt;
     }

@@ -9,7 +9,7 @@
 ** +---------------------------------------------------------------------+
 */
 
-#define mag_ordkey_f8(x) mag_ordkey_f32(mag_float8_e4m3fn_to_float32(x)) /* Backend specific fp8 decode */
+#define mag_ordkey_f8(x) mag_ordkey_f32(mag_f8e4m3fn_to_f32(x)) /* Backend specific fp8 decode */
 
 typedef struct mag_topk_ent_t { mag_u64_t key; mag_i64_t idx; } mag_topk_ent_t;
 
@@ -217,18 +217,18 @@ static MAG_AINLINE void mag_topk_sift_down(mag_topk_ent_t *h, mag_i64_t n, mag_i
     return MAG_OK; \
   }
 
-mag_gen_stub_topk(float32, mag_ordkey_f32)
-mag_gen_stub_topk(float16, mag_ordkey_f16)
-mag_gen_stub_topk(bfloat16, mag_ordkey_bf16)
-mag_gen_stub_topk(float8_e4m3fn, mag_ordkey_f8)
-mag_gen_stub_topk(uint8, mag_ordkey_u)
-mag_gen_stub_topk(int8, mag_ordkey_s8)
-mag_gen_stub_topk(uint16, mag_ordkey_u)
-mag_gen_stub_topk(int16, mag_ordkey_s16)
-mag_gen_stub_topk(uint32, mag_ordkey_u)
-mag_gen_stub_topk(int32, mag_ordkey_s32)
-mag_gen_stub_topk(uint64, mag_ordkey_u)
-mag_gen_stub_topk(int64, mag_ordkey_s64)
+mag_gen_stub_topk(f32, mag_ordkey_f32)
+mag_gen_stub_topk(f16, mag_ordkey_f16)
+mag_gen_stub_topk(bf16, mag_ordkey_bf16)
+mag_gen_stub_topk(f8e4m3fn, mag_ordkey_f8)
+mag_gen_stub_topk(u8, mag_ordkey_u)
+mag_gen_stub_topk(i8, mag_ordkey_s8)
+mag_gen_stub_topk(u16, mag_ordkey_u)
+mag_gen_stub_topk(i16, mag_ordkey_s16)
+mag_gen_stub_topk(u32, mag_ordkey_u)
+mag_gen_stub_topk(i32, mag_ordkey_s32)
+mag_gen_stub_topk(u64, mag_ordkey_u)
+mag_gen_stub_topk(i64, mag_ordkey_s64)
 
 #undef mag_gen_stub_topk
 
@@ -329,17 +329,17 @@ mag_gen_stub_topk(int64, mag_ordkey_s64)
     return mag_sort_impl_##TF(err, payload, false); \
   }
 
-mag_gen_stub_sort(float32, mag_u32_t, mag_ordkey_f32, 32)
-mag_gen_stub_sort(float16, mag_u32_t, mag_ordkey_f16, 16)
-mag_gen_stub_sort(bfloat16, mag_u32_t, mag_ordkey_bf16, 16)
-mag_gen_stub_sort(float8_e4m3fn, mag_u32_t, mag_ordkey_f8, 32)
-mag_gen_stub_sort(uint8, mag_u32_t, mag_ordkey_u, 8)
-mag_gen_stub_sort(int8, mag_u32_t, mag_ordkey_s8, 8)
-mag_gen_stub_sort(uint16, mag_u32_t, mag_ordkey_u, 16)
-mag_gen_stub_sort(int16, mag_u32_t, mag_ordkey_s16, 16)
-mag_gen_stub_sort(uint32, mag_u32_t, mag_ordkey_u, 32)
-mag_gen_stub_sort(int32, mag_u32_t, mag_ordkey_s32, 32)
-mag_gen_stub_sort(uint64, mag_u64_t, mag_ordkey_u, 64)
-mag_gen_stub_sort(int64, mag_u64_t, mag_ordkey_s64, 64)
+mag_gen_stub_sort(f32, mag_u32_t, mag_ordkey_f32, 32)
+mag_gen_stub_sort(f16, mag_u32_t, mag_ordkey_f16, 16)
+mag_gen_stub_sort(bf16, mag_u32_t, mag_ordkey_bf16, 16)
+mag_gen_stub_sort(f8e4m3fn, mag_u32_t, mag_ordkey_f8, 32)
+mag_gen_stub_sort(u8, mag_u32_t, mag_ordkey_u, 8)
+mag_gen_stub_sort(i8, mag_u32_t, mag_ordkey_s8, 8)
+mag_gen_stub_sort(u16, mag_u32_t, mag_ordkey_u, 16)
+mag_gen_stub_sort(i16, mag_u32_t, mag_ordkey_s16, 16)
+mag_gen_stub_sort(u32, mag_u32_t, mag_ordkey_u, 32)
+mag_gen_stub_sort(i32, mag_u32_t, mag_ordkey_s32, 32)
+mag_gen_stub_sort(u64, mag_u64_t, mag_ordkey_u, 64)
+mag_gen_stub_sort(i64, mag_u64_t, mag_ordkey_s64, 64)
 
 #undef mag_gen_stub_sort

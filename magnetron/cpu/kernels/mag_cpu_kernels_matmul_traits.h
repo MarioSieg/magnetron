@@ -31,31 +31,31 @@
 #define mag_mm_kld_f32 mag_vf32_loadu
 #define mag_mm_kdot_f32 mag_mm_kdot_fma
 
-#define mag_mm_T_f16 mag_float16_t
+#define mag_mm_T_f16 mag_f16_t
 #define mag_mm_ld_f16 mag_vf32_loadu_f16
 #define mag_mm_st_f16 mag_vf32_storeu_f16
-#define mag_mm_s2f_f16 mag_float16_to_float32
-#define mag_mm_f2s_f16 mag_float32_to_float16
+#define mag_mm_s2f_f16 mag_f16_to_f32
+#define mag_mm_f2s_f16 mag_f32_to_f16
 #define mag_mm_kv_f16 mag_vf32_t
 #define mag_mm_kl_f16 MAG_VF32_LANES
 #define mag_mm_kld_f16 mag_vf32_loadu_f16
 #define mag_mm_kdot_f16 mag_mm_kdot_fma
 
-#define mag_mm_T_bf16w mag_bfloat16_t
+#define mag_mm_T_bf16w mag_bf16_t
 #define mag_mm_ld_bf16w mag_vf32_loadu_bf16
 #define mag_mm_st_bf16w mag_vf32_storeu_bf16
-#define mag_mm_s2f_bf16w mag_bfloat16_to_float32
-#define mag_mm_f2s_bf16w mag_float32_to_bfloat16
+#define mag_mm_s2f_bf16w mag_bf16_to_f32
+#define mag_mm_f2s_bf16w mag_f32_to_bf16
 #define mag_mm_kv_bf16w mag_vf32_t
 #define mag_mm_kl_bf16w MAG_VF32_LANES
 #define mag_mm_kld_bf16w mag_vf32_loadu_bf16
 #define mag_mm_kdot_bf16w mag_mm_kdot_fma
 
-#define mag_mm_T_bf16 mag_bfloat16_t
+#define mag_mm_T_bf16 mag_bf16_t
 #define mag_mm_ld_bf16 mag_vf32_loadu_bf16
 #define mag_mm_st_bf16 mag_vf32_storeu_bf16
-#define mag_mm_s2f_bf16 mag_bfloat16_to_float32
-#define mag_mm_f2s_bf16 mag_float32_to_bfloat16
+#define mag_mm_s2f_bf16 mag_bf16_to_f32
+#define mag_mm_f2s_bf16 mag_f32_to_bf16
 #if MAG_HAS_NATIVE_DPBF16
   #define mag_mm_kv_bf16 mag_vbf16_t
   #define mag_mm_kl_bf16 MAG_VBF16_LANES
@@ -68,14 +68,14 @@
   #define mag_mm_kdot_bf16 mag_mm_kdot_fma
 #endif
 
-#define mag_mm_T_e4m3 mag_float8_e4m3fn_t
-#define mag_mm_ld_e4m3 mag_vf32_loadu_float8_e4m3fn
-#define mag_mm_st_e4m3 mag_vf32_storeu_float8_e4m3fn
-#define mag_mm_s2f_e4m3 mag_float8_e4m3fn_to_float32
-#define mag_mm_f2s_e4m3 mag_float32_to_float8_e4m3fn
+#define mag_mm_T_e4m3 mag_f8e4m3fn_t
+#define mag_mm_ld_e4m3 mag_vf32_loadu_f8e4m3fn
+#define mag_mm_st_e4m3 mag_vf32_storeu_f8e4m3fn
+#define mag_mm_s2f_e4m3 mag_f8e4m3fn_to_f32
+#define mag_mm_f2s_e4m3 mag_f32_to_f8e4m3fn
 #define mag_mm_kv_e4m3 mag_vf32_t
 #define mag_mm_kl_e4m3 MAG_VF32_LANES
-#define mag_mm_kld_e4m3 mag_vf32_loadu_float8_e4m3fn
+#define mag_mm_kld_e4m3 mag_vf32_loadu_f8e4m3fn
 #define mag_mm_kdot_e4m3 mag_mm_kdot_fma
 
 #define mag_mm_instantiate_storage(GEN) GEN(f32) GEN(f16) GEN(bf16) GEN(e4m3)

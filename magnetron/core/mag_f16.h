@@ -9,8 +9,8 @@
 ** +---------------------------------------------------------------------+
 */
 
-#ifndef MAG_FLOAT16_H
-#define MAG_FLOAT16_H
+#ifndef MAG_F16_H
+#define MAG_F16_H
 
 #include "mag_def.h"
 
@@ -19,24 +19,24 @@ extern "C" {
 #endif
 
 /* IEEE 754 16-bit half precision mag_f32_t. */
-typedef struct mag_float16_t { mag_u16_t bits; } mag_float16_t;
-mag_static_assert(sizeof(mag_float16_t) == 2);
+typedef struct mag_f16_t { mag_u16_t bits; } mag_f16_t;
+mag_static_assert(sizeof(mag_f16_t) == 2);
 
-#define mag_float16c(x) (mag_float16_t){(x)&0xffffu}
+#define mag_f16c(x) (mag_f16_t){(x)&0xffffu}
 
-#define MAG_FLOAT16_EPS mag_float16c(0x1400)
-#define MAG_FLOAT16_INF mag_float16c(0x7c00)
-#define MAG_FLOAT16_MAX mag_float16c(0x7bff)
-#define MAG_FLOAT16_MAX_SUBNORMAL mag_float16c(0x03ff)
-#define MAG_FLOAT16_MIN mag_float16c(0xfbff)
-#define MAG_FLOAT16_MIN_POS mag_float16c(0x0400)
-#define MAG_FLOAT16_MIN_POS_SUBNORMAL mag_float16c(0x0001)
-#define MAG_FLOAT16_NAN mag_float16c(0x7e00)
-#define MAG_FLOAT16_NEG_INF mag_float16c(0xfc00)
-#define MAG_FLOAT16_NEG_ONE mag_float16c(0xbc00)
-#define MAG_FLOAT16_NEG_ZERO mag_float16c(0x8000)
-#define MAG_FLOAT16_ONE mag_float16c(0x3c00)
-#define MAG_FLOAT16_ZERO mag_float16c(0x0000)
+#define MAG_F16_EPS mag_f16c(0x1400)
+#define MAG_F16_INF mag_f16c(0x7c00)
+#define MAG_F16_MAX mag_f16c(0x7bff)
+#define MAG_F16_MAX_SUBNORMAL mag_f16c(0x03ff)
+#define MAG_F16_MIN mag_f16c(0xfbff)
+#define MAG_F16_MIN_POS mag_f16c(0x0400)
+#define MAG_F16_MIN_POS_SUBNORMAL mag_f16c(0x0001)
+#define MAG_F16_NAN mag_f16c(0x7e00)
+#define MAG_F16_NEG_INF mag_f16c(0xfc00)
+#define MAG_F16_NEG_ONE mag_f16c(0xbc00)
+#define MAG_F16_NEG_ZERO mag_f16c(0x8000)
+#define MAG_F16_ONE mag_f16c(0x3c00)
+#define MAG_F16_ZERO mag_f16c(0x0000)
 
 /*
 ** Slow (non-hardware accelerated) conversion routines between float32 and float16.
@@ -44,7 +44,7 @@ mag_static_assert(sizeof(mag_float16_t) == 2);
 ** They are provided as a fallback in case hardware support is not available.
 ** Magnetron's CPU backend contains optimized versions of these functions using SIMD instructions.
 */
-static MAG_AINLINE mag_float16_t mag_float16_from_float32_soft_fp(mag_f32_t x) {
+static MAG_AINLINE mag_f16_t mag_f32_to_f16_soft_fp(mag_f32_t x) {
   mag_f32_t sat = fabsf(x) * 0x1.0p+112f;
   mag_f32_t base = sat * 0x1.0p-110f;
   union { mag_f32_t f32; mag_u32_t u32; } f32u32 = {.f32=x};
@@ -60,7 +60,7 @@ static MAG_AINLINE mag_float16_t mag_float16_from_float32_soft_fp(mag_f32_t x) {
   mag_u32_t exp_bits = (bits >> 13) & 0x00007c00u;
   mag_u32_t mantissa_bits = bits & 0x00000fffu;
   mag_u32_t nonsign = exp_bits + mantissa_bits;
-  return (mag_float16_t){(mag_u16_t)((sign >> 16) | (shl1_w > 0xff000000u ? 0x7e00 : nonsign))};
+  return (mag_f16_t){(mag_u16_t)((sign >> 16) | (shl1_w > 0xff000000u ? 0x7e00 : nonsign))};
 }
 
 /*
@@ -69,7 +69,7 @@ static MAG_AINLINE mag_float16_t mag_float16_from_float32_soft_fp(mag_f32_t x) {
 ** They are provided as a fallback in case hardware support is not available.
 ** Magnetron's CPU backend contains optimized versions of these functions using SIMD instructions.
 */
-static MAG_AINLINE mag_f32_t mag_float16_to_float32_soft_fp(mag_float16_t x) {
+static MAG_AINLINE mag_f32_t mag_f16_to_f32_soft_fp(mag_f16_t x) {
   mag_u32_t w = (mag_u32_t)x.bits << 16;
   mag_u32_t sign = w & 0x80000000u;
   mag_u32_t two_w = w + w;

@@ -156,10 +156,10 @@
     return MAG_OK; \
   }
 
-mag_gen_stub_cusum(mag_f32_t, float32, mag_cvt_nop, mag_f64_t, 0.0, mag_cvt_nop)
-mag_gen_stub_cusum(mag_float16_t, float16, mag_float16_to_float32, mag_f32_t, 0.0f, mag_float32_to_float16)
-mag_gen_stub_cusum(mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, mag_f32_t, 0.0f, mag_float32_to_bfloat16)
-mag_gen_stub_cusum(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, mag_f32_t, 0.0f, mag_float32_to_float8_e4m3fn)
+mag_gen_stub_cusum(mag_f32_t, f32, mag_cvt_nop, mag_f64_t, 0.0, mag_cvt_nop)
+mag_gen_stub_cusum(mag_f16_t, f16, mag_f16_to_f32, mag_f32_t, 0.0f, mag_f32_to_f16)
+mag_gen_stub_cusum(mag_bf16_t, bf16, mag_bf16_to_f32, mag_f32_t, 0.0f, mag_f32_to_bf16)
+mag_gen_stub_cusum(mag_f8e4m3fn_t, f8e4m3fn, mag_f8e4m3fn_to_f32, mag_f32_t, 0.0f, mag_f32_to_f8e4m3fn)
 #define mag_gen_stub_cusum_int_(TF) mag_gen_stub_cusum(mag_i64_t, TF, mag_cvt_nop, mag_dt(wide, TF), 0, mag_cvt_nop)
 MAG_DTYPES_INT(mag_gen_stub_cusum_int_)
 
@@ -197,10 +197,10 @@ MAG_DTYPES_INT(mag_gen_stub_cusum_int_)
     return MAG_OK; \
   }
 
-mag_gen_stub_cuprod(mag_f32_t, float32, mag_cvt_nop, mag_f64_t, 1.0, mag_cvt_nop)
-mag_gen_stub_cuprod(mag_float16_t, float16, mag_float16_to_float32, mag_f32_t, 1.0f, mag_float32_to_float16)
-mag_gen_stub_cuprod(mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, mag_f32_t, 1.0f, mag_float32_to_bfloat16)
-mag_gen_stub_cuprod(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, mag_f32_t, 1.0f, mag_float32_to_float8_e4m3fn)
+mag_gen_stub_cuprod(mag_f32_t, f32, mag_cvt_nop, mag_f64_t, 1.0, mag_cvt_nop)
+mag_gen_stub_cuprod(mag_f16_t, f16, mag_f16_to_f32, mag_f32_t, 1.0f, mag_f32_to_f16)
+mag_gen_stub_cuprod(mag_bf16_t, bf16, mag_bf16_to_f32, mag_f32_t, 1.0f, mag_f32_to_bf16)
+mag_gen_stub_cuprod(mag_f8e4m3fn_t, f8e4m3fn, mag_f8e4m3fn_to_f32, mag_f32_t, 1.0f, mag_f32_to_f8e4m3fn)
 #define mag_gen_stub_cuprod_int_(TF) mag_gen_stub_cuprod(mag_i64_t, TF, mag_cvt_nop, mag_dt(wide, TF), 1, mag_cvt_nop)
 MAG_DTYPES_INT(mag_gen_stub_cuprod_int_)
 
@@ -251,7 +251,7 @@ MAG_DTYPES_INT(mag_gen_stub_cuprod_int_)
     return MAG_OK; \
   }
 
-#define mag_gen_stub_cuext_f_(TF, NAME, IS_MAX) mag_gen_stub_cuext(TF, mag_dt(to_f32, TF), NAME, IS_MAX)
+#define mag_gen_stub_cuext_f_(TF, NAME, IS_MAX) mag_gen_stub_cuext(TF, mag_##TF##_to_f32, NAME, IS_MAX)
 MAG_DTYPES_FLOAT(mag_gen_stub_cuext_f_, cumax, true)
 MAG_DTYPES_INT(mag_gen_stub_cuext, mag_cvt_nop, cumax, true)
 

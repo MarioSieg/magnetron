@@ -12,9 +12,9 @@
 #include "mag_context.h"
 #include "mag_alloc.h"
 #include "mag_tensor.h"
-#include "mag_float16.h"
-#include "mag_bfloat16.h"
-#include "mag_float8_e4m3fn.h"
+#include "mag_f16.h"
+#include "mag_bf16.h"
+#include "mag_f8e4m3fn.h"
 
 const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
   static const mag_type_traits_t infos[MAG_DTYPE__NUM] = {
@@ -33,8 +33,8 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
     },
     [MAG_DTYPE_FLOAT16] = {
       .name = "f16",
-      .size = sizeof(mag_float16_t),
-      .alignment = __alignof(mag_float16_t),
+      .size = sizeof(mag_f16_t),
+      .alignment = __alignof(mag_f16_t),
       .min_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_F64,
         .value = {.float64 = -65504.0}
@@ -46,8 +46,8 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
     },
     [MAG_DTYPE_BFLOAT16] = {
       .name = "bf16",
-      .size = sizeof(mag_bfloat16_t),
-      .alignment = __alignof(mag_bfloat16_t),
+      .size = sizeof(mag_bf16_t),
+      .alignment = __alignof(mag_bf16_t),
       .min_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_F64,
         .value = {.float64 = -3.3895313892515355e38}
@@ -59,8 +59,8 @@ const mag_type_traits_t *mag_type_trait(mag_dtype_t type) {
     },
     [MAG_DTYPE_FLOAT8_E4M3FN] = {
       .name = "f8e4m3fn",
-      .size = sizeof(mag_float8_e4m3fn_t),
-      .alignment = __alignof(mag_float8_e4m3fn_t),
+      .size = sizeof(mag_f8e4m3fn_t),
+      .alignment = __alignof(mag_f8e4m3fn_t),
       .min_val = (mag_scalar_t) {
         .type = MAG_SCALAR_TYPE_F64,
         .value = {.float64 = -448.0}

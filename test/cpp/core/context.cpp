@@ -11,8 +11,8 @@
 
 #include <prelude.hpp>
 
-#include <core/mag_bfloat16.h>
-#include <core/mag_float16.h>
+#include <core/mag_bf16.h>
+#include <core/mag_f16.h>
 
 using namespace magnetron;
 

@@ -82,9 +82,9 @@ static MAG_NOINLINE void mag_gemm_out_edge(const mag_f32_t *tmp, const mag_f32_t
       mag_i64_t o = i*ldo + j;
       switch (odt) {
         case MAG_DTYPE_FLOAT32: ((mag_f32_t *)out)[o] = v; break;
-        case MAG_DTYPE_FLOAT16: ((mag_float16_t *)out)[o] = mag_float32_to_float16(v); break;
-        case MAG_DTYPE_BFLOAT16: ((mag_bfloat16_t *)out)[o] = mag_float32_to_bfloat16(v); break;
-        default: ((mag_float8_e4m3fn_t *)out)[o] = mag_float32_to_float8_e4m3fn(v); break;
+        case MAG_DTYPE_FLOAT16: ((mag_f16_t *)out)[o] = mag_f32_to_f16(v); break;
+        case MAG_DTYPE_BFLOAT16: ((mag_bf16_t *)out)[o] = mag_f32_to_bf16(v); break;
+        default: ((mag_f8e4m3fn_t *)out)[o] = mag_f32_to_f8e4m3fn(v); break;
       }
     }
   }
@@ -94,11 +94,11 @@ static MAG_NOINLINE void mag_gemm_out_edge(const mag_f32_t *tmp, const mag_f32_t
 #define mag_gemm_ep_cin_row(i) mag_gemm_unroll_nrv(mag_gemm_ep_cin, i)
 #define mag_gemm_ep_f32(i, j) mag_vf32_storeu((mag_f32_t *)out + (i)*ldo + (j)*MAG_VF32_LANES, acc[i][j]);
 #define mag_gemm_ep_f32_row(i) mag_gemm_unroll_nrv(mag_gemm_ep_f32, i)
-#define mag_gemm_ep_f16(i, j) mag_vf32_storeu_f16((mag_float16_t *)out + (i)*ldo + (j)*MAG_VF32_LANES, acc[i][j]);
+#define mag_gemm_ep_f16(i, j) mag_vf32_storeu_f16((mag_f16_t *)out + (i)*ldo + (j)*MAG_VF32_LANES, acc[i][j]);
 #define mag_gemm_ep_f16_row(i) mag_gemm_unroll_nrv(mag_gemm_ep_f16, i)
-#define mag_gemm_ep_bf16(i, j) mag_vf32_storeu_bf16((mag_bfloat16_t *)out + (i)*ldo + (j)*MAG_VF32_LANES, acc[i][j]);
+#define mag_gemm_ep_bf16(i, j) mag_vf32_storeu_bf16((mag_bf16_t *)out + (i)*ldo + (j)*MAG_VF32_LANES, acc[i][j]);
 #define mag_gemm_ep_bf16_row(i) mag_gemm_unroll_nrv(mag_gemm_ep_bf16, i)
-#define mag_gemm_ep_e4m3(i, j) mag_vf32_storeu_float8_e4m3fn((mag_float8_e4m3fn_t *)out + (i)*ldo + (j)*MAG_VF32_LANES, acc[i][j]);
+#define mag_gemm_ep_e4m3(i, j) mag_vf32_storeu_f8e4m3fn((mag_f8e4m3fn_t *)out + (i)*ldo + (j)*MAG_VF32_LANES, acc[i][j]);
 #define mag_gemm_ep_e4m3_row(i) mag_gemm_unroll_nrv(mag_gemm_ep_e4m3, i)
 #define mag_gemm_ep_tmp(i, j) mag_vf32_storeu(tmp_ + (i)*MAG_GEMM_NR + (j)*MAG_VF32_LANES, acc[i][j]);
 #define mag_gemm_ep_tmp_row(i) mag_gemm_unroll_nrv(mag_gemm_ep_tmp, i)
@@ -198,7 +198,7 @@ mag_mm_instantiate_storage(mag_gemm_panel_impl)
 #undef mag_gemm_panel_impl
 
 #if MAG_HAS_NATIVE_DPBF16
-  static MAG_HOTPROC void mag_gemm_pairs_kcontig(void *restrict pdst, const mag_bfloat16_t *src, mag_i64_t R, mag_i64_t RP, mag_i64_t np, mag_i64_t rs) {
+  static MAG_HOTPROC void mag_gemm_pairs_kcontig(void *restrict pdst, const mag_bf16_t *src, mag_i64_t R, mag_i64_t RP, mag_i64_t np, mag_i64_t rs) {
     mag_f32_t *restrict dst = (mag_f32_t *)pdst;
     const mag_i64_t L = MAG_VF32_LANES;
     mag_i64_t kp = 0;
@@ -224,9 +224,9 @@ mag_mm_instantiate_storage(mag_gemm_panel_impl)
   }
 
   static MAG_HOTPROC void mag_gemm_panel_bf16dp(void *restrict pdst, const void *psrc, mag_i64_t R, mag_i64_t RP, mag_i64_t kc, mag_i64_t rs, mag_i64_t ks) {
-    mag_bfloat16_t *restrict dst = (mag_bfloat16_t *)pdst;
-    const mag_bfloat16_t *src = (const mag_bfloat16_t *)psrc;
-    mag_bfloat16_t zero = {0};
+    mag_bf16_t *restrict dst = (mag_bf16_t *)pdst;
+    const mag_bf16_t *src = (const mag_bf16_t *)psrc;
+    mag_bf16_t zero = {0};
     mag_i64_t np = (kc+1)>>1;
     mag_i64_t kp = 0;
     if (ks == 1) {
@@ -252,7 +252,7 @@ mag_mm_instantiate_storage(mag_gemm_panel_impl)
     }
     for (; kp < np; ++kp) {
       mag_i64_t k0 = kp<<1, k1 = k0+1;
-      mag_bfloat16_t *d = dst + kp*RP*2;
+      mag_bf16_t *d = dst + kp*RP*2;
       for (mag_i64_t r=0; r < RP; ++r) {
         d[r*2+0] = r < R ? src[r*rs + k0*ks] : zero;
         d[r*2+1] = r < R && k1 < kc ? src[r*rs + k1*ks] : zero;
@@ -261,8 +261,8 @@ mag_mm_instantiate_storage(mag_gemm_panel_impl)
   }
 
   static MAG_HOTPROC void mag_gemm_ukernel_bf16dp(mag_i64_t kc, const void *pap, const void *pbp, const mag_f32_t *cin, mag_i64_t ldcin, void *out, mag_i64_t ldo, mag_i64_t mv, mag_i64_t nv, mag_dtype_t odt) {
-    const mag_bfloat16_t *restrict ap = (const mag_bfloat16_t *)pap;
-    const mag_bfloat16_t *restrict bp = (const mag_bfloat16_t *)pbp;
+    const mag_bf16_t *restrict ap = (const mag_bf16_t *)pap;
+    const mag_bf16_t *restrict bp = (const mag_bf16_t *)pbp;
     mag_i64_t npairs = (kc+1)>>1;
     mag_vf32_t acc[MAG_GEMM_MR][MAG_GEMM_NRV];
     #define mag_gemm_bdp_zero(i, j) acc[i][j] = mag_vf32_zero();
@@ -289,9 +289,9 @@ mag_mm_instantiate_storage(mag_gemm_panel_impl)
     #undef mag_gemm_bdp_dp_row
   }
 
-  static MAG_HOTPROC void mag_gemm_ukernel_bf16dp_da(mag_i64_t kc, const mag_bfloat16_t *restrict a, mag_i64_t lda, const void *pbp, const mag_f32_t *cin, mag_i64_t ldcin, void *out, mag_i64_t ldo, mag_i64_t nv, mag_dtype_t odt) {
-    const mag_bfloat16_t *restrict bp = (const mag_bfloat16_t *)pbp;
-    const mag_bfloat16_t *restrict a4 = a + 4*lda;
+  static MAG_HOTPROC void mag_gemm_ukernel_bf16dp_da(mag_i64_t kc, const mag_bf16_t *restrict a, mag_i64_t lda, const void *pbp, const mag_f32_t *cin, mag_i64_t ldcin, void *out, mag_i64_t ldo, mag_i64_t nv, mag_dtype_t odt) {
+    const mag_bf16_t *restrict bp = (const mag_bf16_t *)pbp;
+    const mag_bf16_t *restrict a4 = a + 4*lda;
     mag_i64_t lda3 = 3*lda;
     mag_i64_t npairs = kc>>1;
     mag_i64_t mv = MAG_GEMM_MR;
@@ -482,12 +482,12 @@ mag_gemm_thin_nnw_impl_all(bf16)
   #define MAG_GEMM_THIN_DP_MR 6
   #define MAG_GEMM_THIN_DP_MAX_LDB_BYTES 4096
   #define mag_gemm_thin_nn_dp_impl(MD) \
-    static MAG_HOTPROC void mag_gemm_thin_nn_dp_md##MD(mag_i64_t K, mag_bfloat16_t *restrict r, mag_i64_t ldr, const mag_bfloat16_t *a, mag_i64_t lda, const mag_bfloat16_t *b, mag_i64_t ldb) { \
+    static MAG_HOTPROC void mag_gemm_thin_nn_dp_md##MD(mag_i64_t K, mag_bf16_t *restrict r, mag_i64_t ldr, const mag_bf16_t *a, mag_i64_t lda, const mag_bf16_t *b, mag_i64_t ldb) { \
       __m512 acc[MD][4]; \
       for (mag_i32_t i=0; i < MD; ++i) for (mag_i32_t j=0; j < 4; ++j) acc[i][j] = _mm512_setzero_ps(); \
       mag_i64_t k = 0; \
       for (; k+1 < K; k += 2) { \
-        const mag_bfloat16_t *b0 = b + k*ldb, *b1 = b0 + ldb; \
+        const mag_bf16_t *b0 = b + k*ldb, *b1 = b0 + ldb; \
         __m512i x0 = _mm512_loadu_si512((const void *)b0), x1 = _mm512_loadu_si512((const void *)(b0 + 32)); \
         __m512i y0 = _mm512_loadu_si512((const void *)b1), y1 = _mm512_loadu_si512((const void *)(b1 + 32)); \
         __m512bh p0 = (__m512bh)_mm512_unpacklo_epi16(x0, y0), p1 = (__m512bh)_mm512_unpackhi_epi16(x0, y0); \
@@ -503,7 +503,7 @@ mag_gemm_thin_nnw_impl_all(bf16)
         } \
       } \
       if (k < K) { \
-        const mag_bfloat16_t *b0 = b + k*ldb; \
+        const mag_bf16_t *b0 = b + k*ldb; \
         __m512i x0 = _mm512_loadu_si512((const void *)b0), x1 = _mm512_loadu_si512((const void *)(b0 + 32)), z = _mm512_setzero_si512(); \
         __m512bh p0 = (__m512bh)_mm512_unpacklo_epi16(x0, z), p1 = (__m512bh)_mm512_unpackhi_epi16(x0, z); \
         __m512bh p2 = (__m512bh)_mm512_unpacklo_epi16(x1, z), p3 = (__m512bh)_mm512_unpackhi_epi16(x1, z); \
@@ -518,7 +518,7 @@ mag_gemm_thin_nnw_impl_all(bf16)
         } \
       } \
       for (mag_i32_t i=0; i < MD; ++i) { \
-        mag_bfloat16_t *ri = r + i*ldr; \
+        mag_bf16_t *ri = r + i*ldr; \
         __m512 lo01 = _mm512_shuffle_f32x4(acc[i][0], acc[i][1], 0x44), lo23 = _mm512_shuffle_f32x4(acc[i][0], acc[i][1], 0xee); \
         __m512 hi01 = _mm512_shuffle_f32x4(acc[i][2], acc[i][3], 0x44), hi23 = _mm512_shuffle_f32x4(acc[i][2], acc[i][3], 0xee); \
         mag_vf32_storeu_bf16(ri, _mm512_shuffle_f32x4(lo01, lo01, 0xd8)); \
@@ -530,7 +530,7 @@ mag_gemm_thin_nnw_impl_all(bf16)
   mag_gemm_thin_nn_dp_impl(1) mag_gemm_thin_nn_dp_impl(2) mag_gemm_thin_nn_dp_impl(3)
   mag_gemm_thin_nn_dp_impl(4) mag_gemm_thin_nn_dp_impl(5) mag_gemm_thin_nn_dp_impl(6)
   #undef mag_gemm_thin_nn_dp_impl
-  typedef void (mag_gemm_thin_nn_dp_t)(mag_i64_t K, mag_bfloat16_t *restrict r, mag_i64_t ldr, const mag_bfloat16_t *a, mag_i64_t lda, const mag_bfloat16_t *b, mag_i64_t ldb);
+  typedef void (mag_gemm_thin_nn_dp_t)(mag_i64_t K, mag_bf16_t *restrict r, mag_i64_t ldr, const mag_bf16_t *a, mag_i64_t lda, const mag_bf16_t *b, mag_i64_t ldb);
   static mag_gemm_thin_nn_dp_t *const mag_gemm_thin_nn_dp_lut[MAG_GEMM_THIN_DP_MR+1] = {
     NULL, &mag_gemm_thin_nn_dp_md1, &mag_gemm_thin_nn_dp_md2, &mag_gemm_thin_nn_dp_md3, &mag_gemm_thin_nn_dp_md4, &mag_gemm_thin_nn_dp_md5, &mag_gemm_thin_nn_dp_md6
   };
@@ -609,7 +609,7 @@ static MAG_HOTPROC void mag_gemm_thin(
         for (; j+63 < n1; j += 64) {
           for (mag_i64_t i=m0; i < m1; i += MAG_GEMM_THIN_DP_MR) {
             mag_i64_t md = mag_vmin((mag_i64_t)MAG_GEMM_THIN_DP_MR, m1-i);
-            (*mag_gemm_thin_nn_dp_lut[md])(K, (mag_bfloat16_t *)(rb + (i*N + j)*el), N, (const mag_bfloat16_t *)(xb + i*sx0*el), sx0, (const mag_bfloat16_t *)(yb + j*el), sy0);
+            (*mag_gemm_thin_nn_dp_lut[md])(K, (mag_bf16_t *)(rb + (i*N + j)*el), N, (const mag_bf16_t *)(xb + i*sx0*el), sx0, (const mag_bf16_t *)(yb + j*el), sy0);
           }
         }
       }
@@ -629,8 +629,8 @@ static MAG_HOTPROC void mag_gemm_thin(
           mag_f32_t *dst = af + i*K;
           switch (dtype) {
             case MAG_DTYPE_FLOAT32: memcpy(dst, arow, (size_t)K*sizeof(mag_f32_t)); break;
-            case MAG_DTYPE_FLOAT16: for (mag_i64_t k=0; k < K; ++k) dst[k] = mag_float16_to_float32(((const mag_float16_t *)arow)[k]); break;
-            default: for (mag_i64_t k=0; k < K; ++k) dst[k] = mag_bfloat16_to_float32(((const mag_bfloat16_t *)arow)[k]); break;
+            case MAG_DTYPE_FLOAT16: for (mag_i64_t k=0; k < K; ++k) dst[k] = mag_f16_to_f32(((const mag_f16_t *)arow)[k]); break;
+            default: for (mag_i64_t k=0; k < K; ++k) dst[k] = mag_bf16_to_f32(((const mag_bf16_t *)arow)[k]); break;
           }
         }
         const mag_i64_t W = MAG_GEMM_THIN_W_NRV*MAG_VF32_LANES;
@@ -669,7 +669,7 @@ static const mag_gemm_fmt_t mag_gemm_fmt_f32[4] = {
   [MAG_DTYPE_FLOAT8_E4M3FN] = {&mag_gemm_panel_e4m3, &mag_gemm_ukernel_f32, sizeof(mag_f32_t), false},
 };
 #if MAG_HAS_NATIVE_DPBF16
-  static const mag_gemm_fmt_t mag_gemm_fmt_bf16dp = {&mag_gemm_panel_bf16dp, &mag_gemm_ukernel_bf16dp, sizeof(mag_bfloat16_t), true};
+  static const mag_gemm_fmt_t mag_gemm_fmt_bf16dp = {&mag_gemm_panel_bf16dp, &mag_gemm_ukernel_bf16dp, sizeof(mag_bf16_t), true};
 #endif
 
 static MAG_AINLINE mag_i64_t mag_gemm_kc(mag_i64_t K) {
@@ -793,7 +793,7 @@ static MAG_HOTPROC void mag_gemm_tile(
         const mag_f32_t *cin = first ? NULL : c;
         #if MAG_HAS_NATIVE_DPBF16
           if (direct_a && ir+MAG_GEMM_MR <= mbt) {
-            const mag_bfloat16_t *arow = (const mag_bfloat16_t *)xb + (m0+ir)*sx0 + pc;
+            const mag_bf16_t *arow = (const mag_bf16_t *)xb + (m0+ir)*sx0 + pc;
             if (last) mag_gemm_ukernel_bf16dp_da(kct, arow, sx0, bpp, cin, ldc, rt + (ir*N + jr)*oel, N, nv, odt);
             else mag_gemm_ukernel_bf16dp_da(kct, arow, sx0, bpp, cin, ldc, c, ldc, MAG_GEMM_NR, MAG_DTYPE_FLOAT32);
             continue;
@@ -869,8 +869,8 @@ static MAG_HOTPROC void mag_matmul_gemm_impl(
         for (mag_i64_t t=0; t < tc; ++t) if (parts[t]) acc += parts[t][i*N + n];
         switch (dtype) {
           case MAG_DTYPE_FLOAT32: ((mag_f32_t *)pr)[i*N + n] = acc; break;
-          case MAG_DTYPE_FLOAT16: ((mag_float16_t *)pr)[i*N + n] = mag_float32_to_float16(acc); break;
-          default: ((mag_bfloat16_t *)pr)[i*N + n] = mag_float32_to_bfloat16(acc); break;
+          case MAG_DTYPE_FLOAT16: ((mag_f16_t *)pr)[i*N + n] = mag_f32_to_f16(acc); break;
+          default: ((mag_bf16_t *)pr)[i*N + n] = mag_f32_to_bf16(acc); break;
         }
       }
     }

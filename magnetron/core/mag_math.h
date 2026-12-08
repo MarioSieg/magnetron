@@ -132,14 +132,14 @@ static MAG_AINLINE mag_i64_t mag_rem_s32(mag_i64_t x, mag_i64_t y) {
   return y == 0 ? x : r;
 }
 
-static MAG_AINLINE mag_u64_t mag_div_u32(mag_u64_t x, mag_u64_t y) {
+static MAG_AINLINE mag_u64_t mag_udiv32(mag_u64_t x, mag_u64_t y) {
   mag_u64_t ys = y == 0 ? 1 : y;
   mag_u64_t q = (mag_u64_t)((mag_f64_t)x/(mag_f64_t)ys);
   q -= q*ys > x;
   return y == 0 ? (mag_u64_t)-1 : q;
 }
 
-static MAG_AINLINE mag_u64_t mag_rem_u32(mag_u64_t x, mag_u64_t y) {
+static MAG_AINLINE mag_u64_t mag_urem32(mag_u64_t x, mag_u64_t y) {
   mag_u64_t ys = y == 0 ? 1 : y;
   mag_u64_t q = (mag_u64_t)((mag_f64_t)x/(mag_f64_t)ys);
   q -= q*ys > x;

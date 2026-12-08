@@ -9,8 +9,8 @@
 ** +---------------------------------------------------------------------+
 */
 
-#ifndef MAG_FLOAT8_E4M3FN_H
-#define MAG_FLOAT8_E4M3FN_H
+#ifndef MAG_F8E4M3FN_H
+#define MAG_F8E4M3FN_H
 
 #include "mag_def.h"
 
@@ -19,24 +19,24 @@ extern "C" {
 #endif
 
 /* 8 bit floating point type - 4 exponent bits + 3 mantissa bits + sign, bias=7 */
-typedef struct mag_float8_e4m3fn_t { mag_u8_t bits; } mag_float8_e4m3fn_t;
-mag_static_assert(sizeof(mag_float8_e4m3fn_t) == 1);
+typedef struct mag_f8e4m3fn_t { mag_u8_t bits; } mag_f8e4m3fn_t;
+mag_static_assert(sizeof(mag_f8e4m3fn_t) == 1);
 
-#define mag_float8_e4m3fnc(x) (mag_float8_e4m3fn_t){(x)&255}
+#define mag_f8e4m3fnc(x) (mag_f8e4m3fn_t){(x)&255}
 
-#define MAG_FLOAT8_E4M3FN_EPS mag_float8_e4m3fnc(0x20)
-#define MAG_FLOAT8_E4M3FN_MAX mag_float8_e4m3fnc(0x7e)
-#define MAG_FLOAT8_E4M3FN_MAX_SUBNORMAL mag_float8_e4m3fnc(0x07)
-#define MAG_FLOAT8_E4M3FN_MIN mag_float8_e4m3fnc(0xfe)
-#define MAG_FLOAT8_E4M3FN_MIN_POS mag_float8_e4m3fnc(0x08)
-#define MAG_FLOAT8_E4M3FN_MIN_POS_SUBNORMAL mag_float8_e4m3fnc(0x01)
-#define MAG_FLOAT8_E4M3FN_NAN mag_float8_e4m3fnc(0x7f)
-#define MAG_FLOAT8_E4M3FN_NEG_ONE mag_float8_e4m3fnc(0xb8)
-#define MAG_FLOAT8_E4M3FN_NEG_ZERO mag_float8_e4m3fnc(0x80)
-#define MAG_FLOAT8_E4M3FN_ONE mag_float8_e4m3fnc(0x38)
-#define MAG_FLOAT8_E4M3FN_ZERO mag_float8_e4m3fnc(0x00)
+#define MAG_F8E4M3FN_EPS mag_f8e4m3fnc(0x20)
+#define MAG_F8E4M3FN_MAX mag_f8e4m3fnc(0x7e)
+#define MAG_F8E4M3FN_MAX_SUBNORMAL mag_f8e4m3fnc(0x07)
+#define MAG_F8E4M3FN_MIN mag_f8e4m3fnc(0xfe)
+#define MAG_F8E4M3FN_MIN_POS mag_f8e4m3fnc(0x08)
+#define MAG_F8E4M3FN_MIN_POS_SUBNORMAL mag_f8e4m3fnc(0x01)
+#define MAG_F8E4M3FN_NAN mag_f8e4m3fnc(0x7f)
+#define MAG_F8E4M3FN_NEG_ONE mag_f8e4m3fnc(0xb8)
+#define MAG_F8E4M3FN_NEG_ZERO mag_f8e4m3fnc(0x80)
+#define MAG_F8E4M3FN_ONE mag_f8e4m3fnc(0x38)
+#define MAG_F8E4M3FN_ZERO mag_f8e4m3fnc(0x00)
 
-static MAG_AINLINE MAG_CUDA_DEVICE mag_float8_e4m3fn_t mag_float8_e4m3fn_from_float32_soft_fp(mag_f32_t x) {
+static MAG_AINLINE MAG_CUDA_DEVICE mag_f8e4m3fn_t mag_f32_to_f8e4m3fn_soft_fp(mag_f32_t x) {
   mag_u32_t b;
   memcpy(&b, &x, sizeof(b));
   mag_u32_t sgn = b&0x80000000u;
@@ -62,12 +62,12 @@ static MAG_AINLINE MAG_CUDA_DEVICE mag_float8_e4m3fn_t mag_float8_e4m3fn_from_fl
     }
   }
   r|=(mag_u8_t)(sgn>>24);
-  return (mag_float8_e4m3fn_t){.bits=r};
+  return (mag_f8e4m3fn_t){.bits=r};
 }
 
-static MAG_AINLINE MAG_CUDA_DEVICE mag_f32_t mag_float8_e4m3fn_to_float32_soft_fp(mag_float8_e4m3fn_t x) {
+static MAG_AINLINE MAG_CUDA_DEVICE mag_f32_t mag_f8e4m3fn_to_f32_soft_fp(mag_f8e4m3fn_t x) {
   /* LUT lookup is actually much slower than scalar conversion on x86-64
-  static const mag_u32_t mag_float8_e4m3fn_lut[256] = {
+  static const mag_u32_t mag_f8e4m3fn_lut[256] = {
     0x00000000, 0x3b000000, 0x3b800000, 0x3bc00000, 0x3c000000, 0x3c200000, 0x3c400000, 0x3c600000,
     0x3c800000, 0x3c900000, 0x3ca00000, 0x3cb00000, 0x3cc00000, 0x3cd00000, 0x3ce00000, 0x3cf00000,
     0x3d000000, 0x3d100000, 0x3d200000, 0x3d300000, 0x3d400000, 0x3d500000, 0x3d600000, 0x3d700000,
@@ -101,7 +101,7 @@ static MAG_AINLINE MAG_CUDA_DEVICE mag_f32_t mag_float8_e4m3fn_to_float32_soft_f
     0xc3000000, 0xc3100000, 0xc3200000, 0xc3300000, 0xc3400000, 0xc3500000, 0xc3600000, 0xc3700000,
     0xc3800000, 0xc3900000, 0xc3a00000, 0xc3b00000, 0xc3c00000, 0xc3d00000, 0xc3e00000, 0xfff00000,
   };
-  mag_u32_t bits = mag_float8_e4m3fn_lut[x.bits];
+  mag_u32_t bits = mag_f8e4m3fn_lut[x.bits];
   mag_f32_t r;
   memcpy(&r, &bits, sizeof r);
   return r;

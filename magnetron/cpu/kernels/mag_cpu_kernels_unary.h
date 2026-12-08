@@ -246,12 +246,12 @@ mag_unary_libm_ops(mag_def_lp_libm_)
 mag_unary_custom_ops(mag_def_lp_custom_)
 #undef mag_def_lp_libm_
 #undef mag_def_lp_custom_
-static MAG_AINLINE mag_float16_t mag_fn_abs_f16(mag_float16_t x) { x.bits &= 0x7fff; return x; }
-static MAG_AINLINE mag_bfloat16_t mag_fn_abs_bf16(mag_bfloat16_t x) { x.bits &= 0x7fff; return x; }
-static MAG_AINLINE mag_float8_e4m3fn_t mag_fn_abs_f8_e4m3fn(mag_float8_e4m3fn_t x) { x.bits &= 0x7f; return x; }
-static MAG_AINLINE mag_float16_t mag_fn_neg_f16(mag_float16_t x) { x.bits ^= 0x8000; return x; }
-static MAG_AINLINE mag_bfloat16_t mag_fn_neg_bf16(mag_bfloat16_t x) { x.bits ^= 0x8000; return x; }
-static MAG_AINLINE mag_float8_e4m3fn_t mag_fn_neg_f8_e4m3fn(mag_float8_e4m3fn_t x) { x.bits ^= 0x80; return x; }
+static MAG_AINLINE mag_f16_t mag_fn_abs_f16(mag_f16_t x) { x.bits &= 0x7fff; return x; }
+static MAG_AINLINE mag_bf16_t mag_fn_abs_bf16(mag_bf16_t x) { x.bits &= 0x7fff; return x; }
+static MAG_AINLINE mag_f8e4m3fn_t mag_fn_abs_f8e4m3fn(mag_f8e4m3fn_t x) { x.bits &= 0x7f; return x; }
+static MAG_AINLINE mag_f16_t mag_fn_neg_f16(mag_f16_t x) { x.bits ^= 0x8000; return x; }
+static MAG_AINLINE mag_bf16_t mag_fn_neg_bf16(mag_bf16_t x) { x.bits ^= 0x8000; return x; }
+static MAG_AINLINE mag_f8e4m3fn_t mag_fn_neg_f8e4m3fn(mag_f8e4m3fn_t x) { x.bits ^= 0x80; return x; }
 
 #define mag_fn_abs_int(x) ((x) < 0 ? -(x) : (x))
 #define mag_fn_sgn_int(x) ((x) > 0 ? 1 : (x) < 0 ? -1 : 0)
@@ -267,7 +267,7 @@ static MAG_AINLINE mag_float8_e4m3fn_t mag_fn_neg_f8_e4m3fn(mag_float8_e4m3fn_t 
 #define mag_ivdep_f32
 #define mag_ivdep_f16
 #define mag_ivdep_bf16
-#define mag_ivdep_f8_e4m3fn
+#define mag_ivdep_f8e4m3fn
 #define mag_gen_unary_scalar(TF, name, suffix) \
   static mag_status_t MAG_HOTPROC mag_##name##_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     (void)err; \
@@ -300,7 +300,7 @@ static MAG_AINLINE mag_float8_e4m3fn_t mag_fn_neg_f8_e4m3fn(mag_float8_e4m3fn_t 
     return MAG_OK; \
   }
 
-#define mag_gen_unary_simd(TF, suffix, ld, st, name, VF) \
+#define mag_gen_unary_simd(TF, name, VF) \
   static mag_status_t MAG_HOTPROC mag_##name##_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
@@ -317,56 +317,42 @@ static MAG_AINLINE mag_float8_e4m3fn_t mag_fn_neg_f8_e4m3fn(mag_float8_e4m3fn_t 
     if (mag_all_shapes_equal_and_contig((const mag_tensor_t *[2]){r, x}, 2)) { \
       mag_i64_t i = ra; \
       for (; i+2*MAG_VF32_LANES <= rb; i += 2*MAG_VF32_LANES) { \
-        mag_vf32_t v0 = ld(bx+i), v1 = ld(bx+i+MAG_VF32_LANES); \
+        mag_vf32_t v0 = mag_vf32_loadu_##TF(bx+i), v1 = mag_vf32_loadu_##TF(bx+i+MAG_VF32_LANES); \
         v0 = VF(v0); \
         v1 = VF(v1); \
-        st(br+i, v0); \
-        st(br+i+MAG_VF32_LANES, v1); \
+        mag_vf32_storeu_##TF(br+i, v0); \
+        mag_vf32_storeu_##TF(br+i+MAG_VF32_LANES, v1); \
       } \
       for (; i+MAG_VF32_LANES <= rb; i += MAG_VF32_LANES) { \
-        mag_vf32_t v = ld(bx+i); \
+        mag_vf32_t v = mag_vf32_loadu_##TF(bx+i); \
         v = VF(v); \
-        st(br+i, v); \
+        mag_vf32_storeu_##TF(br+i, v); \
       } \
-      if (i < rb) st##_tail(br+i, VF(ld##_tail(bx+i, rb-i)), rb-i); \
+      if (i < rb) mag_vf32_storeu_##TF##_tail(br+i, VF(mag_vf32_loadu_##TF##_tail(bx+i, rb-i)), rb-i); \
       return MAG_OK; \
     } \
-    mag_un_exec_impl_simd(mag_T(TF), ld, st, VF, mag_fn_##name##_##suffix) \
-    mag_un_tiled_simd(mag_T(TF), ld, st, VF, mag_fn_##name##_##suffix) \
+    mag_un_exec_impl_simd(mag_T(TF), mag_vf32_loadu_##TF, mag_vf32_storeu_##TF, VF, mag_fn_##name##_##TF) \
+    mag_un_tiled_simd(mag_T(TF), mag_vf32_loadu_##TF, mag_vf32_storeu_##TF, VF, mag_fn_##name##_##TF) \
     mag_coords_iter_t cr, cx; \
     mag_coords_iter_init(&cr, &r->meta.coords); \
     mag_coords_iter_init(&cx, &x->meta.coords); \
     for (mag_i64_t i=ra; i < rb; ++i) { \
       mag_i64_t ri, xi; \
       mag_coords_iter_offset2(&cr, &cx, i, &ri, &xi); \
-      br[ri] = mag_fn_##name##_##suffix(bx[xi]); \
+      br[ri] = mag_fn_##name##_##TF(bx[xi]); \
     } \
     return MAG_OK; \
   }
 
-static MAG_AINLINE mag_vf32_t mag_vf32_loadu_f32(const mag_f32_t *p) { return mag_vf32_loadu(p); }
-static MAG_AINLINE void mag_vf32_storeu_f32(mag_f32_t *p, mag_vf32_t v) { mag_vf32_storeu(p, v);}
-
-static MAG_AINLINE mag_vf32_t mag_vf32_loadu_f32_tail(const mag_f32_t *p, mag_i64_t n) { return mag_vf32_loadu_masked(p, (mag_i32_t)n); }
-static MAG_AINLINE void mag_vf32_storeu_f32_tail(mag_f32_t *p, mag_vf32_t v, mag_i64_t n) { mag_vf32_storeu_masked(p, v, (mag_i32_t)n); }
-static MAG_AINLINE mag_vf32_t mag_vf32_loadu_f16_tail(const mag_float16_t *p, mag_i64_t n) { return mag_vf32_loadu_masked_f16(p, (mag_i32_t)n); }
-static MAG_AINLINE void mag_vf32_storeu_f16_tail(mag_float16_t *p, mag_vf32_t v, mag_i64_t n) { mag_vf32_storeu_masked_f16(p, v, (mag_i32_t)n); }
-static MAG_AINLINE mag_vf32_t mag_vf32_loadu_bf16_tail(const mag_bfloat16_t *p, mag_i64_t n) { return mag_vf32_loadu_masked_bf16(p, (mag_i32_t)n); }
-static MAG_AINLINE void mag_vf32_storeu_bf16_tail(mag_bfloat16_t *p, mag_vf32_t v, mag_i64_t n) { mag_vf32_storeu_masked_bf16(p, v, (mag_i32_t)n); }
-static MAG_AINLINE mag_vf32_t mag_vf32_loadu_float8_e4m3fn_tail(const mag_float8_e4m3fn_t *p, mag_i64_t n) { return mag_vf32_loadu_masked_float8_e4m3fn(p, (mag_i32_t)n); }
-static MAG_AINLINE void mag_vf32_storeu_float8_e4m3fn_tail(mag_float8_e4m3fn_t *p, mag_vf32_t v, mag_i64_t n) { mag_vf32_storeu_masked_float8_e4m3fn(p, v, (mag_i32_t)n); }
-
-
-#define mag_gen_unary_lp_(TF, name) mag_dt_call(mag_gen_unary_scalar, TF, name, mag_dt(sfx, TF))
-#define mag_gen_unary_simd_dt_(TF, name, VF) mag_dt_call(mag_gen_unary_simd, TF, mag_dt(sfx, TF), mag_dt(vld, TF), mag_dt(vst, TF), name, VF)
-#define mag_gen_unary_libm_(name, fn, VF) MAG_DTYPES_FLOAT(mag_gen_unary_simd_dt_, name, VF)
-#define mag_gen_unary_custom_(name, VF) MAG_DTYPES_FLOAT(mag_gen_unary_simd_dt_, name, VF)
+#define mag_gen_unary_lp_(TF, name) mag_gen_unary_scalar(TF, name, TF)
+#define mag_gen_unary_libm_(name, fn, VF) MAG_DTYPES_FLOAT(mag_gen_unary_simd, name, VF)
+#define mag_gen_unary_custom_(name, VF) MAG_DTYPES_FLOAT(mag_gen_unary_simd, name, VF)
 
 mag_unary_libm_ops(mag_gen_unary_libm_)
 mag_unary_custom_ops(mag_gen_unary_custom_)
-mag_gen_unary_simd_dt_(float32, abs, mag_vf32_abs)
+mag_gen_unary_simd(f32, abs, mag_vf32_abs)
 MAG_DTYPES_FLOAT_LP(mag_gen_unary_lp_, abs)
-mag_gen_unary_simd_dt_(float32, neg, mag_vf32_neg)
+mag_gen_unary_simd(f32, neg, mag_vf32_neg)
 MAG_DTYPES_FLOAT_LP(mag_gen_unary_lp_, neg)
 
 #define mag_gen_int_unary(name) MAG_DTYPES_INT(mag_gen_unary_scalar, name, int)
@@ -379,7 +365,6 @@ mag_gen_unary_scalar(bool, not, bool)
 mag_gen_int_unary(sqr)
 
 #undef mag_gen_int_unary
-#undef mag_gen_unary_simd_dt_
 #undef mag_gen_unary_libm_
 #undef mag_gen_unary_custom_
 #undef mag_gen_unary_lp_

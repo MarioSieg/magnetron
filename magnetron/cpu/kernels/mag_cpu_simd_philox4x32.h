@@ -178,15 +178,15 @@ static MAG_AINLINE void mag_vphilox_4x32_normal_f32(
     if (rem > 0) { mag_i32_t k = rem < MAG_VF32_LANES ? (mag_i32_t)rem : MAG_VF32_LANES; STOREM(o+i, z3, k); }                  \
   }
 
-mag_gen_vrand_uniform_fp_simd(float32, mag_vf32_storeu, mag_vf32_storeu_masked)
-mag_gen_vrand_uniform_fp_simd(float16, mag_vf32_storeu_f16, mag_vf32_storeu_masked_f16)
-mag_gen_vrand_uniform_fp_simd(bfloat16, mag_vf32_storeu_bf16, mag_vf32_storeu_masked_bf16)
-mag_gen_vrand_uniform_fp_simd(float8_e4m3fn, mag_vf32_storeu_float8_e4m3fn, mag_vf32_storeu_masked_float8_e4m3fn)
+mag_gen_vrand_uniform_fp_simd(f32, mag_vf32_storeu, mag_vf32_storeu_masked)
+mag_gen_vrand_uniform_fp_simd(f16, mag_vf32_storeu_f16, mag_vf32_storeu_masked_f16)
+mag_gen_vrand_uniform_fp_simd(bf16, mag_vf32_storeu_bf16, mag_vf32_storeu_masked_bf16)
+mag_gen_vrand_uniform_fp_simd(f8e4m3fn, mag_vf32_storeu_f8e4m3fn, mag_vf32_storeu_masked_f8e4m3fn)
 
-mag_gen_vrand_normal_fp_simd(float32, mag_vf32_storeu, mag_vf32_storeu_masked)
-mag_gen_vrand_normal_fp_simd(float16, mag_vf32_storeu_f16, mag_vf32_storeu_masked_f16)
-mag_gen_vrand_normal_fp_simd(bfloat16, mag_vf32_storeu_bf16, mag_vf32_storeu_masked_bf16)
-mag_gen_vrand_normal_fp_simd(float8_e4m3fn, mag_vf32_storeu_float8_e4m3fn, mag_vf32_storeu_masked_float8_e4m3fn)
+mag_gen_vrand_normal_fp_simd(f32, mag_vf32_storeu, mag_vf32_storeu_masked)
+mag_gen_vrand_normal_fp_simd(f16, mag_vf32_storeu_f16, mag_vf32_storeu_masked_f16)
+mag_gen_vrand_normal_fp_simd(bf16, mag_vf32_storeu_bf16, mag_vf32_storeu_masked_bf16)
+mag_gen_vrand_normal_fp_simd(f8e4m3fn, mag_vf32_storeu_f8e4m3fn, mag_vf32_storeu_masked_f8e4m3fn)
 
 #undef mag_gen_vrand_normal_fp_simd
 #undef mag_gen_vrand_uniform_fp_simd

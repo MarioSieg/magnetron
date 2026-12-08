@@ -25,17 +25,17 @@ namespace mag::bindings {
   }
 
   [[nodiscard]] static nb::object ndarray_f16(void *base, mag_i64_t rank, const fixed_dim_vec &shape, const fixed_dim_vec &strides, const nb::object &owner) {
-    if (!rank) return ndarray_to_obj(nb::ndarray<nb::numpy, mag_float16_t>(base, {}, owner, {}, nb::dtype<mag_float16_t>()));
+    if (!rank) return ndarray_to_obj(nb::ndarray<nb::numpy, mag_f16_t>(base, {}, owner, {}, nb::dtype<mag_f16_t>()));
     auto np_shape = shape.to_vec<size_t>();
     auto np_strides = strides.to_vec<mag_i64_t>();
-    return ndarray_to_obj(nb::ndarray<nb::numpy, mag_float16_t>(base, static_cast<size_t>(rank), np_shape.data(), owner, np_strides.data(), nb::dtype<mag_float16_t>()));
+    return ndarray_to_obj(nb::ndarray<nb::numpy, mag_f16_t>(base, static_cast<size_t>(rank), np_shape.data(), owner, np_strides.data(), nb::dtype<mag_f16_t>()));
   }
 
   [[nodiscard]] static nb::object ndarray_bf16(void *base, mag_i64_t rank, const fixed_dim_vec &shape, const fixed_dim_vec &strides, const nb::object &owner) {
-    if (!rank) return ndarray_to_obj(nb::ndarray<nb::numpy, mag_bfloat16_t>(base, {}, owner, {}, nb::dtype<mag_bfloat16_t>()));
+    if (!rank) return ndarray_to_obj(nb::ndarray<nb::numpy, mag_bf16_t>(base, {}, owner, {}, nb::dtype<mag_bf16_t>()));
     auto np_shape = shape.to_vec<size_t>();
     auto np_strides = strides.to_vec<mag_i64_t>();
-    return ndarray_to_obj(nb::ndarray<nb::numpy, mag_bfloat16_t>(base, static_cast<size_t>(rank), np_shape.data(), owner, np_strides.data(), nb::dtype<mag_bfloat16_t>()));
+    return ndarray_to_obj(nb::ndarray<nb::numpy, mag_bf16_t>(base, static_cast<size_t>(rank), np_shape.data(), owner, np_strides.data(), nb::dtype<mag_bf16_t>()));
   }
 
   template <typename T>

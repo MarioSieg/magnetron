@@ -14,14 +14,14 @@
 #include "../mag_cpu_acc.h"
 
 #include <core/mag_alloc.h>
-#include <core/mag_float16.h>
-#include <core/mag_bfloat16.h>
-#include <core/mag_float8_e4m3fn.h>
+#include <core/mag_f16.h>
+#include <core/mag_bf16.h>
+#include <core/mag_f8e4m3fn.h>
 #include <core/mag_coords.h>
 #include <core/mag_coords_iter.h>
 #include <core/mag_context.h>
 #include <core/mag_cpuid.h>
-#include <core/mag_float16.h>
+#include <core/mag_f16.h>
 #include <core/mag_tensor.h>
 #include <core/mag_u128.h>
 
@@ -39,7 +39,7 @@
 
 #define mag_cvt_nop(x) (x)
 #define mag_cvt_int_to_bool(x) (!!(x))
-#define mag_cvt_int32_to_int64(x) ((mag_i32_t)(x))
+#define mag_cvt_i32_to_i64(x) ((mag_i32_t)(x))
 
 extern MAG_THREAD_LOCAL mag_scratch_arena_t mag_tls_arena; /* 4 MiB keep before decay */
 
@@ -56,23 +56,23 @@ extern MAG_THREAD_LOCAL mag_scratch_arena_t mag_tls_arena; /* 4 MiB keep before 
 #endif
 
 
-#define mag_float32_to_bfloat16(x) (mag_bfloat16_from_float32_soft_fp(x)) /* No hardware acceleration here, use soft-fp conversions */
-#define mag_bfloat16_to_float32(x) (mag_bfloat16_to_float32_soft_fp(x)) /* No hardware acceleration here, use soft-fp conversions */
-#define mag_float32_to_float8_e4m3fn(x) (mag_float8_e4m3fn_from_float32_soft_fp(x)) /* No hardware acceleration here, use soft-fp conversions */
-#define mag_float8_e4m3fn_to_float32(x) (mag_float8_e4m3fn_to_float32_soft_fp(x)) /* No hardware acceleration here, use soft-fp conversions */
+#define mag_f32_to_bf16(x) (mag_f32_to_bf16_soft_fp(x)) /* No hardware acceleration here, use soft-fp conversions */
+#define mag_bf16_to_f32(x) (mag_bf16_to_f32_soft_fp(x)) /* No hardware acceleration here, use soft-fp conversions */
+#define mag_f32_to_f8e4m3fn(x) (mag_f32_to_f8e4m3fn_soft_fp(x)) /* No hardware acceleration here, use soft-fp conversions */
+#define mag_f8e4m3fn_to_f32(x) (mag_f8e4m3fn_to_f32_soft_fp(x)) /* No hardware acceleration here, use soft-fp conversions */
 
-#define mag_scalar_to_float32(s) ((mag_f32_t)mag_scalar_as_float64(s))
-#define mag_scalar_to_float16(s) mag_float32_to_float16((mag_f32_t)mag_scalar_as_float64(s))
-#define mag_scalar_to_bfloat16(s) mag_float32_to_bfloat16((mag_f32_t)mag_scalar_as_float64(s))
-#define mag_scalar_to_float8_e4m3fn(s) mag_float32_to_float8_e4m3fn((mag_f32_t)mag_scalar_as_float64(s))
-#define mag_scalar_to_uint8(s) ((mag_u8_t)mag_scalar_as_uint64(s))
-#define mag_scalar_to_int8(s) ((mag_i8_t)mag_scalar_as_int64(s))
-#define mag_scalar_to_uint16(s) ((mag_u16_t)mag_scalar_as_uint64(s))
-#define mag_scalar_to_int16(s) ((mag_i16_t)mag_scalar_as_int64(s))
-#define mag_scalar_to_uint32(s) ((mag_u32_t)mag_scalar_as_uint64(s))
-#define mag_scalar_to_int32(s) ((mag_i32_t)mag_scalar_as_int64(s))
-#define mag_scalar_to_uint64(s) ((mag_u64_t)mag_scalar_as_uint64(s))
-#define mag_scalar_to_int64(s) ((mag_i64_t)mag_scalar_as_int64(s))
+#define mag_scalar_to_f32(s) ((mag_f32_t)mag_scalar_as_float64(s))
+#define mag_scalar_to_f16(s) mag_f32_to_f16((mag_f32_t)mag_scalar_as_float64(s))
+#define mag_scalar_to_bf16(s) mag_f32_to_bf16((mag_f32_t)mag_scalar_as_float64(s))
+#define mag_scalar_to_f8e4m3fn(s) mag_f32_to_f8e4m3fn((mag_f32_t)mag_scalar_as_float64(s))
+#define mag_scalar_to_u8(s) ((mag_u8_t)mag_scalar_as_uint64(s))
+#define mag_scalar_to_i8(s) ((mag_i8_t)mag_scalar_as_int64(s))
+#define mag_scalar_to_u16(s) ((mag_u16_t)mag_scalar_as_uint64(s))
+#define mag_scalar_to_i16(s) ((mag_i16_t)mag_scalar_as_int64(s))
+#define mag_scalar_to_u32(s) ((mag_u32_t)mag_scalar_as_uint64(s))
+#define mag_scalar_to_i32(s) ((mag_i32_t)mag_scalar_as_int64(s))
+#define mag_scalar_to_u64(s) ((mag_u64_t)mag_scalar_as_uint64(s))
+#define mag_scalar_to_i64(s) ((mag_i64_t)mag_scalar_as_int64(s))
 
 #define mag_index_wrap_or_fail(name, g, size) \
   do { \
@@ -128,7 +128,7 @@ static mag_status_t (*const mag_lut_eval_kernels[MAG_OP__NUM][MAG_DTYPE__NUM])(m
   [MAG_OP_RAND_BERNOULLI] = { MAG_LUT_BOOL(mag_fill_rand_bernoulli) },
   [MAG_OP_RAND_PERM] = { MAG_LUT_INT(mag_rand_perm) },
   [MAG_OP_ARANGE] = { MAG_LUT_NUMERIC(mag_arange) },
-  [MAG_OP_ONE_HOT] = { [MAG_DTYPE_INT64] = &mag_one_hot_int64, },
+  [MAG_OP_ONE_HOT] = { [MAG_DTYPE_INT64] = &mag_one_hot_i64, },
   [MAG_OP_CAST] = { MAG_LUT_ALL_SAME(mag_cast_generic) },
   [MAG_OP_CLONE] = { MAG_LUT_ALL(mag_clone) },
   [MAG_OP_MEAN] = { MAG_LUT_FLOAT(mag_mean) },
@@ -143,7 +143,7 @@ static mag_status_t (*const mag_lut_eval_kernels[MAG_OP__NUM][MAG_DTYPE__NUM])(m
   [MAG_OP_TOPK] = { MAG_LUT_NUMERIC(mag_topk) },
   [MAG_OP_SORT] = { MAG_LUT_ALL(mag_sort) },
   [MAG_OP_ARGSORT] = { MAG_LUT_ALL(mag_argsort) },
-  [MAG_OP_BINCOUNT] = { MAG_LUT_FLOAT(mag_bincount) [MAG_DTYPE_INT64] = &mag_bincount_int64, },
+  [MAG_OP_BINCOUNT] = { MAG_LUT_FLOAT(mag_bincount) [MAG_DTYPE_INT64] = &mag_bincount_i64, },
   [MAG_OP_NONZERO] = { MAG_LUT_ALL(mag_nonzero) },
   [MAG_OP_CONV] = { MAG_LUT_FLOAT(mag_conv) },
   [MAG_OP_CONV_T] = { MAG_LUT_FLOAT(mag_conv_transpose) },

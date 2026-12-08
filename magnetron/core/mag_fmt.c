@@ -42,9 +42,9 @@
 
 #include "mag_fmt.h"
 #include "mag_sstream.h"
-#include "mag_float16.h"
-#include "mag_bfloat16.h"
-#include "mag_float8_e4m3fn.h"
+#include "mag_f16.h"
+#include "mag_bf16.h"
+#include "mag_f8e4m3fn.h"
 #include "mag_coords_iter.h"
 #include "mag_tensor.h"
 #include "mag_backend.h"
@@ -701,9 +701,9 @@ static char *mag_fmt_scalar(char (*fmt)[MAG_FMT_BUF_MAX], const void *buf, mag_i
   }
   switch (type) {
     case MAG_DTYPE_FLOAT32: return mag_fmt_e11m52(*fmt, *(const mag_f32_t *)val, MAG_FMT_G5);
-    case MAG_DTYPE_FLOAT16: return mag_fmt_e11m52(*fmt, mag_float16_to_float32_soft_fp(*(const mag_float16_t *)val), MAG_FMT_G5);
-    case MAG_DTYPE_BFLOAT16: return mag_fmt_e11m52(*fmt, mag_bfloat16_to_float32_soft_fp(*(const mag_bfloat16_t *)val), MAG_FMT_G5);
-    case MAG_DTYPE_FLOAT8_E4M3FN: return mag_fmt_e11m52(*fmt, mag_float8_e4m3fn_to_float32_soft_fp(*(const mag_float8_e4m3fn_t *)val), MAG_FMT_G5);
+    case MAG_DTYPE_FLOAT16: return mag_fmt_e11m52(*fmt, mag_f16_to_f32_soft_fp(*(const mag_f16_t *)val), MAG_FMT_G5);
+    case MAG_DTYPE_BFLOAT16: return mag_fmt_e11m52(*fmt, mag_bf16_to_f32_soft_fp(*(const mag_bf16_t *)val), MAG_FMT_G5);
+    case MAG_DTYPE_FLOAT8_E4M3FN: return mag_fmt_e11m52(*fmt, mag_f8e4m3fn_to_f32_soft_fp(*(const mag_f8e4m3fn_t *)val), MAG_FMT_G5);
     case MAG_DTYPE_UINT8: return mag_fmt_uint64(*fmt, *(const mag_u8_t *)val);
     case MAG_DTYPE_INT8: return mag_fmt_int64(*fmt, *(const mag_i8_t *)val);
     case MAG_DTYPE_UINT16: return mag_fmt_uint64(*fmt, *(const mag_u16_t *)val);
@@ -722,9 +722,9 @@ static mag_f64_t mag_tensor_scalar_f64(const void *buf, mag_i64_t i, mag_dtype_t
   const void *val = (const mag_u8_t *)buf + i*nb;
   switch (type) {
     case MAG_DTYPE_FLOAT32: return *(const mag_f32_t *)val;
-    case MAG_DTYPE_FLOAT16: return mag_float16_to_float32_soft_fp(*(const mag_float16_t *)val);
-    case MAG_DTYPE_BFLOAT16: return mag_bfloat16_to_float32_soft_fp(*(const mag_bfloat16_t *)val);
-    case MAG_DTYPE_FLOAT8_E4M3FN: return mag_float8_e4m3fn_to_float32_soft_fp(*(const mag_float8_e4m3fn_t *)val);
+    case MAG_DTYPE_FLOAT16: return mag_f16_to_f32_soft_fp(*(const mag_f16_t *)val);
+    case MAG_DTYPE_BFLOAT16: return mag_bf16_to_f32_soft_fp(*(const mag_bf16_t *)val);
+    case MAG_DTYPE_FLOAT8_E4M3FN: return mag_f8e4m3fn_to_f32_soft_fp(*(const mag_f8e4m3fn_t *)val);
     default: return 0.0;
   }
 }

@@ -13,7 +13,7 @@
   static MAG_HOTPROC mag_status_t mag_fill_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
-    mag_T(TF) val = (mag_T(TF))CVT(mag_dt_scalar_as(TF, payload->cmd->params->fill.value)); \
+    mag_T(TF) val = (mag_T(TF))CVT(mag_dt(scalar, TF)(payload->cmd->params->fill.value)); \
     mag_T(TF) *br = (mag_T(TF) *)mag_tensor_data_ptr_mut(r); \
     mag_i64_t total = r->meta.numel; \
     mag_i64_t tc = payload->thread_num; \
@@ -39,7 +39,7 @@
     return MAG_OK; \
   }
 
-#define mag_gen_stub_fill_f_(TF) mag_gen_stub_fill(TF, mag_dt(from_f32, TF))
+#define mag_gen_stub_fill_f_(TF) mag_gen_stub_fill(TF, mag_f32_to_##TF)
 MAG_DTYPES_FLOAT(mag_gen_stub_fill_f_)
 MAG_DTYPES_INT(mag_gen_stub_fill, mag_cvt_nop)
 #undef mag_gen_stub_fill_f_
@@ -52,7 +52,7 @@ MAG_DTYPES_INT(mag_gen_stub_fill, mag_cvt_nop)
     const mag_tensor_t *x = payload->cmd->in[0]; \
     const mag_tensor_t *mask = payload->cmd->in[1]; \
     mag_tensor_t *r = payload->cmd->out[0]; \
-    mag_T(TF) val = (mag_T(TF))CVT(mag_dt_scalar_as(TF, payload->cmd->params->fill.value)); \
+    mag_T(TF) val = (mag_T(TF))CVT(mag_dt(scalar, TF)(payload->cmd->params->fill.value)); \
     mag_T(TF) *br = (mag_T(TF) *)mag_tensor_data_ptr_mut(r); \
     const mag_T(TF) *bx = (const mag_T(TF) *)mag_tensor_data_ptr(x); \
     const mag_u8_t *bm = (const mag_u8_t *)mag_tensor_data_ptr(mask); \
@@ -105,17 +105,17 @@ MAG_DTYPES_INT(mag_gen_stub_fill, mag_cvt_nop)
     return MAG_OK; \
   }
 
-#define mag_gen_stub_masked_fill_f_(TF) mag_gen_stub_masked_fill(TF, mag_dt(from_f32, TF))
+#define mag_gen_stub_masked_fill_f_(TF) mag_gen_stub_masked_fill(TF, mag_f32_to_##TF)
 MAG_DTYPES_FLOAT(mag_gen_stub_masked_fill_f_)
 #undef mag_gen_stub_masked_fill_f_
-mag_gen_stub_masked_fill(uint8, mag_cvt_int32_to_int64)
-mag_gen_stub_masked_fill(int8, mag_cvt_int32_to_int64)
-mag_gen_stub_masked_fill(uint16, mag_cvt_int32_to_int64)
-mag_gen_stub_masked_fill(int16, mag_cvt_int32_to_int64)
-mag_gen_stub_masked_fill(uint32, mag_cvt_int32_to_int64)
-mag_gen_stub_masked_fill(int32, mag_cvt_int32_to_int64)
-mag_gen_stub_masked_fill(uint64, mag_cvt_nop)
-mag_gen_stub_masked_fill(int64, mag_cvt_nop)
+mag_gen_stub_masked_fill(u8, mag_cvt_i32_to_i64)
+mag_gen_stub_masked_fill(i8, mag_cvt_i32_to_i64)
+mag_gen_stub_masked_fill(u16, mag_cvt_i32_to_i64)
+mag_gen_stub_masked_fill(i16, mag_cvt_i32_to_i64)
+mag_gen_stub_masked_fill(u32, mag_cvt_i32_to_i64)
+mag_gen_stub_masked_fill(i32, mag_cvt_i32_to_i64)
+mag_gen_stub_masked_fill(u64, mag_cvt_nop)
+mag_gen_stub_masked_fill(i64, mag_cvt_nop)
 
 #undef mag_gen_stub_masked_fill
 
@@ -128,9 +128,9 @@ static MAG_AINLINE mag_f32_t mag_arange_f64_to_f32_rto(mag_f64_t x) {
   return c.f;
 }
 
-#define mag_arange_cvt_float16(x) mag_float32_to_float16(mag_arange_f64_to_f32_rto(x))
-#define mag_arange_cvt_bfloat16(x) mag_float32_to_bfloat16(mag_arange_f64_to_f32_rto(x))
-#define mag_arange_cvt_float8_e4m3fn(x) mag_float32_to_float8_e4m3fn(mag_arange_f64_to_f32_rto(x))
+#define mag_arange_cvt_f16(x) mag_f32_to_f16(mag_arange_f64_to_f32_rto(x))
+#define mag_arange_cvt_bf16(x) mag_f32_to_bf16(mag_arange_f64_to_f32_rto(x))
+#define mag_arange_cvt_f8e4m3fn(x) mag_f32_to_f8e4m3fn(mag_arange_f64_to_f32_rto(x))
 
 #define mag_gen_stub_arange(TF, PT, UNWRAP, AT, CVT) \
   static MAG_HOTPROC mag_status_t mag_arange_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
@@ -163,18 +163,18 @@ static MAG_AINLINE mag_f32_t mag_arange_f64_to_f32_rto(mag_f64_t x) {
     return MAG_OK; \
   }
 
-mag_gen_stub_arange(float32, mag_f64_t, mag_scalar_as_float64, mag_f64_t, mag_cvt_nop)
-mag_gen_stub_arange(float16, mag_f64_t, mag_scalar_as_float64, mag_f64_t, mag_arange_cvt_float16)
-mag_gen_stub_arange(bfloat16, mag_f64_t, mag_scalar_as_float64, mag_f64_t, mag_arange_cvt_bfloat16)
-mag_gen_stub_arange(float8_e4m3fn, mag_f64_t, mag_scalar_as_float64, mag_f64_t, mag_arange_cvt_float8_e4m3fn)
-mag_gen_stub_arange(uint8, mag_u64_t, mag_scalar_as_uint64, mag_u64_t, mag_cvt_nop)
-mag_gen_stub_arange(int8, mag_i64_t, mag_scalar_as_int64, mag_u64_t, mag_cvt_nop)
-mag_gen_stub_arange(uint16, mag_u64_t, mag_scalar_as_uint64, mag_u64_t, mag_cvt_nop)
-mag_gen_stub_arange(int16, mag_i64_t, mag_scalar_as_int64, mag_u64_t, mag_cvt_nop)
-mag_gen_stub_arange(uint32, mag_u64_t, mag_scalar_as_uint64, mag_u64_t, mag_cvt_nop)
-mag_gen_stub_arange(int32, mag_i64_t, mag_scalar_as_int64, mag_u64_t, mag_cvt_nop)
-mag_gen_stub_arange(uint64, mag_u64_t, mag_scalar_as_uint64, mag_u64_t, mag_cvt_nop)
-mag_gen_stub_arange(int64, mag_i64_t, mag_scalar_as_int64, mag_u64_t, mag_cvt_nop)
+mag_gen_stub_arange(f32, mag_f64_t, mag_scalar_as_float64, mag_f64_t, mag_cvt_nop)
+mag_gen_stub_arange(f16, mag_f64_t, mag_scalar_as_float64, mag_f64_t, mag_arange_cvt_f16)
+mag_gen_stub_arange(bf16, mag_f64_t, mag_scalar_as_float64, mag_f64_t, mag_arange_cvt_bf16)
+mag_gen_stub_arange(f8e4m3fn, mag_f64_t, mag_scalar_as_float64, mag_f64_t, mag_arange_cvt_f8e4m3fn)
+mag_gen_stub_arange(u8, mag_u64_t, mag_scalar_as_uint64, mag_u64_t, mag_cvt_nop)
+mag_gen_stub_arange(i8, mag_i64_t, mag_scalar_as_int64, mag_u64_t, mag_cvt_nop)
+mag_gen_stub_arange(u16, mag_u64_t, mag_scalar_as_uint64, mag_u64_t, mag_cvt_nop)
+mag_gen_stub_arange(i16, mag_i64_t, mag_scalar_as_int64, mag_u64_t, mag_cvt_nop)
+mag_gen_stub_arange(u32, mag_u64_t, mag_scalar_as_uint64, mag_u64_t, mag_cvt_nop)
+mag_gen_stub_arange(i32, mag_i64_t, mag_scalar_as_int64, mag_u64_t, mag_cvt_nop)
+mag_gen_stub_arange(u64, mag_u64_t, mag_scalar_as_uint64, mag_u64_t, mag_cvt_nop)
+mag_gen_stub_arange(i64, mag_i64_t, mag_scalar_as_int64, mag_u64_t, mag_cvt_nop)
 
 #undef mag_gen_stub_arange
 
@@ -217,7 +217,7 @@ MAG_DTYPES_NUMERIC(mag_gen_stub_eye)
 
 #undef mag_gen_stub_eye
 
-static MAG_HOTPROC mag_status_t mag_one_hot_int64(mag_error_t *err, const mag_kernel_payload_t *payload) {
+static MAG_HOTPROC mag_status_t mag_one_hot_i64(mag_error_t *err, const mag_kernel_payload_t *payload) {
   mag_tensor_t *r = payload->cmd->out[0];
   mag_tensor_t *idx = payload->cmd->in[0];
   mag_i64_t *restrict pr = (mag_i64_t *)mag_tensor_data_ptr_mut(r);

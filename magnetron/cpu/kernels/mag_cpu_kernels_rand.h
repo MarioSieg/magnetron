@@ -85,8 +85,8 @@ MAG_DTYPES_INT(mag_gen_vrand_uniform_int)
   static MAG_HOTPROC mag_status_t mag_fill_rand_##D##_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
     (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
-    mag_dt(wide, TF) min = (mag_dt(wide, TF))mag_dt_scalar_as(TF, payload->cmd->params->uniform.low); \
-    mag_dt(wide, TF) max = (mag_dt(wide, TF))mag_dt_scalar_as(TF, payload->cmd->params->uniform.high); \
+    mag_dt(wide, TF) min = (mag_dt(wide, TF))mag_dt(scalar, TF)(payload->cmd->params->uniform.low); \
+    mag_dt(wide, TF) max = (mag_dt(wide, TF))mag_dt(scalar, TF)(payload->cmd->params->uniform.high); \
     mag_T(TF) *br = (mag_T(TF) *)mag_tensor_data_ptr_mut(r); \
     mag_philox4x32_stream_t *prng = payload->prng; \
     mag_coords_iter_t cr; \
@@ -120,8 +120,8 @@ MAG_DTYPES_INT(mag_gen_stub_fill_rand, uniform)
   ) { \
     (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
-    mag_f32_t min = (mag_f32_t)mag_dt_scalar_as(TF, payload->cmd->params->uniform.low); /* todo: this works because normal params has name bit layout  ut wtf, fix it */ \
-    mag_f32_t max = (mag_f32_t)mag_dt_scalar_as(TF, payload->cmd->params->uniform.high); \
+    mag_f32_t min = (mag_f32_t)mag_dt(scalar, TF)(payload->cmd->params->uniform.low); /* todo: this works because normal params has name bit layout  ut wtf, fix it */ \
+    mag_f32_t max = (mag_f32_t)mag_dt(scalar, TF)(payload->cmd->params->uniform.high); \
     mag_T(TF) *br = (mag_T(TF) *)mag_tensor_data_ptr_mut(r); \
     mag_philox4x32_stream_t *prng = payload->prng; \
     mag_i64_t total = r->meta.numel; \
@@ -236,14 +236,14 @@ static MAG_HOTPROC mag_status_t mag_fill_rand_bernoulli_bool(mag_error_t *err, c
     return MAG_OK; \
   }
 
-mag_gen_stub_rand_perm(uint8, mag_cvt_int32_to_int64)
-mag_gen_stub_rand_perm(int8, mag_cvt_int32_to_int64)
-mag_gen_stub_rand_perm(uint16, mag_cvt_int32_to_int64)
-mag_gen_stub_rand_perm(int16, mag_cvt_int32_to_int64)
-mag_gen_stub_rand_perm(uint32, mag_cvt_int32_to_int64)
-mag_gen_stub_rand_perm(int32, mag_cvt_int32_to_int64)
-mag_gen_stub_rand_perm(uint64, mag_cvt_nop)
-mag_gen_stub_rand_perm(int64, mag_cvt_nop)
+mag_gen_stub_rand_perm(u8, mag_cvt_i32_to_i64)
+mag_gen_stub_rand_perm(i8, mag_cvt_i32_to_i64)
+mag_gen_stub_rand_perm(u16, mag_cvt_i32_to_i64)
+mag_gen_stub_rand_perm(i16, mag_cvt_i32_to_i64)
+mag_gen_stub_rand_perm(u32, mag_cvt_i32_to_i64)
+mag_gen_stub_rand_perm(i32, mag_cvt_i32_to_i64)
+mag_gen_stub_rand_perm(u64, mag_cvt_nop)
+mag_gen_stub_rand_perm(i64, mag_cvt_nop)
 #undef mag_gen_stub_rand_perm
 
 typedef struct mag_discrete_sample_pair_t {
@@ -281,7 +281,7 @@ static mag_i32_t mag_discrete_sample_pair_cmp(const void *a, const void *b) {
       mag_f32_t sumw = .0f; \
       mag_i64_t nnz = 0; \
       for (mag_i64_t i=0; i < K; ++i) { \
-        mag_f32_t wi = mag_dt(to_f32, TF)(w[i]); \
+        mag_f32_t wi = mag_##TF##_to_f32(w[i]); \
         if (!isfinite(wi) || wi <= .0f) wi = .0f; \
         sumw += wi; \
         if (wi > .0f) ++nnz; \
@@ -298,7 +298,7 @@ static mag_i32_t mag_discrete_sample_pair_cmp(const void *a, const void *b) {
         mag_f64_t acc = 0.0; \
         mag_i64_t last = 0; \
         for (mag_i64_t i=0; i < K; ++i) { \
-          mag_f32_t wi = mag_dt(to_f32, TF)(w[i]); \
+          mag_f32_t wi = mag_##TF##_to_f32(w[i]); \
           if (isfinite(wi) && wi > .0f) { acc += wi; last = i; } \
           cdf[i] = acc; \
         } \
@@ -325,7 +325,7 @@ static mag_i32_t mag_discrete_sample_pair_cmp(const void *a, const void *b) {
         for (mag_i64_t i0=0; i0 < K; ) { \
           mag_i64_t cnt = 0; \
           for (; i0 < K && cnt < 256; ++i0) { \
-            mag_f32_t wi = mag_dt(to_f32, TF)(w[i0]); \
+            mag_f32_t wi = mag_##TF##_to_f32(w[i0]); \
             if (mag_unlikely(!isfinite(wi) || wi <= .0f)) continue; \
             bw[cnt] = wi; bu[cnt] = mag_philox4x32_next_float32(rng); bi[cnt] = i0; ++cnt; \
           } \
@@ -353,7 +353,7 @@ static mag_i32_t mag_discrete_sample_pair_cmp(const void *a, const void *b) {
         return mag_set_error(err, MAG_ERR_OOM, "multinomial: failed to allocate scratch buffer for %" PRIi64 " entries.", (mag_i64_t)nnz); \
       mag_i64_t m=0; \
       for (mag_i64_t i=0; i < K; ++i) { \
-        mag_f32_t wi = mag_dt(to_f32, TF)(w[i]); \
+        mag_f32_t wi = mag_##TF##_to_f32(w[i]); \
         if (mag_unlikely(!isfinite(wi) || wi <= .0f)) continue; \
         mag_f32_t u = mag_philox4x32_next_float32(rng); \
         mag_f32_t g = -logf(-logf(u)); \
