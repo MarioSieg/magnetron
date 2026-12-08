@@ -12,11 +12,14 @@
 #ifndef MAGNETRON_CPU_DTYPE_GEN_H
 #define MAGNETRON_CPU_DTYPE_GEN_H
 
-#define MAG_DTYPES_FLOAT(X, ...) \
-  X(float, float32, ## __VA_ARGS__) \
+#define MAG_DTYPES_FLOAT_LP(X, ...) \
   X(mag_float16_t, float16, ## __VA_ARGS__) \
   X(mag_bfloat16_t, bfloat16, ## __VA_ARGS__) \
   X(mag_float8_e4m3fn_t, float8_e4m3fn, ## __VA_ARGS__)
+
+#define MAG_DTYPES_FLOAT(X, ...) \
+  X(float, float32, ## __VA_ARGS__) \
+  MAG_DTYPES_FLOAT_LP(X, ## __VA_ARGS__)
 
 #define MAG_DTYPES_INT(X, ...) \
   X(uint8_t, uint8, ## __VA_ARGS__) \
@@ -40,6 +43,13 @@
 #define mag_dt_cvt_call_(T, TF, GEN, ...) mag_dt_call(GEN, T, TF, mag_dt(to_f32, TF), mag_dt(from_f32, TF), ## __VA_ARGS__)
 #define MAG_DTYPES_FLOAT_IO(GEN, ...) MAG_DTYPES_FLOAT(mag_dt_io_call_, GEN, ## __VA_ARGS__)
 #define MAG_DTYPES_FLOAT_CVT(GEN, ...) MAG_DTYPES_FLOAT(mag_dt_cvt_call_, GEN, ## __VA_ARGS__)
+
+#define mag_lp_fn1_impl_(T, SFX, TO, FROM, name) static MAG_AINLINE T mag_fn_##name##_##SFX(T x) { return FROM(mag_fn_##name##_f32(TO(x))); }
+#define mag_lp_fn2_impl_(T, SFX, TO, FROM, name) static MAG_AINLINE T mag_fn_##name##_##SFX(T x, T y) { return FROM(mag_fn_##name##_f32(TO(x), TO(y))); }
+#define mag_lp_fn1_(T, TF, name) mag_dt_call(mag_lp_fn1_impl_, T, mag_dt(sfx, TF), mag_dt(to_f32, TF), mag_dt(from_f32, TF), name)
+#define mag_lp_fn2_(T, TF, name) mag_dt_call(mag_lp_fn2_impl_, T, mag_dt(sfx, TF), mag_dt(to_f32, TF), mag_dt(from_f32, TF), name)
+#define MAG_DEF_FLOAT_LP_FN1(name) MAG_DTYPES_FLOAT_LP(mag_lp_fn1_, name)
+#define MAG_DEF_FLOAT_LP_FN2(name) MAG_DTYPES_FLOAT_LP(mag_lp_fn2_, name)
 
 #define mag_dt_enum_float32 MAG_DTYPE_FLOAT32
 #define mag_dt_enum_float16 MAG_DTYPE_FLOAT16

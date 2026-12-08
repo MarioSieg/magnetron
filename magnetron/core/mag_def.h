@@ -19,6 +19,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <float.h>
 #include <math.h>
 
 #include <magnetron/magnetron.h>
@@ -42,6 +43,46 @@ extern "C" {
 #if !defined(NDEBUG) || !NDEBUG
 #define MAG_DEBUG
 #endif
+
+/* Type aliases for magnetron, these simplify kernel X macros by having an unified naming scheme unlike C builtin types*/
+
+/* UGROUP 1 (Integer Hierarchy) */
+typedef uint8_t  mag_u8_t;
+typedef uint16_t mag_u16_t;
+typedef uint32_t mag_u32_t;
+typedef uint64_t mag_u64_t;
+#define MAG_U8_MIN 0
+#define MAG_U8_MAX UINT8_MAX
+#define MAG_U16_MIN 0
+#define MAG_U16_MAX UINT16_MAX
+#define MAG_U32_MIN 0
+#define MAG_U32_MAX UINT32_MAX
+#define MAG_U64_MIN 0
+#define MAG_U64_MAX UINT64_MAX
+
+/* SGROUP 1 (Integer Hierarchy) */
+typedef int8_t  mag_i8_t;
+typedef int16_t mag_i16_t;
+typedef int32_t mag_i32_t;
+typedef int64_t mag_i64_t;
+#define MAG_I8_MIN INT8_MIN
+#define MAG_I8_MAX INT8_MAX
+#define MAG_I16_MIN INT16_MIN
+#define MAG_I16_MAX INT16_MAX
+#define MAG_I32_MIN INT32_MIN
+#define MAG_I32_MAX INT32_MAX
+#define MAG_I64_MIN INT64_MIN
+#define MAG_I64_MAX INT64_MAX
+
+/* FGROUP 1 (IEEE 754 Binary */
+typedef float  mag_f32_t;
+typedef double mag_f64_t;
+#define MAG_F32_MIN FLT_MIN
+#define MAG_F32_MAX FLT_MAX
+#define MAG_F64_MIN DBL_MIN
+#define MAG_F64_MAX DBL_MAX
+
+typedef mag_u8_t mag_bool_t;
 
 #define MAG_SEP ,
 

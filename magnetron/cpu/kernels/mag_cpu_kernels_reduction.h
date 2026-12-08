@@ -99,8 +99,6 @@ static bool mag_red_flat_dense(const mag_tensor_t *x, const uint8_t **base, int6
     return s; \
   }
 
-#define mag_red_add_d(a, b) ((a)+(b))
-
 #define MAG_REDUCE_ROW_BLOCK 256
 #define mag_cpu_impl_reduce_axes(T, OT, TF, FUNC, ACC_T, INIT_EXPR, UPDATE_STMT, FINAL_STMT, FULL) \
   static mag_status_t MAG_HOTPROC mag_##FUNC##_##TF(mag_error_t *err,const mag_kernel_payload_t *payload) { \
@@ -185,8 +183,6 @@ static bool mag_red_flat_dense(const mag_tensor_t *x, const uint8_t **base, int6
     return MAG_OK; \
   }
 
-#define mag_add_f32(a, b) ((a)+(b))
-#define mag_final_id(a) (a)
 #define mag_final_mean(a) ((a)/(float)red_prod)
 #define mag_cpu_impl_reduce_hfp(T, TF, FUNC, CVT, RCVT, VLOAD, VINIT, VACC, VRED, SINIT, SCOMB, FINAL_ACC) \
   static mag_status_t MAG_HOTPROC mag_##FUNC##_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
@@ -290,15 +286,15 @@ mag_red_gen_part_vsum(mag_bfloat16_t, bfloat16, mag_vf32_loadu_bf16, mag_bfloat1
 #define mag_red_part_mean_float16 mag_red_part_sum_float16
 #define mag_red_part_mean_bfloat16 mag_red_part_sum_bfloat16
 #define mag_red_comb_sum(a, b) ((a)+(b))
-#define mag_red_comb_mean(a, b) ((a)+(b))
+#define mag_red_comb_mean mag_red_comb_sum
 static MAG_AINLINE double mag_red_comb_minima(double a, double b) { return a != a || b != b ? a+b : a < b ? a : b; }
 static MAG_AINLINE double mag_red_comb_maxima(double a, double b) { return a != a || b != b ? a+b : a > b ? a : b; }
-mag_cpu_impl_reduce_hfp(float,          float32,  sum,    mag_cvt_nop,             mag_cvt_nop,               mag_vf32_loadu,      mag_vf32_zero(),               mag_vf32_add, mag_vf32_reduce_add, 0.0f,      mag_add_f32, mag_final_id)
-mag_cpu_impl_reduce_hfp(mag_float16_t,  float16,  sum,    mag_float16_to_float32,  mag_float32_to_float16,   mag_vf32_loadu_f16,  mag_vf32_zero(),               mag_vf32_add, mag_vf32_reduce_add, 0.0f,      mag_add_f32, mag_final_id)
-mag_cpu_impl_reduce_hfp(mag_bfloat16_t, bfloat16, sum,    mag_bfloat16_to_float32, mag_float32_to_bfloat16,  mag_vf32_loadu_bf16, mag_vf32_zero(),               mag_vf32_add, mag_vf32_reduce_add, 0.0f,      mag_add_f32, mag_final_id)
-mag_cpu_impl_reduce_hfp(float,          float32,  mean,   mag_cvt_nop,             mag_cvt_nop,               mag_vf32_loadu,      mag_vf32_zero(),               mag_vf32_add, mag_vf32_reduce_add, 0.0f,      mag_add_f32, mag_final_mean)
-mag_cpu_impl_reduce_hfp(mag_float16_t,  float16,  mean,   mag_float16_to_float32,  mag_float32_to_float16,   mag_vf32_loadu_f16,  mag_vf32_zero(),               mag_vf32_add, mag_vf32_reduce_add, 0.0f,      mag_add_f32, mag_final_mean)
-mag_cpu_impl_reduce_hfp(mag_bfloat16_t, bfloat16, mean,   mag_bfloat16_to_float32, mag_float32_to_bfloat16,  mag_vf32_loadu_bf16, mag_vf32_zero(),               mag_vf32_add, mag_vf32_reduce_add, 0.0f,      mag_add_f32, mag_final_mean)
+mag_cpu_impl_reduce_hfp(float,          float32,  sum,    mag_cvt_nop,             mag_cvt_nop,               mag_vf32_loadu,      mag_vf32_zero(),               mag_vf32_add, mag_vf32_reduce_add, 0.0f,      mag_red_comb_sum, mag_cvt_nop)
+mag_cpu_impl_reduce_hfp(mag_float16_t,  float16,  sum,    mag_float16_to_float32,  mag_float32_to_float16,   mag_vf32_loadu_f16,  mag_vf32_zero(),               mag_vf32_add, mag_vf32_reduce_add, 0.0f,      mag_red_comb_sum, mag_cvt_nop)
+mag_cpu_impl_reduce_hfp(mag_bfloat16_t, bfloat16, sum,    mag_bfloat16_to_float32, mag_float32_to_bfloat16,  mag_vf32_loadu_bf16, mag_vf32_zero(),               mag_vf32_add, mag_vf32_reduce_add, 0.0f,      mag_red_comb_sum, mag_cvt_nop)
+mag_cpu_impl_reduce_hfp(float,          float32,  mean,   mag_cvt_nop,             mag_cvt_nop,               mag_vf32_loadu,      mag_vf32_zero(),               mag_vf32_add, mag_vf32_reduce_add, 0.0f,      mag_red_comb_sum, mag_final_mean)
+mag_cpu_impl_reduce_hfp(mag_float16_t,  float16,  mean,   mag_float16_to_float32,  mag_float32_to_float16,   mag_vf32_loadu_f16,  mag_vf32_zero(),               mag_vf32_add, mag_vf32_reduce_add, 0.0f,      mag_red_comb_sum, mag_final_mean)
+mag_cpu_impl_reduce_hfp(mag_bfloat16_t, bfloat16, mean,   mag_bfloat16_to_float32, mag_float32_to_bfloat16,  mag_vf32_loadu_bf16, mag_vf32_zero(),               mag_vf32_add, mag_vf32_reduce_add, 0.0f,      mag_red_comb_sum, mag_final_mean)
 #define MAG_REDUCE_PROD_UNROLL 8
 
 typedef struct mag_prod_acc_t {
@@ -560,16 +556,15 @@ mag_red_gen_part_minmax(mag_float8_e4m3fn_t, float8_e4m3fn, mag_vf32_loadu_float
 mag_cpu_impl_reduce_prod_hfp(float, float32, mag_cvt_nop, mag_cvt_nop, mag_vf32_loadu)
 mag_cpu_impl_reduce_prod_hfp(mag_float16_t, float16, mag_float16_to_float32, mag_float32_to_float16, mag_vf32_loadu_f16)
 mag_cpu_impl_reduce_prod_hfp(mag_bfloat16_t, bfloat16, mag_bfloat16_to_float32, mag_float32_to_bfloat16, mag_vf32_loadu_bf16)
-mag_cpu_impl_reduce_hfp(float, float32, minima, mag_cvt_nop, mag_cvt_nop, mag_vf32_loadu, mag_vf32_splat(INFINITY), mag_vf32_min_nan, mag_vf32_reduce_min_nan, INFINITY, mag_fminf_nan, mag_final_id)
-mag_cpu_impl_reduce_hfp(mag_float16_t, float16, minima, mag_float16_to_float32, mag_float32_to_float16, mag_vf32_loadu_f16, mag_vf32_splat(INFINITY), mag_vf32_min_nan, mag_vf32_reduce_min_nan, INFINITY, mag_fminf_nan, mag_final_id)
-mag_cpu_impl_reduce_hfp(mag_bfloat16_t, bfloat16, minima, mag_bfloat16_to_float32, mag_float32_to_bfloat16, mag_vf32_loadu_bf16, mag_vf32_splat(INFINITY), mag_vf32_min_nan, mag_vf32_reduce_min_nan, INFINITY, mag_fminf_nan, mag_final_id)
-mag_cpu_impl_reduce_hfp(float,          float32,  maxima, mag_cvt_nop,             mag_cvt_nop,               mag_vf32_loadu,      mag_vf32_splat(-INFINITY),     mag_vf32_max_nan, mag_vf32_reduce_max_nan, -INFINITY, mag_fmaxf_nan,       mag_final_id)
-mag_cpu_impl_reduce_hfp(mag_float16_t,  float16,  maxima, mag_float16_to_float32,  mag_float32_to_float16,   mag_vf32_loadu_f16,  mag_vf32_splat(-INFINITY),     mag_vf32_max_nan, mag_vf32_reduce_max_nan, -INFINITY, mag_fmaxf_nan,       mag_final_id)
-mag_cpu_impl_reduce_hfp(mag_bfloat16_t, bfloat16, maxima, mag_bfloat16_to_float32, mag_float32_to_bfloat16,  mag_vf32_loadu_bf16, mag_vf32_splat(-INFINITY),     mag_vf32_max_nan, mag_vf32_reduce_max_nan, -INFINITY, mag_fmaxf_nan,       mag_final_id)
-mag_cpu_impl_reduce_hfp(mag_float8_e4m3fn_t, float8_e4m3fn, minima, mag_float8_e4m3fn_to_float32, mag_float32_to_float8_e4m3fn, mag_vf32_loadu_float8_e4m3fn, mag_vf32_splat(INFINITY), mag_vf32_min_nan, mag_vf32_reduce_min_nan, INFINITY, mag_fminf_nan, mag_final_id)
-mag_cpu_impl_reduce_hfp(mag_float8_e4m3fn_t, float8_e4m3fn, maxima, mag_float8_e4m3fn_to_float32, mag_float32_to_float8_e4m3fn, mag_vf32_loadu_float8_e4m3fn, mag_vf32_splat(-INFINITY), mag_vf32_max_nan, mag_vf32_reduce_max_nan, -INFINITY, mag_fmaxf_nan, mag_final_id)
+mag_cpu_impl_reduce_hfp(float, float32, minima, mag_cvt_nop, mag_cvt_nop, mag_vf32_loadu, mag_vf32_splat(INFINITY), mag_vf32_min_nan, mag_vf32_reduce_min_nan, INFINITY, mag_fminf_nan, mag_cvt_nop)
+mag_cpu_impl_reduce_hfp(mag_float16_t, float16, minima, mag_float16_to_float32, mag_float32_to_float16, mag_vf32_loadu_f16, mag_vf32_splat(INFINITY), mag_vf32_min_nan, mag_vf32_reduce_min_nan, INFINITY, mag_fminf_nan, mag_cvt_nop)
+mag_cpu_impl_reduce_hfp(mag_bfloat16_t, bfloat16, minima, mag_bfloat16_to_float32, mag_float32_to_bfloat16, mag_vf32_loadu_bf16, mag_vf32_splat(INFINITY), mag_vf32_min_nan, mag_vf32_reduce_min_nan, INFINITY, mag_fminf_nan, mag_cvt_nop)
+mag_cpu_impl_reduce_hfp(float,          float32,  maxima, mag_cvt_nop,             mag_cvt_nop,               mag_vf32_loadu,      mag_vf32_splat(-INFINITY),     mag_vf32_max_nan, mag_vf32_reduce_max_nan, -INFINITY, mag_fmaxf_nan,       mag_cvt_nop)
+mag_cpu_impl_reduce_hfp(mag_float16_t,  float16,  maxima, mag_float16_to_float32,  mag_float32_to_float16,   mag_vf32_loadu_f16,  mag_vf32_splat(-INFINITY),     mag_vf32_max_nan, mag_vf32_reduce_max_nan, -INFINITY, mag_fmaxf_nan,       mag_cvt_nop)
+mag_cpu_impl_reduce_hfp(mag_bfloat16_t, bfloat16, maxima, mag_bfloat16_to_float32, mag_float32_to_bfloat16,  mag_vf32_loadu_bf16, mag_vf32_splat(-INFINITY),     mag_vf32_max_nan, mag_vf32_reduce_max_nan, -INFINITY, mag_fmaxf_nan,       mag_cvt_nop)
+mag_cpu_impl_reduce_hfp(mag_float8_e4m3fn_t, float8_e4m3fn, minima, mag_float8_e4m3fn_to_float32, mag_float32_to_float8_e4m3fn, mag_vf32_loadu_float8_e4m3fn, mag_vf32_splat(INFINITY), mag_vf32_min_nan, mag_vf32_reduce_min_nan, INFINITY, mag_fminf_nan, mag_cvt_nop)
+mag_cpu_impl_reduce_hfp(mag_float8_e4m3fn_t, float8_e4m3fn, maxima, mag_float8_e4m3fn_to_float32, mag_float32_to_float8_e4m3fn, mag_vf32_loadu_float8_e4m3fn, mag_vf32_splat(-INFINITY), mag_vf32_max_nan, mag_vf32_reduce_max_nan, -INFINITY, mag_fmaxf_nan, mag_cvt_nop)
 mag_cpu_impl_reduce_prod_hfp(mag_float8_e4m3fn_t, float8_e4m3fn, mag_float8_e4m3fn_to_float32, mag_float32_to_float8_e4m3fn, mag_vf32_loadu_float8_e4m3fn)
-#undef mag_final_id
 #undef mag_final_mean
 
 #define mag_red_gen_part_int(T, TF) \
@@ -902,17 +897,15 @@ mag_cpu_impl_reduce_axes(mag_float8_e4m3fn_t, mag_float8_e4m3fn_t, float8_e4m3fn
     acc == 0 \
   )
 
-#define mag_unpack_nop(x) (x)
 #define mag_unpack_h16(x) ((x).bits&0x7fff)
 #define mag_unpack_f8(x) ((x).bits&0x7f)
 
-mag_impl_logical_reduce_pair(float, float32, mag_unpack_nop);
+mag_impl_logical_reduce_pair(float, float32, mag_cvt_nop);
 mag_impl_logical_reduce_pair(mag_float16_t, float16, mag_unpack_h16);
 mag_impl_logical_reduce_pair(mag_bfloat16_t, bfloat16, mag_unpack_h16);
 mag_impl_logical_reduce_pair(mag_float8_e4m3fn_t, float8_e4m3fn, mag_unpack_f8);
-MAG_DTYPES_INT(mag_impl_logical_reduce_pair, mag_unpack_nop)
+MAG_DTYPES_INT(mag_impl_logical_reduce_pair, mag_cvt_nop)
 
-#undef mag_unpack_nop
 #undef mag_unpack_h16
 #undef mag_unpack_f8
 
