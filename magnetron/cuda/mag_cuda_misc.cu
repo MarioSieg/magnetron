@@ -59,7 +59,7 @@ namespace mag {
     (void)err;
     mag_tensor_t *r = cmd.out[0];
     mag_tensor_t *idx = cmd.in[0];
-    mag_assert2(r->meta.dtype == MAG_DTYPE_INT64 && idx->meta.dtype == MAG_DTYPE_INT64);
+    mag_assert2(r->meta.dtype == MAG_DTYPE_I64 && idx->meta.dtype == MAG_DTYPE_I64);
     mag_i32_t nc = cmd.params->one_hot.num_classes;
     mag_i32_t n = mag_tensor_numel(idx); // TODO: i64 numel
     auto *pr = reinterpret_cast<mag_i64_t *>(mag_tensor_data_ptr_mut(r));
@@ -122,19 +122,19 @@ namespace mag {
     const mag_tensor_t *x = cmd.in[0];
     mag_i64_t diag = cmd.params->trilu.diag;
     switch (r->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_tri_mask<mag_f32_t, false>(r, x, diag, stream); break;
-      case MAG_DTYPE_FLOAT16: launch_tri_mask<half, false>(r, x, diag, stream); break;
-      case MAG_DTYPE_BFLOAT16: launch_tri_mask<__nv_bfloat16, false>(r, x, diag, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_tri_mask<__nv_fp8_e4m3, false>(r, x, diag, stream); break;
-      case MAG_DTYPE_BOOLEAN:
-      case MAG_DTYPE_UINT8: launch_tri_mask<mag_u8_t, false>(r, x, diag, stream); break;
-      case MAG_DTYPE_INT8: launch_tri_mask<mag_i8_t, false>(r, x, diag, stream); break;
-      case MAG_DTYPE_UINT16: launch_tri_mask<mag_u16_t, false>(r, x, diag, stream); break;
-      case MAG_DTYPE_INT16: launch_tri_mask<mag_i16_t, false>(r, x, diag, stream); break;
-      case MAG_DTYPE_UINT32: launch_tri_mask<mag_u32_t, false>(r, x, diag, stream); break;
-      case MAG_DTYPE_INT32: launch_tri_mask<mag_i32_t, false>(r, x, diag, stream); break;
-      case MAG_DTYPE_UINT64: launch_tri_mask<mag_u64_t, false>(r, x, diag, stream); break;
-      case MAG_DTYPE_INT64: launch_tri_mask<mag_i64_t, false>(r, x, diag, stream); break;
+      case MAG_DTYPE_F32: launch_tri_mask<mag_f32_t, false>(r, x, diag, stream); break;
+      case MAG_DTYPE_F16: launch_tri_mask<half, false>(r, x, diag, stream); break;
+      case MAG_DTYPE_BF16: launch_tri_mask<__nv_bfloat16, false>(r, x, diag, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_tri_mask<__nv_fp8_e4m3, false>(r, x, diag, stream); break;
+      case MAG_DTYPE_BOOL:
+      case MAG_DTYPE_U8: launch_tri_mask<mag_u8_t, false>(r, x, diag, stream); break;
+      case MAG_DTYPE_I8: launch_tri_mask<mag_i8_t, false>(r, x, diag, stream); break;
+      case MAG_DTYPE_U16: launch_tri_mask<mag_u16_t, false>(r, x, diag, stream); break;
+      case MAG_DTYPE_I16: launch_tri_mask<mag_i16_t, false>(r, x, diag, stream); break;
+      case MAG_DTYPE_U32: launch_tri_mask<mag_u32_t, false>(r, x, diag, stream); break;
+      case MAG_DTYPE_I32: launch_tri_mask<mag_i32_t, false>(r, x, diag, stream); break;
+      case MAG_DTYPE_U64: launch_tri_mask<mag_u64_t, false>(r, x, diag, stream); break;
+      case MAG_DTYPE_I64: launch_tri_mask<mag_i64_t, false>(r, x, diag, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: tril: unsupported dtype: %s.", mag_type_trait(r->meta.dtype)->name);
     }
     return MAG_OK;
@@ -145,19 +145,19 @@ namespace mag {
     const mag_tensor_t *x = cmd.in[0];
     mag_i64_t diag = cmd.params->trilu.diag;
     switch (r->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_tri_mask<mag_f32_t, true>(r, x, diag, stream); break;
-      case MAG_DTYPE_FLOAT16: launch_tri_mask<half, true>(r, x, diag, stream); break;
-      case MAG_DTYPE_BFLOAT16: launch_tri_mask<__nv_bfloat16, true>(r, x, diag, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_tri_mask<__nv_fp8_e4m3, true>(r, x, diag, stream); break;
-      case MAG_DTYPE_BOOLEAN:
-      case MAG_DTYPE_UINT8: launch_tri_mask<mag_u8_t, true>(r, x, diag, stream); break;
-      case MAG_DTYPE_INT8: launch_tri_mask<mag_i8_t, true>(r, x, diag, stream); break;
-      case MAG_DTYPE_UINT16: launch_tri_mask<mag_u16_t, true>(r, x, diag, stream); break;
-      case MAG_DTYPE_INT16: launch_tri_mask<mag_i16_t, true>(r, x, diag, stream); break;
-      case MAG_DTYPE_UINT32: launch_tri_mask<mag_u32_t, true>(r, x, diag, stream); break;
-      case MAG_DTYPE_INT32: launch_tri_mask<mag_i32_t, true>(r, x, diag, stream); break;
-      case MAG_DTYPE_UINT64: launch_tri_mask<mag_u64_t, true>(r, x, diag, stream); break;
-      case MAG_DTYPE_INT64: launch_tri_mask<mag_i64_t, true>(r, x, diag, stream); break;
+      case MAG_DTYPE_F32: launch_tri_mask<mag_f32_t, true>(r, x, diag, stream); break;
+      case MAG_DTYPE_F16: launch_tri_mask<half, true>(r, x, diag, stream); break;
+      case MAG_DTYPE_BF16: launch_tri_mask<__nv_bfloat16, true>(r, x, diag, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_tri_mask<__nv_fp8_e4m3, true>(r, x, diag, stream); break;
+      case MAG_DTYPE_BOOL:
+      case MAG_DTYPE_U8: launch_tri_mask<mag_u8_t, true>(r, x, diag, stream); break;
+      case MAG_DTYPE_I8: launch_tri_mask<mag_i8_t, true>(r, x, diag, stream); break;
+      case MAG_DTYPE_U16: launch_tri_mask<mag_u16_t, true>(r, x, diag, stream); break;
+      case MAG_DTYPE_I16: launch_tri_mask<mag_i16_t, true>(r, x, diag, stream); break;
+      case MAG_DTYPE_U32: launch_tri_mask<mag_u32_t, true>(r, x, diag, stream); break;
+      case MAG_DTYPE_I32: launch_tri_mask<mag_i32_t, true>(r, x, diag, stream); break;
+      case MAG_DTYPE_U64: launch_tri_mask<mag_u64_t, true>(r, x, diag, stream); break;
+      case MAG_DTYPE_I64: launch_tri_mask<mag_i64_t, true>(r, x, diag, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: triu: unsupported dtype: %s.", mag_type_trait(r->meta.dtype)->name);
     }
     return MAG_OK;
@@ -215,21 +215,21 @@ namespace mag {
     const mag_tensor_t *cond = cmd.in[0];
     const mag_tensor_t *x = cmd.in[1];
     const mag_tensor_t *y = cmd.in[2];
-    mag_assert2(cond->meta.dtype == MAG_DTYPE_BOOLEAN);
+    mag_assert2(cond->meta.dtype == MAG_DTYPE_BOOL);
     switch (r->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_where<mag_f32_t>(r, cond, x, y, stream); break;
-      case MAG_DTYPE_FLOAT16: launch_where<half>(r, cond, x, y, stream); break;
-      case MAG_DTYPE_BFLOAT16: launch_where<__nv_bfloat16>(r, cond, x, y, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_where<__nv_fp8_e4m3>(r, cond, x, y, stream); break;
-      case MAG_DTYPE_BOOLEAN:
-      case MAG_DTYPE_UINT8: launch_where<mag_u8_t>(r, cond, x, y, stream); break;
-      case MAG_DTYPE_INT8: launch_where<mag_i8_t>(r, cond, x, y, stream); break;
-      case MAG_DTYPE_UINT16: launch_where<mag_u16_t>(r, cond, x, y, stream); break;
-      case MAG_DTYPE_INT16: launch_where<mag_i16_t>(r, cond, x, y, stream); break;
-      case MAG_DTYPE_UINT32: launch_where<mag_u32_t>(r, cond, x, y, stream); break;
-      case MAG_DTYPE_INT32: launch_where<mag_i32_t>(r, cond, x, y, stream); break;
-      case MAG_DTYPE_UINT64: launch_where<mag_u64_t>(r, cond, x, y, stream); break;
-      case MAG_DTYPE_INT64: launch_where<mag_i64_t>(r, cond, x, y, stream); break;
+      case MAG_DTYPE_F32: launch_where<mag_f32_t>(r, cond, x, y, stream); break;
+      case MAG_DTYPE_F16: launch_where<half>(r, cond, x, y, stream); break;
+      case MAG_DTYPE_BF16: launch_where<__nv_bfloat16>(r, cond, x, y, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_where<__nv_fp8_e4m3>(r, cond, x, y, stream); break;
+      case MAG_DTYPE_BOOL:
+      case MAG_DTYPE_U8: launch_where<mag_u8_t>(r, cond, x, y, stream); break;
+      case MAG_DTYPE_I8: launch_where<mag_i8_t>(r, cond, x, y, stream); break;
+      case MAG_DTYPE_U16: launch_where<mag_u16_t>(r, cond, x, y, stream); break;
+      case MAG_DTYPE_I16: launch_where<mag_i16_t>(r, cond, x, y, stream); break;
+      case MAG_DTYPE_U32: launch_where<mag_u32_t>(r, cond, x, y, stream); break;
+      case MAG_DTYPE_I32: launch_where<mag_i32_t>(r, cond, x, y, stream); break;
+      case MAG_DTYPE_U64: launch_where<mag_u64_t>(r, cond, x, y, stream); break;
+      case MAG_DTYPE_I64: launch_where<mag_i64_t>(r, cond, x, y, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: where: unsupported dtype: %s.", mag_type_trait(r->meta.dtype)->name);
     }
     return MAG_OK;
@@ -354,10 +354,10 @@ namespace mag {
     for (mag_i32_t k=0; k < p.rx; ++k) { p.xd[k] = cx.shape[k]; p.xs[k] = cx.strides[k]; }
     for (mag_i32_t k=0; k < p.rr; ++k) { p.rd[k] = cr.shape[k]; p.rs[k] = cr.strides[k]; }
     switch (r->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_repeat_back<mag_f32_t>(r, x, p, stream); return MAG_OK;
-      case MAG_DTYPE_FLOAT16: launch_repeat_back<half>(r, x, p, stream); return MAG_OK;
-      case MAG_DTYPE_BFLOAT16: launch_repeat_back<__nv_bfloat16>(r, x, p, stream); return MAG_OK;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_repeat_back<__nv_fp8_e4m3>(r, x, p, stream); return MAG_OK;
+      case MAG_DTYPE_F32: launch_repeat_back<mag_f32_t>(r, x, p, stream); return MAG_OK;
+      case MAG_DTYPE_F16: launch_repeat_back<half>(r, x, p, stream); return MAG_OK;
+      case MAG_DTYPE_BF16: launch_repeat_back<__nv_bfloat16>(r, x, p, stream); return MAG_OK;
+      case MAG_DTYPE_F8E4M3FN: launch_repeat_back<__nv_fp8_e4m3>(r, x, p, stream); return MAG_OK;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: repeat_back: unsupported dtype: %s.", mag_type_trait(r->meta.dtype)->name);
     }
   }
@@ -483,19 +483,19 @@ namespace mag {
   mag_status_t misc_op_gather(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     mag_tensor_t *r = cmd.out[0];
     switch (r->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_gather<mag_f32_t>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT16: launch_gather<half>(cmd, stream); break;
-      case MAG_DTYPE_BFLOAT16: launch_gather<__nv_bfloat16>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_gather<__nv_fp8_e4m3>(cmd, stream); break;
-      case MAG_DTYPE_BOOLEAN:
-      case MAG_DTYPE_UINT8: launch_gather<mag_u8_t>(cmd, stream); break;
-      case MAG_DTYPE_INT8: launch_gather<mag_i8_t>(cmd, stream); break;
-      case MAG_DTYPE_UINT16: launch_gather<mag_u16_t>(cmd, stream); break;
-      case MAG_DTYPE_INT16: launch_gather<mag_i16_t>(cmd, stream); break;
-      case MAG_DTYPE_UINT32: launch_gather<mag_u32_t>(cmd, stream); break;
-      case MAG_DTYPE_INT32: launch_gather<mag_i32_t>(cmd, stream); break;
-      case MAG_DTYPE_UINT64: launch_gather<mag_u64_t>(cmd, stream); break;
-      case MAG_DTYPE_INT64: launch_gather<mag_i64_t>(cmd, stream); break;
+      case MAG_DTYPE_F32: launch_gather<mag_f32_t>(cmd, stream); break;
+      case MAG_DTYPE_F16: launch_gather<half>(cmd, stream); break;
+      case MAG_DTYPE_BF16: launch_gather<__nv_bfloat16>(cmd, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_gather<__nv_fp8_e4m3>(cmd, stream); break;
+      case MAG_DTYPE_BOOL:
+      case MAG_DTYPE_U8: launch_gather<mag_u8_t>(cmd, stream); break;
+      case MAG_DTYPE_I8: launch_gather<mag_i8_t>(cmd, stream); break;
+      case MAG_DTYPE_U16: launch_gather<mag_u16_t>(cmd, stream); break;
+      case MAG_DTYPE_I16: launch_gather<mag_i16_t>(cmd, stream); break;
+      case MAG_DTYPE_U32: launch_gather<mag_u32_t>(cmd, stream); break;
+      case MAG_DTYPE_I32: launch_gather<mag_i32_t>(cmd, stream); break;
+      case MAG_DTYPE_U64: launch_gather<mag_u64_t>(cmd, stream); break;
+      case MAG_DTYPE_I64: launch_gather<mag_i64_t>(cmd, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: gather: unsupported dtype: %s.", mag_type_trait(r->meta.dtype)->name);
     }
     return MAG_OK;
@@ -574,19 +574,19 @@ namespace mag {
     }
     mag_status_t stat = MAG_OK;
     switch (r->meta.dtype) {
-      case MAG_DTYPE_FLOAT32:       launch_embedding<mag_f32_t>(r, weight, indices, stream); break;
-      case MAG_DTYPE_FLOAT16:       launch_embedding<half>(r, weight, indices, stream); break;
-      case MAG_DTYPE_BFLOAT16:      launch_embedding<__nv_bfloat16>(r, weight, indices, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_embedding<__nv_fp8_e4m3>(r, weight, indices, stream); break;
-      case MAG_DTYPE_BOOLEAN:
-      case MAG_DTYPE_UINT8:         launch_embedding<mag_u8_t>(r, weight, indices, stream); break;
-      case MAG_DTYPE_INT8:          launch_embedding<mag_i8_t>(r, weight, indices, stream); break;
-      case MAG_DTYPE_UINT16:        launch_embedding<mag_u16_t>(r, weight, indices, stream); break;
-      case MAG_DTYPE_INT16:         launch_embedding<mag_i16_t>(r, weight, indices, stream); break;
-      case MAG_DTYPE_UINT32:        launch_embedding<mag_u32_t>(r, weight, indices, stream); break;
-      case MAG_DTYPE_INT32:         launch_embedding<mag_i32_t>(r, weight, indices, stream); break;
-      case MAG_DTYPE_UINT64:        launch_embedding<mag_u64_t>(r, weight, indices, stream); break;
-      case MAG_DTYPE_INT64:         launch_embedding<mag_i64_t>(r, weight, indices, stream); break;
+      case MAG_DTYPE_F32:       launch_embedding<mag_f32_t>(r, weight, indices, stream); break;
+      case MAG_DTYPE_F16:       launch_embedding<half>(r, weight, indices, stream); break;
+      case MAG_DTYPE_BF16:      launch_embedding<__nv_bfloat16>(r, weight, indices, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_embedding<__nv_fp8_e4m3>(r, weight, indices, stream); break;
+      case MAG_DTYPE_BOOL:
+      case MAG_DTYPE_U8:         launch_embedding<mag_u8_t>(r, weight, indices, stream); break;
+      case MAG_DTYPE_I8:          launch_embedding<mag_i8_t>(r, weight, indices, stream); break;
+      case MAG_DTYPE_U16:        launch_embedding<mag_u16_t>(r, weight, indices, stream); break;
+      case MAG_DTYPE_I16:         launch_embedding<mag_i16_t>(r, weight, indices, stream); break;
+      case MAG_DTYPE_U32:        launch_embedding<mag_u32_t>(r, weight, indices, stream); break;
+      case MAG_DTYPE_I32:         launch_embedding<mag_i32_t>(r, weight, indices, stream); break;
+      case MAG_DTYPE_U64:        launch_embedding<mag_u64_t>(r, weight, indices, stream); break;
+      case MAG_DTYPE_I64:         launch_embedding<mag_i64_t>(r, weight, indices, stream); break;
       default: stat = mag_set_error(err, MAG_ERR_KERNEL, "cuda: embedding: unsupported dtype: %s.", mag_type_trait(r->meta.dtype)->name); break;
     }
     mag_tensor_decref(weight);
@@ -692,19 +692,19 @@ namespace mag {
   mag_status_t misc_op_cat(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     mag_tensor_t *r = cmd.out[0];
     switch (r->meta.dtype) {
-      case MAG_DTYPE_FLOAT32:       launch_cat<mag_f32_t>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT16:       launch_cat<half>(cmd, stream); break;
-      case MAG_DTYPE_BFLOAT16:      launch_cat<__nv_bfloat16>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_cat<__nv_fp8_e4m3>(cmd, stream); break;
-      case MAG_DTYPE_BOOLEAN:
-      case MAG_DTYPE_UINT8:         launch_cat<mag_u8_t>(cmd, stream); break;
-      case MAG_DTYPE_INT8:          launch_cat<mag_i8_t>(cmd, stream); break;
-      case MAG_DTYPE_UINT16:        launch_cat<mag_u16_t>(cmd, stream); break;
-      case MAG_DTYPE_INT16:         launch_cat<mag_i16_t>(cmd, stream); break;
-      case MAG_DTYPE_UINT32:        launch_cat<mag_u32_t>(cmd, stream); break;
-      case MAG_DTYPE_INT32:         launch_cat<mag_i32_t>(cmd, stream); break;
-      case MAG_DTYPE_UINT64:        launch_cat<mag_u64_t>(cmd, stream); break;
-      case MAG_DTYPE_INT64:         launch_cat<mag_i64_t>(cmd, stream); break;
+      case MAG_DTYPE_F32:       launch_cat<mag_f32_t>(cmd, stream); break;
+      case MAG_DTYPE_F16:       launch_cat<half>(cmd, stream); break;
+      case MAG_DTYPE_BF16:      launch_cat<__nv_bfloat16>(cmd, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_cat<__nv_fp8_e4m3>(cmd, stream); break;
+      case MAG_DTYPE_BOOL:
+      case MAG_DTYPE_U8:         launch_cat<mag_u8_t>(cmd, stream); break;
+      case MAG_DTYPE_I8:          launch_cat<mag_i8_t>(cmd, stream); break;
+      case MAG_DTYPE_U16:        launch_cat<mag_u16_t>(cmd, stream); break;
+      case MAG_DTYPE_I16:         launch_cat<mag_i16_t>(cmd, stream); break;
+      case MAG_DTYPE_U32:        launch_cat<mag_u32_t>(cmd, stream); break;
+      case MAG_DTYPE_I32:         launch_cat<mag_i32_t>(cmd, stream); break;
+      case MAG_DTYPE_U64:        launch_cat<mag_u64_t>(cmd, stream); break;
+      case MAG_DTYPE_I64:         launch_cat<mag_i64_t>(cmd, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: cat: unsupported dtype: %s.", mag_type_trait(r->meta.dtype)->name);
     }
     return MAG_OK;
@@ -959,18 +959,18 @@ namespace mag {
   mag_status_t misc_op_topk(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     const mag_tensor_t *x = cmd.in[0];
     switch (x->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: return launch_topk<mag_f32_t>(err, cmd, stream);
-      case MAG_DTYPE_FLOAT16: return launch_topk<half>(err, cmd, stream);
-      case MAG_DTYPE_BFLOAT16: return launch_topk<__nv_bfloat16>(err, cmd, stream);
-      case MAG_DTYPE_FLOAT8_E4M3FN: return launch_topk<__nv_fp8_e4m3>(err, cmd, stream);
-      case MAG_DTYPE_UINT8: return launch_topk<mag_u8_t>(err, cmd, stream);
-      case MAG_DTYPE_INT8: return launch_topk<mag_i8_t>(err, cmd, stream);
-      case MAG_DTYPE_UINT16: return launch_topk<mag_u16_t>(err, cmd, stream);
-      case MAG_DTYPE_INT16: return launch_topk<mag_i16_t>(err, cmd, stream);
-      case MAG_DTYPE_UINT32: return launch_topk<mag_u32_t>(err, cmd, stream);
-      case MAG_DTYPE_INT32: return launch_topk<mag_i32_t>(err, cmd, stream);
-      case MAG_DTYPE_UINT64: return launch_topk<mag_u64_t>(err, cmd, stream);
-      case MAG_DTYPE_INT64: return launch_topk<mag_i64_t>(err, cmd, stream);
+      case MAG_DTYPE_F32: return launch_topk<mag_f32_t>(err, cmd, stream);
+      case MAG_DTYPE_F16: return launch_topk<half>(err, cmd, stream);
+      case MAG_DTYPE_BF16: return launch_topk<__nv_bfloat16>(err, cmd, stream);
+      case MAG_DTYPE_F8E4M3FN: return launch_topk<__nv_fp8_e4m3>(err, cmd, stream);
+      case MAG_DTYPE_U8: return launch_topk<mag_u8_t>(err, cmd, stream);
+      case MAG_DTYPE_I8: return launch_topk<mag_i8_t>(err, cmd, stream);
+      case MAG_DTYPE_U16: return launch_topk<mag_u16_t>(err, cmd, stream);
+      case MAG_DTYPE_I16: return launch_topk<mag_i16_t>(err, cmd, stream);
+      case MAG_DTYPE_U32: return launch_topk<mag_u32_t>(err, cmd, stream);
+      case MAG_DTYPE_I32: return launch_topk<mag_i32_t>(err, cmd, stream);
+      case MAG_DTYPE_U64: return launch_topk<mag_u64_t>(err, cmd, stream);
+      case MAG_DTYPE_I64: return launch_topk<mag_i64_t>(err, cmd, stream);
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: topk: unsupported dtype: %s.", mag_type_trait(x->meta.dtype)->name);
     }
   }
@@ -1207,19 +1207,19 @@ namespace mag {
   static mag_status_t dispatch_sort(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     const mag_tensor_t *x = cmd.in[0];
     switch (x->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: return launch_sort<mag_f32_t, WithValues>(err, cmd, stream);
-      case MAG_DTYPE_FLOAT16: return launch_sort<half, WithValues>(err, cmd, stream);
-      case MAG_DTYPE_BFLOAT16: return launch_sort<__nv_bfloat16, WithValues>(err, cmd, stream);
-      case MAG_DTYPE_FLOAT8_E4M3FN: return launch_sort<__nv_fp8_e4m3, WithValues>(err, cmd, stream);
-      case MAG_DTYPE_BOOLEAN:
-      case MAG_DTYPE_UINT8: return launch_sort<mag_u8_t, WithValues>(err, cmd, stream);
-      case MAG_DTYPE_INT8: return launch_sort<mag_i8_t, WithValues>(err, cmd, stream);
-      case MAG_DTYPE_UINT16: return launch_sort<mag_u16_t, WithValues>(err, cmd, stream);
-      case MAG_DTYPE_INT16: return launch_sort<mag_i16_t, WithValues>(err, cmd, stream);
-      case MAG_DTYPE_UINT32: return launch_sort<mag_u32_t, WithValues>(err, cmd, stream);
-      case MAG_DTYPE_INT32: return launch_sort<mag_i32_t, WithValues>(err, cmd, stream);
-      case MAG_DTYPE_UINT64: return launch_sort<mag_u64_t, WithValues>(err, cmd, stream);
-      case MAG_DTYPE_INT64: return launch_sort<mag_i64_t, WithValues>(err, cmd, stream);
+      case MAG_DTYPE_F32: return launch_sort<mag_f32_t, WithValues>(err, cmd, stream);
+      case MAG_DTYPE_F16: return launch_sort<half, WithValues>(err, cmd, stream);
+      case MAG_DTYPE_BF16: return launch_sort<__nv_bfloat16, WithValues>(err, cmd, stream);
+      case MAG_DTYPE_F8E4M3FN: return launch_sort<__nv_fp8_e4m3, WithValues>(err, cmd, stream);
+      case MAG_DTYPE_BOOL:
+      case MAG_DTYPE_U8: return launch_sort<mag_u8_t, WithValues>(err, cmd, stream);
+      case MAG_DTYPE_I8: return launch_sort<mag_i8_t, WithValues>(err, cmd, stream);
+      case MAG_DTYPE_U16: return launch_sort<mag_u16_t, WithValues>(err, cmd, stream);
+      case MAG_DTYPE_I16: return launch_sort<mag_i16_t, WithValues>(err, cmd, stream);
+      case MAG_DTYPE_U32: return launch_sort<mag_u32_t, WithValues>(err, cmd, stream);
+      case MAG_DTYPE_I32: return launch_sort<mag_i32_t, WithValues>(err, cmd, stream);
+      case MAG_DTYPE_U64: return launch_sort<mag_u64_t, WithValues>(err, cmd, stream);
+      case MAG_DTYPE_I64: return launch_sort<mag_i64_t, WithValues>(err, cmd, stream);
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: %s: unsupported dtype: %s.", WithValues ? "sort" : "argsort", mag_type_trait(x->meta.dtype)->name);
     }
   }
@@ -1300,13 +1300,13 @@ namespace mag {
     const mag_tensor_t *x = cmd.in[0];
     const mag_tensor_t *w = cmd.num_in > 1 ? cmd.in[1] : nullptr;
     mag_tensor_t *r = cmd.out[0];
-    mag_assert2(x->meta.dtype == MAG_DTYPE_INT64);
+    mag_assert2(x->meta.dtype == MAG_DTYPE_I64);
     mag_assert2(x->meta.coords.rank == 1 && r->meta.coords.rank == 1);
     mag_i64_t n = x->meta.numel;
     mag_i64_t bins = r->meta.numel;
     if (n == 0 || bins == 0) return MAG_OK;
     if (!w) {
-      mag_assert2(r->meta.dtype == MAG_DTYPE_INT64);
+      mag_assert2(r->meta.dtype == MAG_DTYPE_I64);
       const mag_i64_t *bx = reinterpret_cast<const mag_i64_t *>(mag_tensor_data_ptr(x));
       auto *cnt = reinterpret_cast<unsigned long long *>(mag_tensor_data_ptr_mut(r));
       unsigned blocks = static_cast<unsigned>(std::min<mag_i64_t>((n + MISC_BLOCK_SIZE - 1)/MISC_BLOCK_SIZE, 65535));
@@ -1317,10 +1317,10 @@ namespace mag {
     }
     mag_assert2(w->meta.dtype == r->meta.dtype);
     switch (r->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: return launch_bincount_weighted<mag_f32_t>(err, x, w, r, stream);
-      case MAG_DTYPE_FLOAT16: return launch_bincount_weighted<half>(err, x, w, r, stream);
-      case MAG_DTYPE_BFLOAT16: return launch_bincount_weighted<__nv_bfloat16>(err, x, w, r, stream);
-      case MAG_DTYPE_FLOAT8_E4M3FN: return launch_bincount_weighted<__nv_fp8_e4m3>(err, x, w, r, stream);
+      case MAG_DTYPE_F32: return launch_bincount_weighted<mag_f32_t>(err, x, w, r, stream);
+      case MAG_DTYPE_F16: return launch_bincount_weighted<half>(err, x, w, r, stream);
+      case MAG_DTYPE_BF16: return launch_bincount_weighted<__nv_bfloat16>(err, x, w, r, stream);
+      case MAG_DTYPE_F8E4M3FN: return launch_bincount_weighted<__nv_fp8_e4m3>(err, x, w, r, stream);
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: bincount: unsupported weights dtype: %s.", mag_type_trait(r->meta.dtype)->name);
     }
   }
@@ -1470,21 +1470,21 @@ namespace mag {
     const mag_tensor_t *x = cmd.in[0];
     mag_tensor_t *r = cmd.out[0];
     bool count_only = cmd.params->nonzero.count_only;
-    mag_assert2(r->meta.dtype == MAG_DTYPE_INT64);
+    mag_assert2(r->meta.dtype == MAG_DTYPE_I64);
     switch (x->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: return launch_nonzero<mag_f32_t>(err, x, r, count_only, stream);
-      case MAG_DTYPE_FLOAT16: return launch_nonzero<half>(err, x, r, count_only, stream);
-      case MAG_DTYPE_BFLOAT16: return launch_nonzero<__nv_bfloat16>(err, x, r, count_only, stream);
-      case MAG_DTYPE_FLOAT8_E4M3FN: return launch_nonzero<__nv_fp8_e4m3>(err, x, r, count_only, stream);
-      case MAG_DTYPE_BOOLEAN:
-      case MAG_DTYPE_UINT8: return launch_nonzero<mag_u8_t>(err, x, r, count_only, stream);
-      case MAG_DTYPE_INT8: return launch_nonzero<mag_i8_t>(err, x, r, count_only, stream);
-      case MAG_DTYPE_UINT16: return launch_nonzero<mag_u16_t>(err, x, r, count_only, stream);
-      case MAG_DTYPE_INT16: return launch_nonzero<mag_i16_t>(err, x, r, count_only, stream);
-      case MAG_DTYPE_UINT32: return launch_nonzero<mag_u32_t>(err, x, r, count_only, stream);
-      case MAG_DTYPE_INT32: return launch_nonzero<mag_i32_t>(err, x, r, count_only, stream);
-      case MAG_DTYPE_UINT64: return launch_nonzero<mag_u64_t>(err, x, r, count_only, stream);
-      case MAG_DTYPE_INT64: return launch_nonzero<mag_i64_t>(err, x, r, count_only, stream);
+      case MAG_DTYPE_F32: return launch_nonzero<mag_f32_t>(err, x, r, count_only, stream);
+      case MAG_DTYPE_F16: return launch_nonzero<half>(err, x, r, count_only, stream);
+      case MAG_DTYPE_BF16: return launch_nonzero<__nv_bfloat16>(err, x, r, count_only, stream);
+      case MAG_DTYPE_F8E4M3FN: return launch_nonzero<__nv_fp8_e4m3>(err, x, r, count_only, stream);
+      case MAG_DTYPE_BOOL:
+      case MAG_DTYPE_U8: return launch_nonzero<mag_u8_t>(err, x, r, count_only, stream);
+      case MAG_DTYPE_I8: return launch_nonzero<mag_i8_t>(err, x, r, count_only, stream);
+      case MAG_DTYPE_U16: return launch_nonzero<mag_u16_t>(err, x, r, count_only, stream);
+      case MAG_DTYPE_I16: return launch_nonzero<mag_i16_t>(err, x, r, count_only, stream);
+      case MAG_DTYPE_U32: return launch_nonzero<mag_u32_t>(err, x, r, count_only, stream);
+      case MAG_DTYPE_I32: return launch_nonzero<mag_i32_t>(err, x, r, count_only, stream);
+      case MAG_DTYPE_U64: return launch_nonzero<mag_u64_t>(err, x, r, count_only, stream);
+      case MAG_DTYPE_I64: return launch_nonzero<mag_i64_t>(err, x, r, count_only, stream);
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: nonzero: unsupported dtype: %s.", mag_type_trait(x->meta.dtype)->name);
     }
   }
@@ -1582,7 +1582,7 @@ namespace mag {
   mag_status_t misc_op_multinomial(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     mag_tensor_t *r = cmd.out[0];
     const mag_tensor_t *x = cmd.in[0];
-    mag_assert2(r->meta.dtype == MAG_DTYPE_INT64);
+    mag_assert2(r->meta.dtype == MAG_DTYPE_I64);
     mag_i64_t num_samples = cmd.params->multinomial.samples;
     mag_i64_t K = x->meta.coords.shape[x->meta.coords.rank-1];
     if (K <= 0) return MAG_OK;
@@ -1596,16 +1596,16 @@ namespace mag {
     mag_i64_t *br = reinterpret_cast<mag_i64_t *>(mag_tensor_data_ptr_mut(r));
     mag_i64_t blocks = (B + MISC_BLOCK_SIZE - 1) / MISC_BLOCK_SIZE;
     switch (x->meta.dtype) {
-      case MAG_DTYPE_FLOAT32:
+      case MAG_DTYPE_F32:
         multinomial_rows_kernel<mag_f32_t><<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(B, K, num_samples, cmd.params->multinomial.replacement, reinterpret_cast<const mag_f32_t *>(mag_tensor_data_ptr(x)), br, seed, subseq, reinterpret_cast<mag_discrete_sample_pair_d *>(d_ws));
         break;
-      case MAG_DTYPE_FLOAT16:
+      case MAG_DTYPE_F16:
         multinomial_rows_kernel<half><<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(B, K, num_samples, cmd.params->multinomial.replacement, reinterpret_cast<const half *>(mag_tensor_data_ptr(x)), br, seed, subseq, reinterpret_cast<mag_discrete_sample_pair_d *>(d_ws));
         break;
-      case MAG_DTYPE_BFLOAT16:
+      case MAG_DTYPE_BF16:
         multinomial_rows_kernel<__nv_bfloat16><<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(B, K, num_samples, cmd.params->multinomial.replacement, reinterpret_cast<const __nv_bfloat16 *>(mag_tensor_data_ptr(x)), br, seed, subseq, reinterpret_cast<mag_discrete_sample_pair_d *>(d_ws));
         break;
-      case MAG_DTYPE_FLOAT8_E4M3FN:
+      case MAG_DTYPE_F8E4M3FN:
         multinomial_rows_kernel<__nv_fp8_e4m3><<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(B, K, num_samples, cmd.params->multinomial.replacement, reinterpret_cast<const __nv_fp8_e4m3 *>(mag_tensor_data_ptr(x)), br, seed, subseq, reinterpret_cast<mag_discrete_sample_pair_d *>(d_ws));
         break;
       default:
@@ -1740,19 +1740,19 @@ namespace mag {
     const mag_tensor_t *x = cmd.in[0];
     const auto &plan = *cmd.params;
     switch (r->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: return launch_pad<mag_f32_t>(err, r, x, plan, stream);
-      case MAG_DTYPE_FLOAT16: return launch_pad<half>(err, r, x, plan, stream);
-      case MAG_DTYPE_BFLOAT16: return launch_pad<__nv_bfloat16>(err, r, x, plan, stream);
-      case MAG_DTYPE_FLOAT8_E4M3FN: return launch_pad<__nv_fp8_e4m3>(err, r, x, plan, stream);
-      case MAG_DTYPE_BOOLEAN:
-      case MAG_DTYPE_UINT8: return launch_pad<mag_u8_t>(err, r, x, plan, stream);
-      case MAG_DTYPE_INT8: return launch_pad<mag_i8_t>(err, r, x, plan, stream);
-      case MAG_DTYPE_UINT16: return launch_pad<mag_u16_t>(err, r, x, plan, stream);
-      case MAG_DTYPE_INT16: return launch_pad<mag_i16_t>(err, r, x, plan, stream);
-      case MAG_DTYPE_UINT32: return launch_pad<mag_u32_t>(err, r, x, plan, stream);
-      case MAG_DTYPE_INT32: return launch_pad<mag_i32_t>(err, r, x, plan, stream);
-      case MAG_DTYPE_UINT64: return launch_pad<mag_u64_t>(err, r, x, plan, stream);
-      case MAG_DTYPE_INT64: return launch_pad<mag_i64_t>(err, r, x, plan, stream);
+      case MAG_DTYPE_F32: return launch_pad<mag_f32_t>(err, r, x, plan, stream);
+      case MAG_DTYPE_F16: return launch_pad<half>(err, r, x, plan, stream);
+      case MAG_DTYPE_BF16: return launch_pad<__nv_bfloat16>(err, r, x, plan, stream);
+      case MAG_DTYPE_F8E4M3FN: return launch_pad<__nv_fp8_e4m3>(err, r, x, plan, stream);
+      case MAG_DTYPE_BOOL:
+      case MAG_DTYPE_U8: return launch_pad<mag_u8_t>(err, r, x, plan, stream);
+      case MAG_DTYPE_I8: return launch_pad<mag_i8_t>(err, r, x, plan, stream);
+      case MAG_DTYPE_U16: return launch_pad<mag_u16_t>(err, r, x, plan, stream);
+      case MAG_DTYPE_I16: return launch_pad<mag_i16_t>(err, r, x, plan, stream);
+      case MAG_DTYPE_U32: return launch_pad<mag_u32_t>(err, r, x, plan, stream);
+      case MAG_DTYPE_I32: return launch_pad<mag_i32_t>(err, r, x, plan, stream);
+      case MAG_DTYPE_U64: return launch_pad<mag_u64_t>(err, r, x, plan, stream);
+      case MAG_DTYPE_I64: return launch_pad<mag_i64_t>(err, r, x, plan, stream);
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: pad: unsupported dtype: %s.", mag_type_trait(r->meta.dtype)->name);
     }
   }
@@ -1945,51 +1945,51 @@ namespace mag {
   static mag_status_t impl_cu_scan(mag_error_t *err, const mag_command_t &cmd, bool is_prod, cudaStream_t stream) {
     mag_tensor_t *r = cmd.out[0];
     switch (r->meta.dtype) {
-      case MAG_DTYPE_FLOAT32:
+      case MAG_DTYPE_F32:
         if (is_prod) launch_cu_scan<mag_f32_t, mag_f64_t, true>(cmd, stream);
         else launch_cu_scan<mag_f32_t, mag_f64_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_FLOAT16:
+      case MAG_DTYPE_F16:
         if (is_prod) launch_cu_scan<half, mag_f32_t, true>(cmd, stream);
         else launch_cu_scan<half, mag_f32_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_BFLOAT16:
+      case MAG_DTYPE_BF16:
         if (is_prod) launch_cu_scan<__nv_bfloat16, mag_f32_t, true>(cmd, stream);
         else launch_cu_scan<__nv_bfloat16, mag_f32_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_FLOAT8_E4M3FN:
+      case MAG_DTYPE_F8E4M3FN:
         if (is_prod) launch_cu_scan<__nv_fp8_e4m3, mag_f32_t, true>(cmd, stream);
         else launch_cu_scan<__nv_fp8_e4m3, mag_f32_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_UINT8:
+      case MAG_DTYPE_U8:
         if (is_prod) launch_cu_scan<mag_u8_t, mag_u64_t, true>(cmd, stream);
         else launch_cu_scan<mag_u8_t, mag_u64_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_INT8:
+      case MAG_DTYPE_I8:
         if (is_prod) launch_cu_scan<mag_i8_t, mag_i64_t, true>(cmd, stream);
         else launch_cu_scan<mag_i8_t, mag_i64_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_UINT16:
+      case MAG_DTYPE_U16:
         if (is_prod) launch_cu_scan<mag_u16_t, mag_u64_t, true>(cmd, stream);
         else launch_cu_scan<mag_u16_t, mag_u64_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_INT16:
+      case MAG_DTYPE_I16:
         if (is_prod) launch_cu_scan<mag_i16_t, mag_i64_t, true>(cmd, stream);
         else launch_cu_scan<mag_i16_t, mag_i64_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_UINT32:
+      case MAG_DTYPE_U32:
         if (is_prod) launch_cu_scan<mag_u32_t, mag_u64_t, true>(cmd, stream);
         else launch_cu_scan<mag_u32_t, mag_u64_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_INT32:
+      case MAG_DTYPE_I32:
         if (is_prod) launch_cu_scan<mag_i32_t, mag_i64_t, true>(cmd, stream);
         else launch_cu_scan<mag_i32_t, mag_i64_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_UINT64:
+      case MAG_DTYPE_U64:
         if (is_prod) launch_cu_scan<mag_u64_t, mag_u64_t, true>(cmd, stream);
         else launch_cu_scan<mag_u64_t, mag_u64_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_INT64:
+      case MAG_DTYPE_I64:
         if (is_prod) launch_cu_scan<mag_i64_t, mag_i64_t, true>(cmd, stream);
         else launch_cu_scan<mag_i64_t, mag_i64_t, false>(cmd, stream);
         break;
@@ -2001,51 +2001,51 @@ namespace mag {
   static mag_status_t impl_cu_ext(mag_error_t *err, const mag_command_t &cmd, bool is_max, cudaStream_t stream) {
     mag_tensor_t *v = cmd.out[0];
     switch (v->meta.dtype) {
-      case MAG_DTYPE_FLOAT32:
+      case MAG_DTYPE_F32:
         if (is_max) launch_cu_ext<mag_f32_t, true>(cmd, stream);
         else launch_cu_ext<mag_f32_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_FLOAT16:
+      case MAG_DTYPE_F16:
         if (is_max) launch_cu_ext<half, true>(cmd, stream);
         else launch_cu_ext<half, false>(cmd, stream);
         break;
-      case MAG_DTYPE_BFLOAT16:
+      case MAG_DTYPE_BF16:
         if (is_max) launch_cu_ext<__nv_bfloat16, true>(cmd, stream);
         else launch_cu_ext<__nv_bfloat16, false>(cmd, stream);
         break;
-      case MAG_DTYPE_FLOAT8_E4M3FN:
+      case MAG_DTYPE_F8E4M3FN:
         if (is_max) launch_cu_ext<__nv_fp8_e4m3, true>(cmd, stream);
         else launch_cu_ext<__nv_fp8_e4m3, false>(cmd, stream);
         break;
-      case MAG_DTYPE_UINT8:
+      case MAG_DTYPE_U8:
         if (is_max) launch_cu_ext<mag_u8_t, true>(cmd, stream);
         else launch_cu_ext<mag_u8_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_INT8:
+      case MAG_DTYPE_I8:
         if (is_max) launch_cu_ext<mag_i8_t, true>(cmd, stream);
         else launch_cu_ext<mag_i8_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_UINT16:
+      case MAG_DTYPE_U16:
         if (is_max) launch_cu_ext<mag_u16_t, true>(cmd, stream);
         else launch_cu_ext<mag_u16_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_INT16:
+      case MAG_DTYPE_I16:
         if (is_max) launch_cu_ext<mag_i16_t, true>(cmd, stream);
         else launch_cu_ext<mag_i16_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_UINT32:
+      case MAG_DTYPE_U32:
         if (is_max) launch_cu_ext<mag_u32_t, true>(cmd, stream);
         else launch_cu_ext<mag_u32_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_INT32:
+      case MAG_DTYPE_I32:
         if (is_max) launch_cu_ext<mag_i32_t, true>(cmd, stream);
         else launch_cu_ext<mag_i32_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_UINT64:
+      case MAG_DTYPE_U64:
         if (is_max) launch_cu_ext<mag_u64_t, true>(cmd, stream);
         else launch_cu_ext<mag_u64_t, false>(cmd, stream);
         break;
-      case MAG_DTYPE_INT64:
+      case MAG_DTYPE_I64:
         if (is_max) launch_cu_ext<mag_i64_t, true>(cmd, stream);
         else launch_cu_ext<mag_i64_t, false>(cmd, stream);
         break;
@@ -2106,74 +2106,74 @@ namespace mag {
     unsigned block = 256;
     unsigned grid = static_cast<unsigned>((on + block - 1)/block);
     switch (r->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: repeat_kernel<mag_f32_t><<<grid, block, 0, stream>>>(
+      case MAG_DTYPE_F32: repeat_kernel<mag_f32_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_f32_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_f32_t *>(mag_tensor_data_ptr(x)),
         *plan, cr, cx
       ); break;
-      case MAG_DTYPE_FLOAT16: repeat_kernel<half><<<grid, block, 0, stream>>>(
+      case MAG_DTYPE_F16: repeat_kernel<half><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<half *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const half *>(mag_tensor_data_ptr(x)),
         *plan, cr, cx
       ); break;
-      case MAG_DTYPE_BFLOAT16: repeat_kernel<__nv_bfloat16><<<grid, block, 0, stream>>>(
+      case MAG_DTYPE_BF16: repeat_kernel<__nv_bfloat16><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<__nv_bfloat16 *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const __nv_bfloat16 *>(mag_tensor_data_ptr(x)),
         *plan, cr, cx
       ); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: repeat_kernel<__nv_fp8_e4m3><<<grid, block, 0, stream>>>(
+      case MAG_DTYPE_F8E4M3FN: repeat_kernel<__nv_fp8_e4m3><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<__nv_fp8_e4m3 *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const __nv_fp8_e4m3 *>(mag_tensor_data_ptr(x)),
         *plan, cr, cx
       ); break;
-      case MAG_DTYPE_BOOLEAN:
-      case MAG_DTYPE_UINT8: repeat_kernel<mag_u8_t><<<grid, block, 0, stream>>>(
+      case MAG_DTYPE_BOOL:
+      case MAG_DTYPE_U8: repeat_kernel<mag_u8_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_u8_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_u8_t *>(mag_tensor_data_ptr(x)),
         *plan, cr, cx
       ); break;
-      case MAG_DTYPE_INT8: repeat_kernel<mag_i8_t><<<grid, block, 0, stream>>>(
+      case MAG_DTYPE_I8: repeat_kernel<mag_i8_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_i8_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_i8_t *>(mag_tensor_data_ptr(x)),
         *plan, cr, cx
       ); break;
-      case MAG_DTYPE_UINT16: repeat_kernel<mag_u16_t><<<grid, block, 0, stream>>>(
+      case MAG_DTYPE_U16: repeat_kernel<mag_u16_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_u16_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_u16_t *>(mag_tensor_data_ptr(x)),
         *plan, cr, cx
       ); break;
-      case MAG_DTYPE_INT16: repeat_kernel<mag_i16_t><<<grid, block, 0, stream>>>(
+      case MAG_DTYPE_I16: repeat_kernel<mag_i16_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_i16_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_i16_t *>(mag_tensor_data_ptr(x)),
         *plan, cr, cx
       ); break;
-      case MAG_DTYPE_UINT32: repeat_kernel<mag_u32_t><<<grid, block, 0, stream>>>(
+      case MAG_DTYPE_U32: repeat_kernel<mag_u32_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_u32_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_u32_t *>(mag_tensor_data_ptr(x)),
         *plan, cr, cx
       ); break;
-      case MAG_DTYPE_INT32: repeat_kernel<mag_i32_t><<<grid, block, 0, stream>>>(
+      case MAG_DTYPE_I32: repeat_kernel<mag_i32_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_i32_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_i32_t *>(mag_tensor_data_ptr(x)),
         *plan, cr, cx
       ); break;
-      case MAG_DTYPE_UINT64: repeat_kernel<mag_u64_t><<<grid, block, 0, stream>>>(
+      case MAG_DTYPE_U64: repeat_kernel<mag_u64_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_u64_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_u64_t *>(mag_tensor_data_ptr(x)),
         *plan, cr, cx
       ); break;
-      case MAG_DTYPE_INT64: repeat_kernel<mag_i64_t><<<grid, block, 0, stream>>>(
+      case MAG_DTYPE_I64: repeat_kernel<mag_i64_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_i64_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_i64_t *>(mag_tensor_data_ptr(x)),
@@ -2405,18 +2405,18 @@ namespace mag {
   static mag_status_t launch_index_add(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     mag_tensor_t *self = cmd.out[0];
     switch (self->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_index_add_typed<mag_f32_t, false>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT16: launch_index_add_typed<half, false>(cmd, stream); break;
-      case MAG_DTYPE_BFLOAT16: launch_index_add_typed<__nv_bfloat16, false>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_index_add_typed<__nv_fp8_e4m3, false>(cmd, stream); break;
-      case MAG_DTYPE_UINT8: launch_index_add_typed<mag_u8_t, true>(cmd, stream); break;
-      case MAG_DTYPE_INT8: launch_index_add_typed<mag_i8_t, true>(cmd, stream); break;
-      case MAG_DTYPE_UINT16: launch_index_add_typed<mag_u16_t, true>(cmd, stream); break;
-      case MAG_DTYPE_INT16: launch_index_add_typed<mag_i16_t, true>(cmd, stream); break;
-      case MAG_DTYPE_UINT32: launch_index_add_typed<mag_u32_t, true>(cmd, stream); break;
-      case MAG_DTYPE_INT32: launch_index_add_typed<mag_i32_t, true>(cmd, stream); break;
-      case MAG_DTYPE_UINT64: launch_index_add_typed<mag_u64_t, true>(cmd, stream); break;
-      case MAG_DTYPE_INT64: launch_index_add_typed<mag_i64_t, true>(cmd, stream); break;
+      case MAG_DTYPE_F32: launch_index_add_typed<mag_f32_t, false>(cmd, stream); break;
+      case MAG_DTYPE_F16: launch_index_add_typed<half, false>(cmd, stream); break;
+      case MAG_DTYPE_BF16: launch_index_add_typed<__nv_bfloat16, false>(cmd, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_index_add_typed<__nv_fp8_e4m3, false>(cmd, stream); break;
+      case MAG_DTYPE_U8: launch_index_add_typed<mag_u8_t, true>(cmd, stream); break;
+      case MAG_DTYPE_I8: launch_index_add_typed<mag_i8_t, true>(cmd, stream); break;
+      case MAG_DTYPE_U16: launch_index_add_typed<mag_u16_t, true>(cmd, stream); break;
+      case MAG_DTYPE_I16: launch_index_add_typed<mag_i16_t, true>(cmd, stream); break;
+      case MAG_DTYPE_U32: launch_index_add_typed<mag_u32_t, true>(cmd, stream); break;
+      case MAG_DTYPE_I32: launch_index_add_typed<mag_i32_t, true>(cmd, stream); break;
+      case MAG_DTYPE_U64: launch_index_add_typed<mag_u64_t, true>(cmd, stream); break;
+      case MAG_DTYPE_I64: launch_index_add_typed<mag_i64_t, true>(cmd, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: index_add_: unsupported dtype: %s.", mag_type_trait(self->meta.dtype)->name);
     }
     return MAG_OK;
@@ -2482,19 +2482,19 @@ namespace mag {
   mag_status_t misc_op_scatter(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     mag_tensor_t *self = cmd.out[0];
     switch (self->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_scatter<mag_f32_t>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT16: launch_scatter<half>(cmd, stream); break;
-      case MAG_DTYPE_BFLOAT16: launch_scatter<__nv_bfloat16>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_scatter<__nv_fp8_e4m3>(cmd, stream); break;
-      case MAG_DTYPE_BOOLEAN:
-      case MAG_DTYPE_UINT8: launch_scatter<mag_u8_t>(cmd, stream); break;
-      case MAG_DTYPE_INT8: launch_scatter<mag_i8_t>(cmd, stream); break;
-      case MAG_DTYPE_UINT16: launch_scatter<mag_u16_t>(cmd, stream); break;
-      case MAG_DTYPE_INT16: launch_scatter<mag_i16_t>(cmd, stream); break;
-      case MAG_DTYPE_UINT32: launch_scatter<mag_u32_t>(cmd, stream); break;
-      case MAG_DTYPE_INT32: launch_scatter<mag_i32_t>(cmd, stream); break;
-      case MAG_DTYPE_UINT64: launch_scatter<mag_u64_t>(cmd, stream); break;
-      case MAG_DTYPE_INT64: launch_scatter<mag_i64_t>(cmd, stream); break;
+      case MAG_DTYPE_F32: launch_scatter<mag_f32_t>(cmd, stream); break;
+      case MAG_DTYPE_F16: launch_scatter<half>(cmd, stream); break;
+      case MAG_DTYPE_BF16: launch_scatter<__nv_bfloat16>(cmd, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_scatter<__nv_fp8_e4m3>(cmd, stream); break;
+      case MAG_DTYPE_BOOL:
+      case MAG_DTYPE_U8: launch_scatter<mag_u8_t>(cmd, stream); break;
+      case MAG_DTYPE_I8: launch_scatter<mag_i8_t>(cmd, stream); break;
+      case MAG_DTYPE_U16: launch_scatter<mag_u16_t>(cmd, stream); break;
+      case MAG_DTYPE_I16: launch_scatter<mag_i16_t>(cmd, stream); break;
+      case MAG_DTYPE_U32: launch_scatter<mag_u32_t>(cmd, stream); break;
+      case MAG_DTYPE_I32: launch_scatter<mag_i32_t>(cmd, stream); break;
+      case MAG_DTYPE_U64: launch_scatter<mag_u64_t>(cmd, stream); break;
+      case MAG_DTYPE_I64: launch_scatter<mag_i64_t>(cmd, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: scatter: unsupported dtype: %s.", mag_type_trait(self->meta.dtype)->name);
     }
     return MAG_OK;
@@ -2553,18 +2553,18 @@ namespace mag {
   mag_status_t misc_op_scatter_add(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     mag_tensor_t *self = cmd.out[0];
     switch (self->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_scatter_add_typed<mag_f32_t, false>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT16: launch_scatter_add_typed<half, false>(cmd, stream); break;
-      case MAG_DTYPE_BFLOAT16: launch_scatter_add_typed<__nv_bfloat16, false>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_scatter_add_typed<__nv_fp8_e4m3, false>(cmd, stream); break;
-      case MAG_DTYPE_UINT8: launch_scatter_add_typed<mag_u8_t, true>(cmd, stream); break;
-      case MAG_DTYPE_INT8: launch_scatter_add_typed<mag_i8_t, true>(cmd, stream); break;
-      case MAG_DTYPE_UINT16: launch_scatter_add_typed<mag_u16_t, true>(cmd, stream); break;
-      case MAG_DTYPE_INT16: launch_scatter_add_typed<mag_i16_t, true>(cmd, stream); break;
-      case MAG_DTYPE_UINT32: launch_scatter_add_typed<mag_u32_t, true>(cmd, stream); break;
-      case MAG_DTYPE_INT32: launch_scatter_add_typed<mag_i32_t, true>(cmd, stream); break;
-      case MAG_DTYPE_UINT64: launch_scatter_add_typed<mag_u64_t, true>(cmd, stream); break;
-      case MAG_DTYPE_INT64: launch_scatter_add_typed<mag_i64_t, true>(cmd, stream); break;
+      case MAG_DTYPE_F32: launch_scatter_add_typed<mag_f32_t, false>(cmd, stream); break;
+      case MAG_DTYPE_F16: launch_scatter_add_typed<half, false>(cmd, stream); break;
+      case MAG_DTYPE_BF16: launch_scatter_add_typed<__nv_bfloat16, false>(cmd, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_scatter_add_typed<__nv_fp8_e4m3, false>(cmd, stream); break;
+      case MAG_DTYPE_U8: launch_scatter_add_typed<mag_u8_t, true>(cmd, stream); break;
+      case MAG_DTYPE_I8: launch_scatter_add_typed<mag_i8_t, true>(cmd, stream); break;
+      case MAG_DTYPE_U16: launch_scatter_add_typed<mag_u16_t, true>(cmd, stream); break;
+      case MAG_DTYPE_I16: launch_scatter_add_typed<mag_i16_t, true>(cmd, stream); break;
+      case MAG_DTYPE_U32: launch_scatter_add_typed<mag_u32_t, true>(cmd, stream); break;
+      case MAG_DTYPE_I32: launch_scatter_add_typed<mag_i32_t, true>(cmd, stream); break;
+      case MAG_DTYPE_U64: launch_scatter_add_typed<mag_u64_t, true>(cmd, stream); break;
+      case MAG_DTYPE_I64: launch_scatter_add_typed<mag_i64_t, true>(cmd, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: scatter_add: unsupported dtype: %s.", mag_type_trait(self->meta.dtype)->name);
     }
     return MAG_OK;

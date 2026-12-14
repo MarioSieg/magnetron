@@ -398,8 +398,8 @@ mag_status_t mag_tensor_item(mag_error_t *err, mag_tensor_t *tensor, mag_scalar_
     mag_dtype_mask_t mask = mag_dtype_bit(dt);
     mag_scalar_t res;
     if (mask & MAG_DTYPE_MASK_FP) {
-      if (dt != MAG_DTYPE_FLOAT32) {
-        stat = mag_cast(err, &wide, scalar, MAG_DTYPE_FLOAT32);
+      if (dt != MAG_DTYPE_F32) {
+        stat = mag_cast(err, &wide, scalar, MAG_DTYPE_F32);
         if (mag_iserr(stat))
           goto cleanup;
       } else {
@@ -416,8 +416,8 @@ mag_status_t mag_tensor_item(mag_error_t *err, mag_tensor_t *tensor, mag_scalar_
       return MAG_OK;
     }
     if (mask & MAG_DTYPE_MASK_SINT) {
-      if (dt != MAG_DTYPE_INT64) {
-        stat = mag_cast(err, &wide, scalar, MAG_DTYPE_INT64);
+      if (dt != MAG_DTYPE_I64) {
+        stat = mag_cast(err, &wide, scalar, MAG_DTYPE_I64);
         if (mag_iserr(stat))
           goto cleanup;
       } else {
@@ -433,9 +433,9 @@ mag_status_t mag_tensor_item(mag_error_t *err, mag_tensor_t *tensor, mag_scalar_
       *out_value = res;
       return MAG_OK;
     }
-    if ((mask & MAG_DTYPE_MASK_UINT) || dt == MAG_DTYPE_BOOLEAN) {
-      if (dt != MAG_DTYPE_UINT64) {
-        stat = mag_cast(err, &wide, scalar, MAG_DTYPE_UINT64);
+    if ((mask & MAG_DTYPE_MASK_UINT) || dt == MAG_DTYPE_BOOL) {
+      if (dt != MAG_DTYPE_U64) {
+        stat = mag_cast(err, &wide, scalar, MAG_DTYPE_U64);
         if (mag_iserr(stat))
           goto cleanup;
       } else {

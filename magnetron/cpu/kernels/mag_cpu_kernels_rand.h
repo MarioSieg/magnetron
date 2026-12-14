@@ -170,7 +170,7 @@ MAG_DTYPES_FLOAT(mag_gen_stub_fill_rand_fp_simd_only, normal)
 
 #undef mag_gen_stub_fill_rand_fp_simd_only
 
-static MAG_HOTPROC mag_status_t mag_fill_rand_bernoulli_bool(mag_error_t *err, const mag_kernel_payload_t *payload) {
+static MAG_HOTPROC mag_status_t mag_fill_rand_bernoulli_u8(mag_error_t *err, const mag_kernel_payload_t *payload) {
   (void)err;
   mag_tensor_t *r = payload->cmd->out[0];
   mag_f32_t p = (mag_f32_t)payload->cmd->params->bernoulli.p;
@@ -262,7 +262,7 @@ static mag_i32_t mag_discrete_sample_pair_cmp(const void *a, const void *b) {
     (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
     const mag_tensor_t *x = payload->cmd->in[0]; \
-    mag_assert2(r->meta.dtype == MAG_DTYPE_INT64); \
+    mag_assert2(r->meta.dtype == MAG_DTYPE_I64); \
     mag_i64_t *br = (mag_i64_t *)mag_tensor_data_ptr_mut(r); \
     const mag_T(TF) *bx = (const mag_T(TF) *)mag_tensor_data_ptr(x); \
     mag_i64_t num_samples = payload->cmd->params->multinomial.samples; \

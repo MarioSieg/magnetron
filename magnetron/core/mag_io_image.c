@@ -66,7 +66,7 @@ mag_status_t mag_load_image(mag_error_t *err, mag_tensor_t **out, mag_context_t 
     h = (mag_i32_t)target_h;
   }
 
-  stat = mag_empty(err, &tensor, ctx, MAG_DTYPE_UINT8, 3, (mag_i64_t[3]){c, h, w}, mag_device(CPU, 0));
+  stat = mag_empty(err, &tensor, ctx, MAG_DTYPE_U8, 3, (mag_i64_t[3]){c, h, w}, mag_device(CPU, 0));
   if (mag_iserr(stat))
     goto cleanup;
 
@@ -104,7 +104,7 @@ mag_status_t mag_save_image(mag_error_t *err, mag_tensor_t *tensor, const char *
     return mag_set_error(err, MAG_ERR_PARAM, "save_image: tensor must not be NULL.");
   if (mag_unlikely(file == NULL))
     return mag_set_error(err, MAG_ERR_PARAM, "save_image: file path must not be NULL.");
-  if (mag_unlikely(tensor->meta.dtype != MAG_DTYPE_UINT8))
+  if (mag_unlikely(tensor->meta.dtype != MAG_DTYPE_U8))
     return mag_set_error(err, MAG_ERR_PARAM, "save_image: requires a u8 tensor, but got %s.", mag_type_trait(tensor->meta.dtype)->name);
   if (mag_unlikely(tensor->meta.coords.rank != 3))
     return mag_set_error(err, MAG_ERR_PARAM, "save_image: requires a 3D tensor of shape (channels, height, width), but got rank %" PRIi64 ".", tensor->meta.coords.rank);

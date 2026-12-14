@@ -695,23 +695,23 @@ static void mag_fmt_indent(mag_tensor_format_context_t *fmt, mag_i32_t depth) {
 static char *mag_fmt_scalar(char (*fmt)[MAG_FMT_BUF_MAX], const void *buf, mag_i64_t i, mag_dtype_t type) {
   mag_i64_t nb = (mag_i64_t)mag_type_trait(type)->size;
   const void *val = (const mag_u8_t *)buf + i*nb; /* Pointer to the value */
-  if (type == MAG_DTYPE_BOOLEAN) {
+  if (type == MAG_DTYPE_BOOL) {
     mag_i32_t n = snprintf(*fmt, sizeof(*fmt), "%s", *(const mag_u8_t *)val ? "True" : "False");
     return *fmt + n;
   }
   switch (type) {
-    case MAG_DTYPE_FLOAT32: return mag_fmt_e11m52(*fmt, *(const mag_f32_t *)val, MAG_FMT_G5);
-    case MAG_DTYPE_FLOAT16: return mag_fmt_e11m52(*fmt, mag_f16_to_f32_soft_fp(*(const mag_f16_t *)val), MAG_FMT_G5);
-    case MAG_DTYPE_BFLOAT16: return mag_fmt_e11m52(*fmt, mag_bf16_to_f32_soft_fp(*(const mag_bf16_t *)val), MAG_FMT_G5);
-    case MAG_DTYPE_FLOAT8_E4M3FN: return mag_fmt_e11m52(*fmt, mag_f8e4m3fn_to_f32_soft_fp(*(const mag_f8e4m3fn_t *)val), MAG_FMT_G5);
-    case MAG_DTYPE_UINT8: return mag_fmt_uint64(*fmt, *(const mag_u8_t *)val);
-    case MAG_DTYPE_INT8: return mag_fmt_int64(*fmt, *(const mag_i8_t *)val);
-    case MAG_DTYPE_UINT16: return mag_fmt_uint64(*fmt, *(const mag_u16_t *)val);
-    case MAG_DTYPE_INT16: return mag_fmt_int64(*fmt, *(const mag_i16_t *)val);
-    case MAG_DTYPE_UINT32: return mag_fmt_uint64(*fmt, *(const mag_u32_t *)val);
-    case MAG_DTYPE_INT32: return mag_fmt_int64(*fmt, *(const mag_i32_t *)val);
-    case MAG_DTYPE_UINT64: return mag_fmt_uint64(*fmt, *(const mag_u64_t *)val);
-    case MAG_DTYPE_INT64: return mag_fmt_int64(*fmt, *(const mag_i64_t *)val);
+    case MAG_DTYPE_F32: return mag_fmt_e11m52(*fmt, *(const mag_f32_t *)val, MAG_FMT_G5);
+    case MAG_DTYPE_F16: return mag_fmt_e11m52(*fmt, mag_f16_to_f32_soft_fp(*(const mag_f16_t *)val), MAG_FMT_G5);
+    case MAG_DTYPE_BF16: return mag_fmt_e11m52(*fmt, mag_bf16_to_f32_soft_fp(*(const mag_bf16_t *)val), MAG_FMT_G5);
+    case MAG_DTYPE_F8E4M3FN: return mag_fmt_e11m52(*fmt, mag_f8e4m3fn_to_f32_soft_fp(*(const mag_f8e4m3fn_t *)val), MAG_FMT_G5);
+    case MAG_DTYPE_U8: return mag_fmt_uint64(*fmt, *(const mag_u8_t *)val);
+    case MAG_DTYPE_I8: return mag_fmt_int64(*fmt, *(const mag_i8_t *)val);
+    case MAG_DTYPE_U16: return mag_fmt_uint64(*fmt, *(const mag_u16_t *)val);
+    case MAG_DTYPE_I16: return mag_fmt_int64(*fmt, *(const mag_i16_t *)val);
+    case MAG_DTYPE_U32: return mag_fmt_uint64(*fmt, *(const mag_u32_t *)val);
+    case MAG_DTYPE_I32: return mag_fmt_int64(*fmt, *(const mag_i32_t *)val);
+    case MAG_DTYPE_U64: return mag_fmt_uint64(*fmt, *(const mag_u64_t *)val);
+    case MAG_DTYPE_I64: return mag_fmt_int64(*fmt, *(const mag_i64_t *)val);
     default: mag_panic("fmt: unknown dtype %d.", type);
   }
 }
@@ -721,10 +721,10 @@ static mag_f64_t mag_tensor_scalar_f64(const void *buf, mag_i64_t i, mag_dtype_t
   mag_i64_t nb = (mag_i64_t)mag_type_trait(type)->size;
   const void *val = (const mag_u8_t *)buf + i*nb;
   switch (type) {
-    case MAG_DTYPE_FLOAT32: return *(const mag_f32_t *)val;
-    case MAG_DTYPE_FLOAT16: return mag_f16_to_f32_soft_fp(*(const mag_f16_t *)val);
-    case MAG_DTYPE_BFLOAT16: return mag_bf16_to_f32_soft_fp(*(const mag_bf16_t *)val);
-    case MAG_DTYPE_FLOAT8_E4M3FN: return mag_f8e4m3fn_to_f32_soft_fp(*(const mag_f8e4m3fn_t *)val);
+    case MAG_DTYPE_F32: return *(const mag_f32_t *)val;
+    case MAG_DTYPE_F16: return mag_f16_to_f32_soft_fp(*(const mag_f16_t *)val);
+    case MAG_DTYPE_BF16: return mag_bf16_to_f32_soft_fp(*(const mag_bf16_t *)val);
+    case MAG_DTYPE_F8E4M3FN: return mag_f8e4m3fn_to_f32_soft_fp(*(const mag_f8e4m3fn_t *)val);
     default: return 0.0;
   }
 }

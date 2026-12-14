@@ -994,7 +994,7 @@ static MAG_HOTPROC mag_status_t mag_conv_accel_transpose(mag_error_t *err, const
 }
 
 static MAG_AINLINE bool mag_conv_use_accel(mag_dtype_t dtype, mag_i64_t M, mag_i64_t N, mag_i64_t K, mag_i64_t batch) {
-  if (dtype != MAG_DTYPE_FLOAT32 || !mag_accel_sgemm_available()) return false;
+  if (dtype != MAG_DTYPE_F32 || !mag_accel_sgemm_available()) return false;
   return 2.0*(mag_f64_t)M*(mag_f64_t)N*(mag_f64_t)K*(mag_f64_t)batch >= (mag_f64_t)MAG_CONV_ACCEL_MIN_FLOPS;
 }
 

@@ -748,7 +748,7 @@ namespace mag {
   }
 
   bool gemm_supported(const gemm_desc &d) noexcept {
-    if (d.dtype != MAG_DTYPE_FLOAT32 && d.dtype != MAG_DTYPE_FLOAT16 && d.dtype != MAG_DTYPE_BFLOAT16) return false;
+    if (d.dtype != MAG_DTYPE_F32 && d.dtype != MAG_DTYPE_F16 && d.dtype != MAG_DTYPE_BF16) return false;
     if (!d.a || !d.b || !d.c) return false;
     if (d.M < 0 || d.N < 0 || d.K < 0 || d.batch < 0 || d.k_batch < 1) return false;
     if (d.M > MAG_I32_MAX || d.N > MAG_I32_MAX || d.K > MAG_I32_MAX || d.batch > MAG_I32_MAX || d.k_batch > MAG_I32_MAX) return false;
@@ -786,9 +786,9 @@ namespace mag {
         static_cast<long long>(d.batch), static_cast<long long>(d.k_batch));
     if (d.M == 0 || d.N == 0 || d.batch == 0) return MAG_OK;
     switch (d.dtype) {
-      case MAG_DTYPE_FLOAT32: return gemm_dtype<mag_f32_t>(err, dev, d, stream);
-      case MAG_DTYPE_FLOAT16: return gemm_dtype<half>(err, dev, d, stream);
-      case MAG_DTYPE_BFLOAT16: return gemm_dtype<__nv_bfloat16>(err, dev, d, stream);
+      case MAG_DTYPE_F32: return gemm_dtype<mag_f32_t>(err, dev, d, stream);
+      case MAG_DTYPE_F16: return gemm_dtype<half>(err, dev, d, stream);
+      case MAG_DTYPE_BF16: return gemm_dtype<__nv_bfloat16>(err, dev, d, stream);
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: gemm: unsupported dtype %s.", mag_type_trait(d.dtype)->name);
     }
   }
@@ -1334,9 +1334,9 @@ namespace mag {
   static mag_status_t launch_matmul_fp8(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     mag_tensor_t *r = cmd.out[0];
     mag_tensor_t *xf = nullptr, *yf = nullptr, *rf = nullptr;
-    mag_status_t st = mag_cast(err, &xf, cmd.in[0], MAG_DTYPE_FLOAT32);
-    if (mag_isok(st)) st = mag_cast(err, &yf, cmd.in[1], MAG_DTYPE_FLOAT32);
-    if (mag_isok(st)) st = mag_empty(err, &rf, r->ctx, MAG_DTYPE_FLOAT32, r->meta.coords.rank, r->meta.coords.shape, mag_tensor_device_id(r));
+    mag_status_t st = mag_cast(err, &xf, cmd.in[0], MAG_DTYPE_F32);
+    if (mag_isok(st)) st = mag_cast(err, &yf, cmd.in[1], MAG_DTYPE_F32);
+    if (mag_isok(st)) st = mag_empty(err, &rf, r->ctx, MAG_DTYPE_F32, r->meta.coords.rank, r->meta.coords.shape, mag_tensor_device_id(r));
     if (mag_isok(st)) {
       mag_tensor_t *mm_in[2] = {xf, yf};
       mag_tensor_t *mm_out[1] = {rf};
@@ -1362,10 +1362,10 @@ namespace mag {
   mag_status_t misc_op_matmul(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     const mag_tensor_t *x = cmd.in[0];
     switch (x->meta.dtype) {
-      case MAG_DTYPE_FLOAT8_E4M3FN: return launch_matmul_fp8(err, cmd, stream);
-      case MAG_DTYPE_FLOAT32: return launch_matmul<mag_f32_t>(err, cmd, stream);
-      case MAG_DTYPE_FLOAT16: return launch_matmul<half>(err, cmd, stream);
-      case MAG_DTYPE_BFLOAT16: return launch_matmul<__nv_bfloat16>(err, cmd, stream);
+      case MAG_DTYPE_F8E4M3FN: return launch_matmul_fp8(err, cmd, stream);
+      case MAG_DTYPE_F32: return launch_matmul<mag_f32_t>(err, cmd, stream);
+      case MAG_DTYPE_F16: return launch_matmul<half>(err, cmd, stream);
+      case MAG_DTYPE_BF16: return launch_matmul<__nv_bfloat16>(err, cmd, stream);
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: matmul: unsupported dtype %s.", mag_type_trait(x->meta.dtype)->name);
     }
   }

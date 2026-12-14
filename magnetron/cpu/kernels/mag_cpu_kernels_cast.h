@@ -137,12 +137,12 @@ MAG_DTYPES_FLOAT_LP(mag_gen_vcast_via_f32_all)
 
 /* cast table [src][dst] -> mag_vcast_<src>_to_<dst> */
 #define mag_cast_cell_(TDst, TSrc) [mag_dt(enum, TDst)] = mag_vcast_##TSrc##_to_##TDst,
-#define mag_cast_row_(TSrc) { MAG_DTYPES_FLOAT_2(mag_cast_cell_, TSrc) [MAG_DTYPE_BOOLEAN] = mag_vcast_##TSrc##_to_bool, MAG_DTYPES_INT_2(mag_cast_cell_, TSrc) }
+#define mag_cast_row_(TSrc) { MAG_DTYPES_FLOAT_2(mag_cast_cell_, TSrc) [MAG_DTYPE_BOOL] = mag_vcast_##TSrc##_to_bool, MAG_DTYPES_INT_2(mag_cast_cell_, TSrc) }
 #define mag_cast_row_dt_(TF) [mag_dt(enum, TF)] = mag_cast_row_(TF),
 
 static mag_vcast_fn_t *const mag_cast_table_2D[MAG_DTYPE__NUM][MAG_DTYPE__NUM] = {
   MAG_DTYPES_FLOAT(mag_cast_row_dt_)
-  [MAG_DTYPE_BOOLEAN] = mag_cast_row_(u8), /* bool is stored as u8 */
+  [MAG_DTYPE_BOOL] = mag_cast_row_(u8), /* bool is stored as u8 */
   MAG_DTYPES_INT(mag_cast_row_dt_)
 };
 

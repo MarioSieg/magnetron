@@ -39,7 +39,7 @@ TEST(context, simple_init) {
         nullptr,
         &random,
         ctx,
-        MAG_DTYPE_FLOAT8_E4M3FN, // float8 datatype
+        MAG_DTYPE_F8E4M3FN, // float8 datatype
         2, // rank=2
         shape, // shape=2x2 matrix
         mag_scalar_from_float64(-1.0), // sample from uniform from -1

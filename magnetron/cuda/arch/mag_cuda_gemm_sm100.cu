@@ -449,7 +449,7 @@ namespace mag::MAG_CUDA_ARCH_NS {
     bool arch_ok = cc == 1000;
 #endif
     if (!arch_ok) return false;
-    if (d.dtype != MAG_DTYPE_BFLOAT16 && d.dtype != MAG_DTYPE_FLOAT16) return false;
+    if (d.dtype != MAG_DTYPE_BF16 && d.dtype != MAG_DTYPE_F16) return false;
     if (!d.a || !d.b || !d.c) return false;
     if (d.M < 1 || d.N < 1 || d.K < 1 || d.batch < 1 || d.k_batch < 1) return false;
     if (d.M > MAG_I32_MAX || d.N > MAG_I32_MAX || d.K > MAG_I32_MAX || d.batch > MAG_I32_MAX || d.k_batch > MAG_I32_MAX) return false;
@@ -467,8 +467,8 @@ namespace mag::MAG_CUDA_ARCH_NS {
 
   mag_status_t gemm(mag_error_t *err, const gemm_desc &d, cudaStream_t stream, mag_u32_t num_sms) {
     switch (d.dtype) {
-      case MAG_DTYPE_BFLOAT16: return launch_dtype<__nv_bfloat16>(err, d, stream, num_sms);
-      case MAG_DTYPE_FLOAT16: return launch_dtype<half>(err, d, stream, num_sms);
+      case MAG_DTYPE_BF16: return launch_dtype<__nv_bfloat16>(err, d, stream, num_sms);
+      case MAG_DTYPE_F16: return launch_dtype<half>(err, d, stream, num_sms);
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: tcgen05 gemm: unsupported dtype %s.", mag_type_trait(d.dtype)->name);
     }
   }

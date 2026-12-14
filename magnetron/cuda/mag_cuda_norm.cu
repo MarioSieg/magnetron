@@ -126,10 +126,10 @@ namespace mag {
 
   mag_status_t norm_op_rms_norm(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     switch (cmd.out[0]->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: return rms_norm_typed<mag_f32_t>(err, cmd, stream);
-      case MAG_DTYPE_FLOAT16: return rms_norm_typed<half>(err, cmd, stream);
-      case MAG_DTYPE_BFLOAT16: return rms_norm_typed<__nv_bfloat16>(err, cmd, stream);
-      case MAG_DTYPE_FLOAT8_E4M3FN: return rms_norm_typed<__nv_fp8_e4m3>(err, cmd, stream);
+      case MAG_DTYPE_F32: return rms_norm_typed<mag_f32_t>(err, cmd, stream);
+      case MAG_DTYPE_F16: return rms_norm_typed<half>(err, cmd, stream);
+      case MAG_DTYPE_BF16: return rms_norm_typed<__nv_bfloat16>(err, cmd, stream);
+      case MAG_DTYPE_F8E4M3FN: return rms_norm_typed<__nv_fp8_e4m3>(err, cmd, stream);
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: rms_norm: unsupported dtype %s.", mag_type_trait(cmd.out[0]->meta.dtype)->name);
     }
   }

@@ -182,10 +182,10 @@ namespace mag {
   static mag_status_t interp_weighted_dispatch(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream, bool transposed) {
     const mag_tensor_t *x = cmd.in[0];
     switch (x->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: return launch_interp_weighted<mag_f32_t>(err, cmd, stream, transposed);
-      case MAG_DTYPE_FLOAT16: return launch_interp_weighted<half>(err, cmd, stream, transposed);
-      case MAG_DTYPE_BFLOAT16: return launch_interp_weighted<__nv_bfloat16>(err, cmd, stream, transposed);
-      case MAG_DTYPE_FLOAT8_E4M3FN: return launch_interp_weighted<__nv_fp8_e4m3>(err, cmd, stream, transposed);
+      case MAG_DTYPE_F32: return launch_interp_weighted<mag_f32_t>(err, cmd, stream, transposed);
+      case MAG_DTYPE_F16: return launch_interp_weighted<half>(err, cmd, stream, transposed);
+      case MAG_DTYPE_BF16: return launch_interp_weighted<__nv_bfloat16>(err, cmd, stream, transposed);
+      case MAG_DTYPE_F8E4M3FN: return launch_interp_weighted<__nv_fp8_e4m3>(err, cmd, stream, transposed);
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: interpolate: unsupported dtype: %s.", mag_type_trait(x->meta.dtype)->name);
     }
   }

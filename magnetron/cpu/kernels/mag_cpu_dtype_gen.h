@@ -40,7 +40,6 @@
 
 #define mag_dt(field, TF) mag_dt_##field##_##TF
 #define mag_T(TF) mag_##TF##_t
-#define mag__Bool_t mag_bool_t
 #define mag_f32_to_f32(x) (x)
 #define mag_dt_call(GEN, ...) GEN(__VA_ARGS__)
 
@@ -52,19 +51,19 @@
 #define MAG_DEF_FLOAT_LP_FN1(name) MAG_DTYPES_FLOAT_LP(mag_lp_fn1_, name)
 #define MAG_DEF_FLOAT_LP_FN2(name) MAG_DTYPES_FLOAT_LP(mag_lp_fn2_, name)
 
-#define mag_dt_enum_f32 MAG_DTYPE_FLOAT32
-#define mag_dt_enum_f16 MAG_DTYPE_FLOAT16
-#define mag_dt_enum_bf16 MAG_DTYPE_BFLOAT16
-#define mag_dt_enum_f8e4m3fn MAG_DTYPE_FLOAT8_E4M3FN
-#define mag_dt_enum_bool MAG_DTYPE_BOOLEAN
-#define mag_dt_enum_u8 MAG_DTYPE_UINT8
-#define mag_dt_enum_i8 MAG_DTYPE_INT8
-#define mag_dt_enum_u16 MAG_DTYPE_UINT16
-#define mag_dt_enum_i16 MAG_DTYPE_INT16
-#define mag_dt_enum_u32 MAG_DTYPE_UINT32
-#define mag_dt_enum_i32 MAG_DTYPE_INT32
-#define mag_dt_enum_u64 MAG_DTYPE_UINT64
-#define mag_dt_enum_i64 MAG_DTYPE_INT64
+#define mag_dt_enum_f32 MAG_DTYPE_F32
+#define mag_dt_enum_f16 MAG_DTYPE_F16
+#define mag_dt_enum_bf16 MAG_DTYPE_BF16
+#define mag_dt_enum_f8e4m3fn MAG_DTYPE_F8E4M3FN
+#define mag_dt_enum_bool MAG_DTYPE_BOOL
+#define mag_dt_enum_u8 MAG_DTYPE_U8
+#define mag_dt_enum_i8 MAG_DTYPE_I8
+#define mag_dt_enum_u16 MAG_DTYPE_U16
+#define mag_dt_enum_i16 MAG_DTYPE_I16
+#define mag_dt_enum_u32 MAG_DTYPE_U32
+#define mag_dt_enum_i32 MAG_DTYPE_I32
+#define mag_dt_enum_u64 MAG_DTYPE_U64
+#define mag_dt_enum_i64 MAG_DTYPE_I64
 
 #define mag_dt_zero_f32 0.f
 #define mag_dt_zero_f16 MAG_F16_ZERO
@@ -154,11 +153,10 @@
 #define mag_lut_same_(TF, fn) [mag_dt(enum, TF)] = &fn,
 #define MAG_LUT_FLOAT(fn) MAG_DTYPES_FLOAT(mag_lut_entry_, fn)
 #define MAG_LUT_INT(fn) MAG_DTYPES_INT(mag_lut_entry_, fn)
-#define MAG_LUT_BOOL(fn) [MAG_DTYPE_BOOLEAN] = &fn##_bool,
-#define MAG_LUT_BOOL_AS_UINT8(fn) [MAG_DTYPE_BOOLEAN] = &fn##_u8, /* bool is stored as u8 */
+#define MAG_LUT_BOOL(fn) [MAG_DTYPE_BOOL] = &fn##_u8, /* bool is stored as u8 */
 #define MAG_LUT_NUMERIC(fn) MAG_LUT_FLOAT(fn) MAG_LUT_INT(fn) /* every dtype but bool */
-#define MAG_LUT_ALL(fn) MAG_LUT_FLOAT(fn) MAG_LUT_BOOL_AS_UINT8(fn) MAG_LUT_INT(fn)
+#define MAG_LUT_ALL(fn) MAG_LUT_FLOAT(fn) MAG_LUT_BOOL(fn) MAG_LUT_INT(fn)
 #define MAG_LUT_FLOAT_SAME(fn) MAG_DTYPES_FLOAT(mag_lut_same_, fn) /* one kernel for every float dtype */
-#define MAG_LUT_ALL_SAME(fn) MAG_DTYPES_FLOAT(mag_lut_same_, fn) [MAG_DTYPE_BOOLEAN] = &fn, MAG_DTYPES_INT(mag_lut_same_, fn)
+#define MAG_LUT_ALL_SAME(fn) MAG_DTYPES_FLOAT(mag_lut_same_, fn) [MAG_DTYPE_BOOL] = &fn, MAG_DTYPES_INT(mag_lut_same_, fn)
 
 #endif

@@ -14,7 +14,7 @@
     const mag_tensor_t *x = payload->cmd->in[0]; \
     const mag_tensor_t *w = payload->cmd->num_in > 1 ? payload->cmd->in[1] : NULL; \
     mag_tensor_t *r = payload->cmd->out[0]; \
-    mag_assert2(x->meta.dtype == MAG_DTYPE_INT64); \
+    mag_assert2(x->meta.dtype == MAG_DTYPE_I64); \
     mag_assert2(x->meta.coords.rank == 1 && r->meta.coords.rank == 1); \
     mag_assert2(!w || (w->meta.coords.rank == 1 && w->meta.numel == x->meta.numel && w->meta.dtype == r->meta.dtype)); \
     mag_assert2(mag_tensor_is_contiguous(r)); \
@@ -102,7 +102,7 @@ MAG_DTYPES_FLOAT_CVT(mag_gen_stub_bincount)
     (void)err; \
     const mag_tensor_t *x = payload->cmd->in[0]; \
     mag_tensor_t *r = payload->cmd->out[0]; \
-    mag_assert2(r->meta.dtype == MAG_DTYPE_INT64 && mag_tensor_is_contiguous(r)); \
+    mag_assert2(r->meta.dtype == MAG_DTYPE_I64 && mag_tensor_is_contiguous(r)); \
     const mag_T(TF) *bx = (const mag_T(TF) *)mag_tensor_data_ptr(x); \
     mag_i64_t *br = (mag_i64_t *)mag_tensor_data_ptr_mut(r); \
     const mag_i64_t total = x->meta.numel; \

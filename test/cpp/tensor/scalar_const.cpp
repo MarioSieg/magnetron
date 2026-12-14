@@ -35,10 +35,10 @@ namespace {
 
 TEST(scalar_const, identical_constants_are_shared) {
   ctx_guard g;
-  mag_tensor_t *a = make_const(g.ctx, MAG_DTYPE_FLOAT32, mag_scalar_from_float64(0.5));
-  mag_tensor_t *b = make_const(g.ctx, MAG_DTYPE_FLOAT32, mag_scalar_from_float64(0.5));
-  mag_tensor_t *other_value = make_const(g.ctx, MAG_DTYPE_FLOAT32, mag_scalar_from_float64(0.25));
-  mag_tensor_t *other_dtype = make_const(g.ctx, MAG_DTYPE_BFLOAT16, mag_scalar_from_float64(0.5));
+  mag_tensor_t *a = make_const(g.ctx, MAG_DTYPE_F32, mag_scalar_from_float64(0.5));
+  mag_tensor_t *b = make_const(g.ctx, MAG_DTYPE_F32, mag_scalar_from_float64(0.5));
+  mag_tensor_t *other_value = make_const(g.ctx, MAG_DTYPE_F32, mag_scalar_from_float64(0.25));
+  mag_tensor_t *other_dtype = make_const(g.ctx, MAG_DTYPE_BF16, mag_scalar_from_float64(0.5));
   EXPECT_EQ(a, b);
   EXPECT_NE(a, other_value);
   EXPECT_NE(a, other_dtype);
@@ -52,8 +52,8 @@ TEST(scalar_const, same_bits_other_scalar_type_is_another_constant) {
   ctx_guard g;
   mag_scalar_t f = mag_scalar_from_float64(1.0);
   mag_scalar_t i = mag_scalar_from_int64(f.value.int64); /* Bit pattern of 1.0 as an integer */
-  mag_tensor_t *a = make_const(g.ctx, MAG_DTYPE_FLOAT32, f);
-  mag_tensor_t *b = make_const(g.ctx, MAG_DTYPE_FLOAT32, i);
+  mag_tensor_t *a = make_const(g.ctx, MAG_DTYPE_F32, f);
+  mag_tensor_t *b = make_const(g.ctx, MAG_DTYPE_F32, i);
   EXPECT_NE(a, b);
   EXPECT_EQ(1.0, item(a));
   EXPECT_EQ(static_cast<double>(static_cast<float>(f.value.int64)), item(b));
@@ -63,9 +63,9 @@ TEST(scalar_const, same_bits_other_scalar_type_is_another_constant) {
 
 TEST(scalar_const, constants_are_immutable) {
   ctx_guard g;
-  mag_tensor_t *c = make_const(g.ctx, MAG_DTYPE_FLOAT32, mag_scalar_from_float64(2.0));
+  mag_tensor_t *c = make_const(g.ctx, MAG_DTYPE_F32, mag_scalar_from_float64(2.0));
   mag_tensor_t *x = nullptr;
-  ASSERT_EQ(MAG_OK, mag_scalar(nullptr, &x, g.ctx, MAG_DTYPE_FLOAT32, mag_scalar_from_float64(3.0), mag_device(CPU, 0)));
+  ASSERT_EQ(MAG_OK, mag_scalar(nullptr, &x, g.ctx, MAG_DTYPE_F32, mag_scalar_from_float64(3.0), mag_device(CPU, 0)));
   mag_error_t err {};
   EXPECT_NE(MAG_OK, mag_fill_(&err, c, mag_scalar_from_float64(7.0)));
   mag_tensor_t *out = nullptr;
@@ -82,16 +82,16 @@ TEST(scalar_const, overflow_keeps_handed_out_tensors_valid) {
   ctx_guard g;
   std::vector<mag_tensor_t *> held;
   for (int i=0; i < 3000; ++i) /* More than the cache holds: it is flushed several times */
-    held.push_back(make_const(g.ctx, MAG_DTYPE_INT64, mag_scalar_from_int64(i)));
+    held.push_back(make_const(g.ctx, MAG_DTYPE_I64, mag_scalar_from_int64(i)));
   for (int i=0; i < 3000; ++i) EXPECT_EQ(static_cast<double>(i), item(held[i]));
   for (mag_tensor_t *t : held) mag_tensor_decref(t);
 }
 
 TEST(scalar_const, cached_constants_are_not_counted_as_alive) {
   ctx_guard g;
-  mag_tensor_t *c = make_const(g.ctx, MAG_DTYPE_FLOAT32, mag_scalar_from_float64(1.0));
+  mag_tensor_t *c = make_const(g.ctx, MAG_DTYPE_F32, mag_scalar_from_float64(1.0));
   mag_tensor_t *user = nullptr;
-  ASSERT_EQ(MAG_OK, mag_scalar(nullptr, &user, g.ctx, MAG_DTYPE_FLOAT32, mag_scalar_from_float64(1.0), mag_device(CPU, 0)));
+  ASSERT_EQ(MAG_OK, mag_scalar(nullptr, &user, g.ctx, MAG_DTYPE_F32, mag_scalar_from_float64(1.0), mag_device(CPU, 0)));
   mag_tensor_decref(c); /* Only the cache holds the constant now */
   EXPECT_TRUE(mag_ctx_tensors_alive(g.ctx)); /* A user tensor keeps the context busy */
   mag_tensor_decref(user);

@@ -85,11 +85,11 @@ TEST(snapshot, write_read_roundtrip) {
     for (auto &&b : blobs) {
         auto numel = static_cast<int64_t>(b.data.size());
         mag_tensor_t *t = nullptr;
-        ASSERT_EQ(mag_snapshot_stream_reader_borrow_tensor(&err, &t, reader, b.offset, b.numbytes(), MAG_DTYPE_FLOAT32, 1, &numel), MAG_OK) << err.message;
+        ASSERT_EQ(mag_snapshot_stream_reader_borrow_tensor(&err, &t, reader, b.offset, b.numbytes(), MAG_DTYPE_F32, 1, &numel), MAG_OK) << err.message;
         ASSERT_NE(t, nullptr);
         test::scope_guard drop {[&] { mag_rc_decref(t); }};
         ASSERT_EQ(mag_tensor_numel(t), numel);
-        ASSERT_EQ(mag_tensor_type(t), MAG_DTYPE_FLOAT32);
+        ASSERT_EQ(mag_tensor_type(t), MAG_DTYPE_F32);
         ASSERT_TRUE(mag_tensor_is_contiguous(t));
         ASSERT_EQ(std::memcmp(reinterpret_cast<const void *>(mag_tensor_data_ptr(t)), b.data.data(), b.numbytes()), 0);
         ASSERT_EQ(mag_tensor_data_ptr(t) % MAG_SNAP_TENSOR_BLOB_ALIGN, 0); /* Page aligned, so O_DIRECT and GDS can start here */
@@ -108,8 +108,8 @@ TEST(snapshot, borrowing_is_zero_copy_and_outlives_the_reader) {
     int64_t numel = 16;
     mag_tensor_t *a = nullptr;
     mag_tensor_t *b = nullptr;
-    ASSERT_EQ(mag_snapshot_stream_reader_borrow_tensor(&err, &a, reader, blobs[0].offset, blobs[0].numbytes(), MAG_DTYPE_FLOAT32, 1, &numel), MAG_OK) << err.message;
-    ASSERT_EQ(mag_snapshot_stream_reader_borrow_tensor(&err, &b, reader, blobs[0].offset, blobs[0].numbytes(), MAG_DTYPE_FLOAT32, 1, &numel), MAG_OK) << err.message;
+    ASSERT_EQ(mag_snapshot_stream_reader_borrow_tensor(&err, &a, reader, blobs[0].offset, blobs[0].numbytes(), MAG_DTYPE_F32, 1, &numel), MAG_OK) << err.message;
+    ASSERT_EQ(mag_snapshot_stream_reader_borrow_tensor(&err, &b, reader, blobs[0].offset, blobs[0].numbytes(), MAG_DTYPE_F32, 1, &numel), MAG_OK) << err.message;
     ASSERT_EQ(mag_tensor_data_ptr(a), mag_tensor_data_ptr(b));
 
     mag_snapshot_stream_reader_close(reader);
@@ -204,13 +204,13 @@ TEST(snapshot, reader_rejects_borrows_outside_or_across_the_layout) {
 
     int64_t numel = 32;
     mag_tensor_t *t = nullptr;
-    ASSERT_NE(mag_snapshot_stream_reader_borrow_tensor(&err, &t, reader, blob_len, blobs[0].numbytes(), MAG_DTYPE_FLOAT32, 1, &numel), MAG_OK);
-    ASSERT_NE(mag_snapshot_stream_reader_borrow_tensor(&err, &t, reader, 0, blob_len+1, MAG_DTYPE_FLOAT32, 1, &numel), MAG_OK);
-    ASSERT_NE(mag_snapshot_stream_reader_borrow_tensor(&err, &t, reader, 64, blobs[0].numbytes(), MAG_DTYPE_FLOAT32, 1, &numel), MAG_OK);
+    ASSERT_NE(mag_snapshot_stream_reader_borrow_tensor(&err, &t, reader, blob_len, blobs[0].numbytes(), MAG_DTYPE_F32, 1, &numel), MAG_OK);
+    ASSERT_NE(mag_snapshot_stream_reader_borrow_tensor(&err, &t, reader, 0, blob_len+1, MAG_DTYPE_F32, 1, &numel), MAG_OK);
+    ASSERT_NE(mag_snapshot_stream_reader_borrow_tensor(&err, &t, reader, 64, blobs[0].numbytes(), MAG_DTYPE_F32, 1, &numel), MAG_OK);
     ASSERT_NE(mag_snapshot_stream_reader_borrow_tensor(&err, &t, reader, 0, blobs[0].numbytes(), static_cast<mag_dtype_t>(MAG_DTYPE__NUM), 1, &numel), MAG_OK);
     int64_t too_many = numel+1;
-    ASSERT_NE(mag_snapshot_stream_reader_borrow_tensor(&err, &t, reader, 0, blobs[0].numbytes(), MAG_DTYPE_FLOAT32, 1, &too_many), MAG_OK);
+    ASSERT_NE(mag_snapshot_stream_reader_borrow_tensor(&err, &t, reader, 0, blobs[0].numbytes(), MAG_DTYPE_F32, 1, &too_many), MAG_OK);
     ASSERT_EQ(t, nullptr);
-    ASSERT_EQ(mag_snapshot_stream_reader_borrow_tensor(&err, &t, reader, 0, blobs[0].numbytes(), MAG_DTYPE_FLOAT32, 1, &numel), MAG_OK) << err.message;
+    ASSERT_EQ(mag_snapshot_stream_reader_borrow_tensor(&err, &t, reader, 0, blobs[0].numbytes(), MAG_DTYPE_F32, 1, &numel), MAG_OK) << err.message;
     mag_rc_decref(t);
 }

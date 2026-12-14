@@ -83,8 +83,6 @@ typedef double mag_f64_t;
 #define MAG_F64_MIN DBL_MIN
 #define MAG_F64_MAX DBL_MAX
 
-typedef mag_u8_t mag_bool_t;
-
 #define MAG_SEP ,
 #define MAG_MAX_CPU_TOPO_DEPTH 2
 #define MAG_MAX_CPU_CACHE_DEPTH 10

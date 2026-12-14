@@ -332,10 +332,10 @@ namespace mag {
     mag_tensor_t *r = cmd.out[0];
     mag_assert2(r->meta.dtype == x->meta.dtype);
     switch (x->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_reduce_op<Op<mag_f32_t, mag_f32_t, mag_f64_t>>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT16: launch_reduce_op<Op<half, half, mag_f32_t>>(cmd, stream); break;
-      case MAG_DTYPE_BFLOAT16: launch_reduce_op<Op<__nv_bfloat16, __nv_bfloat16, mag_f32_t>>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_reduce_op<Op<__nv_fp8_e4m3, __nv_fp8_e4m3, mag_f32_t>>(cmd, stream); break;
+      case MAG_DTYPE_F32: launch_reduce_op<Op<mag_f32_t, mag_f32_t, mag_f64_t>>(cmd, stream); break;
+      case MAG_DTYPE_F16: launch_reduce_op<Op<half, half, mag_f32_t>>(cmd, stream); break;
+      case MAG_DTYPE_BF16: launch_reduce_op<Op<__nv_bfloat16, __nv_bfloat16, mag_f32_t>>(cmd, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_reduce_op<Op<__nv_fp8_e4m3, __nv_fp8_e4m3, mag_f32_t>>(cmd, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: unsupported data type in floating reduction op: %s", mag_type_trait(x->meta.dtype)->name);
     }
     return MAG_OK;
@@ -345,19 +345,19 @@ namespace mag {
   static mag_status_t impl_reduce_op_sumprod(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     const mag_tensor_t *x = cmd.in[0];
     switch (x->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_reduce_op<Op<mag_f32_t, mag_f32_t, mag_f64_t>>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT16: launch_reduce_op<Op<half, half, mag_f32_t>>(cmd, stream); break;
-      case MAG_DTYPE_BFLOAT16: launch_reduce_op<Op<__nv_bfloat16, __nv_bfloat16, mag_f32_t>>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_reduce_op<Op<__nv_fp8_e4m3, __nv_fp8_e4m3, mag_f32_t>>(cmd, stream); break;
-      case MAG_DTYPE_BOOLEAN: launch_reduce_op<Op<mag_u8_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
-      case MAG_DTYPE_UINT8: launch_reduce_op<Op<mag_u8_t,  mag_u64_t, mag_u64_t>>(cmd, stream); break;
-      case MAG_DTYPE_INT8: launch_reduce_op<Op<mag_i8_t,   mag_i64_t,  mag_i64_t>>(cmd, stream); break;
-      case MAG_DTYPE_UINT16: launch_reduce_op<Op<mag_u16_t, mag_u64_t, mag_u64_t>>(cmd, stream); break;
-      case MAG_DTYPE_INT16: launch_reduce_op<Op<mag_i16_t,  mag_i64_t,  mag_i64_t>>(cmd, stream); break;
-      case MAG_DTYPE_UINT32: launch_reduce_op<Op<mag_u32_t, mag_u64_t, mag_u64_t>>(cmd, stream); break;
-      case MAG_DTYPE_INT32: launch_reduce_op<Op<mag_i32_t,  mag_i64_t,  mag_i64_t>>(cmd, stream); break;
-      case MAG_DTYPE_UINT64: launch_reduce_op<Op<mag_u64_t, mag_u64_t, mag_u64_t>>(cmd, stream); break;
-      case MAG_DTYPE_INT64: launch_reduce_op<Op<mag_i64_t,  mag_i64_t,  mag_i64_t>>(cmd, stream); break;
+      case MAG_DTYPE_F32: launch_reduce_op<Op<mag_f32_t, mag_f32_t, mag_f64_t>>(cmd, stream); break;
+      case MAG_DTYPE_F16: launch_reduce_op<Op<half, half, mag_f32_t>>(cmd, stream); break;
+      case MAG_DTYPE_BF16: launch_reduce_op<Op<__nv_bfloat16, __nv_bfloat16, mag_f32_t>>(cmd, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_reduce_op<Op<__nv_fp8_e4m3, __nv_fp8_e4m3, mag_f32_t>>(cmd, stream); break;
+      case MAG_DTYPE_BOOL: launch_reduce_op<Op<mag_u8_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
+      case MAG_DTYPE_U8: launch_reduce_op<Op<mag_u8_t,  mag_u64_t, mag_u64_t>>(cmd, stream); break;
+      case MAG_DTYPE_I8: launch_reduce_op<Op<mag_i8_t,   mag_i64_t,  mag_i64_t>>(cmd, stream); break;
+      case MAG_DTYPE_U16: launch_reduce_op<Op<mag_u16_t, mag_u64_t, mag_u64_t>>(cmd, stream); break;
+      case MAG_DTYPE_I16: launch_reduce_op<Op<mag_i16_t,  mag_i64_t,  mag_i64_t>>(cmd, stream); break;
+      case MAG_DTYPE_U32: launch_reduce_op<Op<mag_u32_t, mag_u64_t, mag_u64_t>>(cmd, stream); break;
+      case MAG_DTYPE_I32: launch_reduce_op<Op<mag_i32_t,  mag_i64_t,  mag_i64_t>>(cmd, stream); break;
+      case MAG_DTYPE_U64: launch_reduce_op<Op<mag_u64_t, mag_u64_t, mag_u64_t>>(cmd, stream); break;
+      case MAG_DTYPE_I64: launch_reduce_op<Op<mag_i64_t,  mag_i64_t,  mag_i64_t>>(cmd, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: unsupported data type in sum/prod reduction op: %s", mag_type_trait(x->meta.dtype)->name);
     }
     return MAG_OK;
@@ -369,19 +369,19 @@ namespace mag {
     mag_tensor_t *r = cmd.out[0];
     mag_assert2(r->meta.dtype == x->meta.dtype);
     switch (x->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_reduce_op<Op<mag_f32_t, mag_f32_t, mag_f32_t>>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT16: launch_reduce_op<Op<half, half, mag_f32_t>>(cmd, stream); break;
-      case MAG_DTYPE_BFLOAT16: launch_reduce_op<Op<__nv_bfloat16, __nv_bfloat16, mag_f32_t>>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_reduce_op<Op<__nv_fp8_e4m3, __nv_fp8_e4m3, mag_f32_t>>(cmd, stream); break;
-      case MAG_DTYPE_BOOLEAN: launch_reduce_op<Op<mag_u8_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
-      case MAG_DTYPE_UINT8: launch_reduce_op<Op<mag_u8_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
-      case MAG_DTYPE_INT8: launch_reduce_op<Op<mag_i8_t, mag_i8_t, mag_i8_t>>(cmd, stream); break;
-      case MAG_DTYPE_UINT16: launch_reduce_op<Op<mag_u16_t, mag_u16_t, mag_u16_t>>(cmd, stream); break;
-      case MAG_DTYPE_INT16: launch_reduce_op<Op<mag_i16_t, mag_i16_t, mag_i16_t>>(cmd, stream); break;
-      case MAG_DTYPE_UINT32: launch_reduce_op<Op<mag_u32_t, mag_u32_t, mag_u32_t>>(cmd, stream); break;
-      case MAG_DTYPE_INT32: launch_reduce_op<Op<mag_i32_t, mag_i32_t, mag_i32_t>>(cmd, stream); break;
-      case MAG_DTYPE_UINT64: launch_reduce_op<Op<mag_u64_t, mag_u64_t, mag_u64_t>>(cmd, stream); break;
-      case MAG_DTYPE_INT64: launch_reduce_op<Op<mag_i64_t, mag_i64_t, mag_i64_t>>(cmd, stream); break;
+      case MAG_DTYPE_F32: launch_reduce_op<Op<mag_f32_t, mag_f32_t, mag_f32_t>>(cmd, stream); break;
+      case MAG_DTYPE_F16: launch_reduce_op<Op<half, half, mag_f32_t>>(cmd, stream); break;
+      case MAG_DTYPE_BF16: launch_reduce_op<Op<__nv_bfloat16, __nv_bfloat16, mag_f32_t>>(cmd, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_reduce_op<Op<__nv_fp8_e4m3, __nv_fp8_e4m3, mag_f32_t>>(cmd, stream); break;
+      case MAG_DTYPE_BOOL: launch_reduce_op<Op<mag_u8_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
+      case MAG_DTYPE_U8: launch_reduce_op<Op<mag_u8_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
+      case MAG_DTYPE_I8: launch_reduce_op<Op<mag_i8_t, mag_i8_t, mag_i8_t>>(cmd, stream); break;
+      case MAG_DTYPE_U16: launch_reduce_op<Op<mag_u16_t, mag_u16_t, mag_u16_t>>(cmd, stream); break;
+      case MAG_DTYPE_I16: launch_reduce_op<Op<mag_i16_t, mag_i16_t, mag_i16_t>>(cmd, stream); break;
+      case MAG_DTYPE_U32: launch_reduce_op<Op<mag_u32_t, mag_u32_t, mag_u32_t>>(cmd, stream); break;
+      case MAG_DTYPE_I32: launch_reduce_op<Op<mag_i32_t, mag_i32_t, mag_i32_t>>(cmd, stream); break;
+      case MAG_DTYPE_U64: launch_reduce_op<Op<mag_u64_t, mag_u64_t, mag_u64_t>>(cmd, stream); break;
+      case MAG_DTYPE_I64: launch_reduce_op<Op<mag_i64_t, mag_i64_t, mag_i64_t>>(cmd, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: unsupported data type in min/max reduction op: %s", mag_type_trait(x->meta.dtype)->name);
     }
     return MAG_OK;
@@ -391,21 +391,21 @@ namespace mag {
   static mag_status_t impl_reduce_op_logical(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     const mag_tensor_t *x = cmd.in[0];
     mag_tensor_t *r = cmd.out[0];
-    mag_assert2(r->meta.dtype == MAG_DTYPE_BOOLEAN);
+    mag_assert2(r->meta.dtype == MAG_DTYPE_BOOL);
     switch (x->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_reduce_op<Op<mag_f32_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT16: launch_reduce_op<Op<half, mag_u8_t, mag_u8_t>>(cmd, stream); break;
-      case MAG_DTYPE_BFLOAT16: launch_reduce_op<Op<__nv_bfloat16, mag_u8_t, mag_u8_t>>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_reduce_op<Op<__nv_fp8_e4m3, mag_u8_t, mag_u8_t>>(cmd, stream); break;
-      case MAG_DTYPE_BOOLEAN: launch_reduce_op<Op<mag_u8_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
-      case MAG_DTYPE_UINT8: launch_reduce_op<Op<mag_u8_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
-      case MAG_DTYPE_INT8: launch_reduce_op<Op<mag_i8_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
-      case MAG_DTYPE_UINT16: launch_reduce_op<Op<mag_u16_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
-      case MAG_DTYPE_INT16: launch_reduce_op<Op<mag_i16_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
-      case MAG_DTYPE_UINT32: launch_reduce_op<Op<mag_u32_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
-      case MAG_DTYPE_INT32: launch_reduce_op<Op<mag_i32_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
-      case MAG_DTYPE_UINT64: launch_reduce_op<Op<mag_u64_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
-      case MAG_DTYPE_INT64: launch_reduce_op<Op<mag_i64_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
+      case MAG_DTYPE_F32: launch_reduce_op<Op<mag_f32_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
+      case MAG_DTYPE_F16: launch_reduce_op<Op<half, mag_u8_t, mag_u8_t>>(cmd, stream); break;
+      case MAG_DTYPE_BF16: launch_reduce_op<Op<__nv_bfloat16, mag_u8_t, mag_u8_t>>(cmd, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_reduce_op<Op<__nv_fp8_e4m3, mag_u8_t, mag_u8_t>>(cmd, stream); break;
+      case MAG_DTYPE_BOOL: launch_reduce_op<Op<mag_u8_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
+      case MAG_DTYPE_U8: launch_reduce_op<Op<mag_u8_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
+      case MAG_DTYPE_I8: launch_reduce_op<Op<mag_i8_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
+      case MAG_DTYPE_U16: launch_reduce_op<Op<mag_u16_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
+      case MAG_DTYPE_I16: launch_reduce_op<Op<mag_i16_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
+      case MAG_DTYPE_U32: launch_reduce_op<Op<mag_u32_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
+      case MAG_DTYPE_I32: launch_reduce_op<Op<mag_i32_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
+      case MAG_DTYPE_U64: launch_reduce_op<Op<mag_u64_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
+      case MAG_DTYPE_I64: launch_reduce_op<Op<mag_i64_t, mag_u8_t, mag_u8_t>>(cmd, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: unsupported data type in logical reduction op: %s", mag_type_trait(x->meta.dtype)->name);
     }
     return MAG_OK;
@@ -415,10 +415,10 @@ namespace mag {
   mag_status_t reduce_op_sum (mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return impl_reduce_op_sumprod<op_sum>(err, cmd, stream); }
   mag_status_t reduce_op_prod(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     switch (cmd.in[0]->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_reduce_op<op_prod_fp<mag_f32_t, mag_f32_t, mag_f64_t>>(cmd, stream); return MAG_OK;
-      case MAG_DTYPE_FLOAT16: launch_reduce_op<op_prod_fp<half, half, mag_f64_t>>(cmd, stream); return MAG_OK;
-      case MAG_DTYPE_BFLOAT16: launch_reduce_op<op_prod_fp<__nv_bfloat16, __nv_bfloat16, mag_f64_t>>(cmd, stream); return MAG_OK;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_reduce_op<op_prod_fp<__nv_fp8_e4m3, __nv_fp8_e4m3, mag_f64_t>>(cmd, stream); return MAG_OK;
+      case MAG_DTYPE_F32: launch_reduce_op<op_prod_fp<mag_f32_t, mag_f32_t, mag_f64_t>>(cmd, stream); return MAG_OK;
+      case MAG_DTYPE_F16: launch_reduce_op<op_prod_fp<half, half, mag_f64_t>>(cmd, stream); return MAG_OK;
+      case MAG_DTYPE_BF16: launch_reduce_op<op_prod_fp<__nv_bfloat16, __nv_bfloat16, mag_f64_t>>(cmd, stream); return MAG_OK;
+      case MAG_DTYPE_F8E4M3FN: launch_reduce_op<op_prod_fp<__nv_fp8_e4m3, __nv_fp8_e4m3, mag_f64_t>>(cmd, stream); return MAG_OK;
       default: return impl_reduce_op_sumprod<op_prod>(err, cmd, stream);
     }
   }
@@ -619,12 +619,12 @@ namespace mag {
   static mag_status_t impl_reduce_op_arg_fp(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     const mag_tensor_t *x = cmd.in[0];
     mag_tensor_t *r = cmd.out[0];
-    mag_assert2(r->meta.dtype == MAG_DTYPE_INT64);
+    mag_assert2(r->meta.dtype == MAG_DTYPE_I64);
     switch (x->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_reduce_arg_op<mag_f32_t, is_max>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT16: launch_reduce_arg_op<half, is_max>(cmd, stream); break;
-      case MAG_DTYPE_BFLOAT16: launch_reduce_arg_op<__nv_bfloat16, is_max>(cmd, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_reduce_arg_op<__nv_fp8_e4m3, is_max>(cmd, stream); break;
+      case MAG_DTYPE_F32: launch_reduce_arg_op<mag_f32_t, is_max>(cmd, stream); break;
+      case MAG_DTYPE_F16: launch_reduce_arg_op<half, is_max>(cmd, stream); break;
+      case MAG_DTYPE_BF16: launch_reduce_arg_op<__nv_bfloat16, is_max>(cmd, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_reduce_arg_op<__nv_fp8_e4m3, is_max>(cmd, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: unsupported data type in argmin/argmax fp reduction op: %s", mag_type_trait(x->meta.dtype)->name);
     }
     return MAG_OK;
@@ -634,16 +634,16 @@ namespace mag {
   static mag_status_t impl_reduce_op_arg_int(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     const mag_tensor_t *x = cmd.in[0];
     mag_tensor_t *r = cmd.out[0];
-    mag_assert2(r->meta.dtype == MAG_DTYPE_INT64);
+    mag_assert2(r->meta.dtype == MAG_DTYPE_I64);
     switch (x->meta.dtype) {
-      case MAG_DTYPE_UINT8: launch_reduce_arg_op_int<mag_u8_t, is_max>(cmd, stream); break;
-      case MAG_DTYPE_INT8: launch_reduce_arg_op_int<mag_i8_t, is_max>(cmd, stream); break;
-      case MAG_DTYPE_UINT16: launch_reduce_arg_op_int<mag_u16_t, is_max>(cmd, stream); break;
-      case MAG_DTYPE_INT16: launch_reduce_arg_op_int<mag_i16_t, is_max>(cmd, stream); break;
-      case MAG_DTYPE_UINT32: launch_reduce_arg_op_int<mag_u32_t, is_max>(cmd, stream); break;
-      case MAG_DTYPE_INT32: launch_reduce_arg_op_int<mag_i32_t, is_max>(cmd, stream); break;
-      case MAG_DTYPE_UINT64: launch_reduce_arg_op_int<mag_u64_t, is_max>(cmd, stream); break;
-      case MAG_DTYPE_INT64: launch_reduce_arg_op_int<mag_i64_t, is_max>(cmd, stream); break;
+      case MAG_DTYPE_U8: launch_reduce_arg_op_int<mag_u8_t, is_max>(cmd, stream); break;
+      case MAG_DTYPE_I8: launch_reduce_arg_op_int<mag_i8_t, is_max>(cmd, stream); break;
+      case MAG_DTYPE_U16: launch_reduce_arg_op_int<mag_u16_t, is_max>(cmd, stream); break;
+      case MAG_DTYPE_I16: launch_reduce_arg_op_int<mag_i16_t, is_max>(cmd, stream); break;
+      case MAG_DTYPE_U32: launch_reduce_arg_op_int<mag_u32_t, is_max>(cmd, stream); break;
+      case MAG_DTYPE_I32: launch_reduce_arg_op_int<mag_i32_t, is_max>(cmd, stream); break;
+      case MAG_DTYPE_U64: launch_reduce_arg_op_int<mag_u64_t, is_max>(cmd, stream); break;
+      case MAG_DTYPE_I64: launch_reduce_arg_op_int<mag_i64_t, is_max>(cmd, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: unsupported data type in argmin/argmax mag_i32_t reduction op: %s", mag_type_trait(x->meta.dtype)->name);
     }
     return MAG_OK;

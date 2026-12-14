@@ -339,19 +339,19 @@ extern MAG_EXPORT bool mag_scalar_same_type_and_value(mag_scalar_t a, mag_scalar
  * @warning The ordinals are used on disk - never reorder, append only.
  */
 typedef enum mag_dtype_t {
-  MAG_DTYPE_FLOAT32,
-  MAG_DTYPE_FLOAT16,
-  MAG_DTYPE_BFLOAT16,
-  MAG_DTYPE_FLOAT8_E4M3FN,
-  MAG_DTYPE_BOOLEAN,
-  MAG_DTYPE_UINT8,
-  MAG_DTYPE_INT8,
-  MAG_DTYPE_UINT16,
-  MAG_DTYPE_INT16,
-  MAG_DTYPE_UINT32,
-  MAG_DTYPE_INT32,
-  MAG_DTYPE_UINT64,
-  MAG_DTYPE_INT64,
+  MAG_DTYPE_F32,
+  MAG_DTYPE_F16,
+  MAG_DTYPE_BF16,
+  MAG_DTYPE_F8E4M3FN,
+  MAG_DTYPE_BOOL,
+  MAG_DTYPE_U8,
+  MAG_DTYPE_I8,
+  MAG_DTYPE_U16,
+  MAG_DTYPE_I16,
+  MAG_DTYPE_U32,
+  MAG_DTYPE_I32,
+  MAG_DTYPE_U64,
+  MAG_DTYPE_I64,
 
   MAG_DTYPE__NUM
 } mag_dtype_t;

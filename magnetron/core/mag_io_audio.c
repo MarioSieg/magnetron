@@ -107,7 +107,7 @@ mag_status_t mag_load_audio(mag_error_t *err, mag_tensor_t **out, mag_context_t 
     goto cleanup;
   }
 
-  stat = mag_empty(err, &tensor, ctx, MAG_DTYPE_FLOAT32, 2, (mag_i64_t[2]){(mag_i64_t)c, (mag_i64_t)frames}, mag_device(CPU, 0));
+  stat = mag_empty(err, &tensor, ctx, MAG_DTYPE_F32, 2, (mag_i64_t[2]){(mag_i64_t)c, (mag_i64_t)frames}, mag_device(CPU, 0));
   if (mag_iserr(stat))
     goto cleanup;
 
@@ -158,7 +158,7 @@ mag_status_t mag_save_audio(mag_error_t *err, mag_tensor_t *tensor, const char *
     return mag_set_error(err, MAG_ERR_PARAM, "save_audio: file path must not be NULL.");
   if (mag_unlikely(!(sample_rate > 0)))
     return mag_set_error(err, MAG_ERR_PARAM, "save_audio: sample_rate must be > 0.");
-  if (mag_unlikely(tensor->meta.dtype != MAG_DTYPE_FLOAT32))
+  if (mag_unlikely(tensor->meta.dtype != MAG_DTYPE_F32))
     return mag_set_error(err, MAG_ERR_PARAM, "save_audio: requires an f32 tensor, but got %s.", mag_type_trait(tensor->meta.dtype)->name);
   if (mag_unlikely(tensor->meta.coords.rank != 2))
     return mag_set_error(err, MAG_ERR_PARAM, "save_audio: requires a 2D tensor of shape (channels, frames), but got rank %" PRIi64 ".", tensor->meta.coords.rank);

@@ -71,19 +71,19 @@ namespace magnetron {
     };
 
     enum class dtype : std::underlying_type_t<mag_dtype_t> {
-        float32 = MAG_DTYPE_FLOAT32,
-        float16 = MAG_DTYPE_FLOAT16,
-        bfloat16 = MAG_DTYPE_BFLOAT16,
-        float8_e4m3fn = MAG_DTYPE_FLOAT8_E4M3FN,
-        boolean = MAG_DTYPE_BOOLEAN,
-        u8 = MAG_DTYPE_UINT8,
-        i8 = MAG_DTYPE_INT8,
-        u16 = MAG_DTYPE_UINT16,
-        i16 = MAG_DTYPE_INT16,
-        u32 = MAG_DTYPE_UINT32,
-        i32 = MAG_DTYPE_INT32,
-        u64 = MAG_DTYPE_UINT64,
-        i64 = MAG_DTYPE_INT64,
+        float32 = MAG_DTYPE_F32,
+        float16 = MAG_DTYPE_F16,
+        bfloat16 = MAG_DTYPE_BF16,
+        float8_e4m3fn = MAG_DTYPE_F8E4M3FN,
+        boolean = MAG_DTYPE_BOOL,
+        u8 = MAG_DTYPE_U8,
+        i8 = MAG_DTYPE_I8,
+        u16 = MAG_DTYPE_U16,
+        i16 = MAG_DTYPE_I16,
+        u32 = MAG_DTYPE_U32,
+        i32 = MAG_DTYPE_I32,
+        u64 = MAG_DTYPE_U64,
+        i64 = MAG_DTYPE_I64,
     };
 
     [[nodiscard]] inline auto dtype_size(dtype t) noexcept -> size_t {

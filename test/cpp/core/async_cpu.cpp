@@ -83,14 +83,14 @@ namespace {
     auto full(mag_context_t *ctx, int64_t n, float v) -> ref {
         mag_error_t err {};
         ref r {};
-        check(mag_full(&err, r.out(), ctx, MAG_DTYPE_FLOAT32, 1, &n, mag_scalar_from_float64(v), mag_device(CPU, 0)), err);
+        check(mag_full(&err, r.out(), ctx, MAG_DTYPE_F32, 1, &n, mag_scalar_from_float64(v), mag_device(CPU, 0)), err);
         return r;
     }
 
     auto scalar(mag_context_t *ctx, float v) -> ref {
         mag_error_t err {};
         ref r {};
-        check(mag_scalar(&err, r.out(), ctx, MAG_DTYPE_FLOAT32, mag_scalar_from_float64(v), mag_device(CPU, 0)), err);
+        check(mag_scalar(&err, r.out(), ctx, MAG_DTYPE_F32, mag_scalar_from_float64(v), mag_device(CPU, 0)), err);
         return r;
     }
 
@@ -143,7 +143,7 @@ TEST(async_stream, deferred_error_is_reported_once_and_clears) {
     ref src {full(*ctx, 10, 1.0f)};
     ref idx {}; /* Larger than MAG_CPU_INLINE_MAX_NUMEL, so the gather is always queued and never runs inline */
     int64_t n_idx {1<<15};
-    check(mag_full(&err, idx.out(), *ctx, MAG_DTYPE_INT64, 1, &n_idx, mag_scalar_from_int64(100), mag_device(CPU, 0)), err);
+    check(mag_full(&err, idx.out(), *ctx, MAG_DTYPE_I64, 1, &n_idx, mag_scalar_from_int64(100), mag_device(CPU, 0)), err);
     ref g {};
     mag_status_t stat {mag_gather(&err, g.out(), src.get(), 0, idx.get())};
     if (!(cpu_device(*ctx)->flags&MAG_DEVICE_FLAGS_ASYNC) || mag_envcfg_launch_blocking()) { /* Synchronous and launch blocking mode report at the call */
@@ -207,7 +207,7 @@ TEST(async_stream, manual_seed_is_ordered_with_rng_ops) {
         mag_error_t err {};
         mag_ctx_manual_seed(*ctx, 0x1234);
         ref u {};
-        check(mag_uniform(&err, u.out(), *ctx, MAG_DTYPE_FLOAT32, 1, &n, mag_scalar_from_float64(0.0), mag_scalar_from_float64(1.0), mag_device(CPU, 0)), err);
+        check(mag_uniform(&err, u.out(), *ctx, MAG_DTYPE_F32, 1, &n, mag_scalar_from_float64(0.0), mag_scalar_from_float64(1.0), mag_device(CPU, 0)), err);
         return u;
     };
     ref a {draw()};

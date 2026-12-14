@@ -204,7 +204,7 @@ TEST(views, reinterpret_view_widens_and_narrows) {
     mag_tensor_t *out = nullptr;
     mag_error_t err {};
     std::vector<int64_t> as_f32 = {4};
-    ASSERT_EQ(mag_reinterpret_view(&err, &out, &*base, MAG_DTYPE_FLOAT32, as_f32.data(), 1), MAG_OK) << err.message;
+    ASSERT_EQ(mag_reinterpret_view(&err, &out, &*base, MAG_DTYPE_F32, as_f32.data(), 1), MAG_OK) << err.message;
     tensor f32 {out};
     ASSERT_EQ(f32.dtype(), dtype::float32);
     ASSERT_EQ(f32.numel(), 4);
@@ -213,7 +213,7 @@ TEST(views, reinterpret_view_widens_and_narrows) {
     ASSERT_EQ(std::memcmp(f32.data_ptr(), bytes, 16), 0);
 
     std::vector<int64_t> back = {16};
-    ASSERT_EQ(mag_reinterpret_view(&err, &out, &*f32, MAG_DTYPE_UINT8, back.data(), 1), MAG_OK) << err.message;
+    ASSERT_EQ(mag_reinterpret_view(&err, &out, &*f32, MAG_DTYPE_U8, back.data(), 1), MAG_OK) << err.message;
     tensor u8 {out};
     ASSERT_EQ(u8.numel(), 16);
     ASSERT_EQ(std::memcmp(u8.data_ptr(), bytes, 16), 0);
@@ -225,7 +225,7 @@ TEST(views, reinterpret_view_reshapes_and_infers) {
     mag_tensor_t *out = nullptr;
     mag_error_t err {};
     std::vector<int64_t> shape = {3, -1};   // -1 is resolved against the reinterpreted count, not the base's
-    ASSERT_EQ(mag_reinterpret_view(&err, &out, &*base, MAG_DTYPE_FLOAT32, shape.data(), 2), MAG_OK) << err.message;
+    ASSERT_EQ(mag_reinterpret_view(&err, &out, &*base, MAG_DTYPE_F32, shape.data(), 2), MAG_OK) << err.message;
     tensor f32 {out};
     ASSERT_EQ(f32.rank(), 2);
     ASSERT_EQ(f32.shape()[0], 3);
@@ -239,7 +239,7 @@ TEST(views, reinterpret_view_same_dtype_is_a_view) {
     mag_tensor_t *out = nullptr;
     mag_error_t err {};
     std::vector<int64_t> shape = {2, 3};
-    ASSERT_EQ(mag_reinterpret_view(&err, &out, &*base, MAG_DTYPE_FLOAT32, shape.data(), 2), MAG_OK) << err.message;
+    ASSERT_EQ(mag_reinterpret_view(&err, &out, &*base, MAG_DTYPE_F32, shape.data(), 2), MAG_OK) << err.message;
     tensor v {out};
     ASSERT_EQ(v.rank(), 2);
     ASSERT_EQ(v.data_ptr(), base.data_ptr());
@@ -258,7 +258,7 @@ TEST(views, reinterpret_view_tracks_the_offset_of_a_slice) {
     tensor slice {sliced};
     mag_tensor_t *out = nullptr;
     std::vector<int64_t> shape = {4};
-    ASSERT_EQ(mag_reinterpret_view(&err, &out, &*slice, MAG_DTYPE_FLOAT32, shape.data(), 1), MAG_OK) << err.message;
+    ASSERT_EQ(mag_reinterpret_view(&err, &out, &*slice, MAG_DTYPE_F32, shape.data(), 1), MAG_OK) << err.message;
     tensor f32 {out};
     ASSERT_EQ(reinterpret_cast<std::uintptr_t>(f32.data_ptr()), reinterpret_cast<std::uintptr_t>(base.data_ptr())+32);
     ASSERT_EQ(std::memcmp(f32.data_ptr(), bytes+32, 16), 0);
@@ -272,7 +272,7 @@ TEST(views, reinterpret_view_rejects_invalid_reinterpretations) {
     { // A byte count that is not a whole number of target elements.
         tensor base {ctx, dtype::u8, std::vector<int64_t>{6}};
         std::vector<int64_t> shape = {1};
-        ASSERT_NE(mag_reinterpret_view(&err, &out, &*base, MAG_DTYPE_FLOAT32, shape.data(), 1), MAG_OK);
+        ASSERT_NE(mag_reinterpret_view(&err, &out, &*base, MAG_DTYPE_F32, shape.data(), 1), MAG_OK);
     }
     { // An element offset that is fine for uint8 but does not divide for float32.
         tensor base {ctx, dtype::u8, std::vector<int64_t>{64}};
@@ -280,7 +280,7 @@ TEST(views, reinterpret_view_rejects_invalid_reinterpretations) {
         ASSERT_EQ(mag_view_slice(&err, &sliced, &*base, 0, 2, 16, 1), MAG_OK) << err.message;
         tensor slice {sliced};
         std::vector<int64_t> shape = {4};
-        ASSERT_NE(mag_reinterpret_view(&err, &out, &*slice, MAG_DTYPE_FLOAT32, shape.data(), 1), MAG_OK);
+        ASSERT_NE(mag_reinterpret_view(&err, &out, &*slice, MAG_DTYPE_F32, shape.data(), 1), MAG_OK);
     }
     { // A transposed base: the innermost step is not one element, so the bytes that would be
       // merged are not neighbours.
@@ -289,7 +289,7 @@ TEST(views, reinterpret_view_rejects_invalid_reinterpretations) {
         ASSERT_EQ(mag_transpose(&err, &tr, &*base, 0, 1), MAG_OK) << err.message;
         tensor transposed {tr};
         std::vector<int64_t> shape = {16};
-        ASSERT_NE(mag_reinterpret_view(&err, &out, &*transposed, MAG_DTYPE_FLOAT32, shape.data(), 1), MAG_OK);
+        ASSERT_NE(mag_reinterpret_view(&err, &out, &*transposed, MAG_DTYPE_F32, shape.data(), 1), MAG_OK);
     }
     { // An outer stride whose byte length is not a multiple of the target element size.
         tensor base {ctx, dtype::u8, std::vector<int64_t>{4, 10}};
@@ -297,18 +297,18 @@ TEST(views, reinterpret_view_rejects_invalid_reinterpretations) {
         ASSERT_EQ(mag_view_slice(&err, &sl, &*base, 1, 0, 8, 1), MAG_OK) << err.message;
         tensor rows {sl};
         std::vector<int64_t> shape = {4, 2};
-        ASSERT_NE(mag_reinterpret_view(&err, &out, &*rows, MAG_DTYPE_FLOAT32, shape.data(), 2), MAG_OK);
+        ASSERT_NE(mag_reinterpret_view(&err, &out, &*rows, MAG_DTYPE_F32, shape.data(), 2), MAG_OK);
     }
     { // A shape whose element count does not match the reinterpreted one.
         tensor base {ctx, dtype::u8, std::vector<int64_t>{16}};
         std::vector<int64_t> shape = {5};
-        ASSERT_NE(mag_reinterpret_view(&err, &out, &*base, MAG_DTYPE_FLOAT32, shape.data(), 1), MAG_OK);
+        ASSERT_NE(mag_reinterpret_view(&err, &out, &*base, MAG_DTYPE_F32, shape.data(), 1), MAG_OK);
     }
     { // Autograd: a bit pattern has no derivative to record.
         tensor base {ctx, dtype::float32, std::vector<int64_t>{8}};
         base.requires_grad(true);
         std::vector<int64_t> shape = {4};
-        ASSERT_NE(mag_reinterpret_view(&err, &out, &*base, MAG_DTYPE_INT64, shape.data(), 1), MAG_OK);
+        ASSERT_NE(mag_reinterpret_view(&err, &out, &*base, MAG_DTYPE_I64, shape.data(), 1), MAG_OK);
     }
     { // An invalid dtype id.
         tensor base {ctx, dtype::u8, std::vector<int64_t>{16}};
@@ -334,7 +334,7 @@ TEST(views, reinterpret_view_accepts_a_strided_base) {
 
     mag_tensor_t *out = nullptr;
     std::vector<int64_t> shape = {4, 2};
-    ASSERT_EQ(mag_reinterpret_view(&err, &out, &*rows, MAG_DTYPE_FLOAT32, shape.data(), 2), MAG_OK) << err.message;
+    ASSERT_EQ(mag_reinterpret_view(&err, &out, &*rows, MAG_DTYPE_F32, shape.data(), 2), MAG_OK) << err.message;
     tensor f32 {out};
     ASSERT_EQ(f32.shape()[0], 4);
     ASSERT_EQ(f32.shape()[1], 2);

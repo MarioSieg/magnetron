@@ -90,9 +90,9 @@ mag_status_t mag_op_stub_reduction(
   mag_tensor_t *result = NULL;
   mag_dtype_t type= x->meta.dtype;
   if ((op == MAG_OP_SUM || op == MAG_OP_PROD) && mag_tensor_is_integer_typed(x))
-    type = mag_dtype_bit(x->meta.dtype) & MAG_DTYPE_MASK_UINT ? MAG_DTYPE_UINT64 : MAG_DTYPE_INT64;  /* For integral types sum/prod use wide int64/uint64 */
-  else if (op == MAG_OP_ANY || op == MAG_OP_ALL) type = MAG_DTYPE_BOOLEAN; /* For logical reductions use boolean dtype */
-  else if (op == MAG_OP_ARGMIN || op == MAG_OP_ARGMAX) type = MAG_DTYPE_INT64; /* For argmin/argmax use int64 dtype */
+    type = mag_dtype_bit(x->meta.dtype) & MAG_DTYPE_MASK_UINT ? MAG_DTYPE_U64 : MAG_DTYPE_I64;  /* For integral types sum/prod use wide int64/uint64 */
+  else if (op == MAG_OP_ANY || op == MAG_OP_ALL) type = MAG_DTYPE_BOOL; /* For logical reductions use boolean dtype */
+  else if (op == MAG_OP_ARGMIN || op == MAG_OP_ARGMAX) type = MAG_DTYPE_I64; /* For argmin/argmax use int64 dtype */
   if (!keepdim && !plan->out_rank) stat = mag_empty_scalar(err, &result, x->ctx, type, mag_tensor_device_id(x));
   else stat = mag_empty(err, &result, x->ctx, type, plan->out_rank, plan->out_shape, mag_tensor_device_id(x));
   if (mag_iserr(stat)) return stat;
@@ -183,11 +183,11 @@ mag_status_t mag_op_stub_cu(
   };
   if (mag_tensor_is_floating_point_typed(x))
     return mag_op_stub_unary(err, out_result, op, x, &params, false);
-  if (x->meta.dtype != MAG_DTYPE_BOOLEAN && mag_tensor_device_id(x).type == MAG_BACKEND_TYPE_CPU) { /* CPU mag_i32_t kernels widen to int64 on the fly */
+  if (x->meta.dtype != MAG_DTYPE_BOOL && mag_tensor_device_id(x).type == MAG_BACKEND_TYPE_CPU) { /* CPU mag_i32_t kernels widen to int64 on the fly */
     mag_status_t st = mag_check_dtype_and_device_compat(err, op, &x, 0);
     if (mag_iserr(st)) return st;
     mag_tensor_t *res = NULL;
-    st = mag_empty(err, &res, x->ctx, MAG_DTYPE_INT64, x->meta.coords.rank, x->meta.coords.shape, mag_tensor_device_id(x));
+    st = mag_empty(err, &res, x->ctx, MAG_DTYPE_I64, x->meta.coords.rank, x->meta.coords.shape, mag_tensor_device_id(x));
     if (mag_iserr(st)) return st;
     st = mag_dispatch(err, op, false, &x, 1, &res, 1, &params);
     if (mag_iserr(st)) { mag_tensor_decref(res); return st; }
@@ -195,7 +195,7 @@ mag_status_t mag_op_stub_cu(
     return MAG_OK;
   }
   mag_tensor_t *xi = NULL; /* Like torch, integral and boolean scans accumulate and return int64 */
-  mag_status_t stat = mag_cast(err, &xi, x, MAG_DTYPE_INT64);
+  mag_status_t stat = mag_cast(err, &xi, x, MAG_DTYPE_I64);
   if (mag_iserr(stat)) return stat;
   stat = mag_op_stub_unary(err, out_result, op, xi, &params, false);
   mag_tensor_decref(xi);
@@ -224,7 +224,7 @@ mag_status_t mag_op_stub_cu_ex(
   mag_tensor_t *indices = NULL;
   mag_status_t stat = mag_empty_like(err, &values, x);
   if (mag_iserr(stat)) return stat;
-  stat = mag_empty(err, &indices, x->ctx, MAG_DTYPE_INT64, x->meta.coords.rank, x->meta.coords.shape, mag_tensor_device_id(x));
+  stat = mag_empty(err, &indices, x->ctx, MAG_DTYPE_I64, x->meta.coords.rank, x->meta.coords.shape, mag_tensor_device_id(x));
   if (mag_iserr(stat)) {
     mag_tensor_decref(values);
     return stat;
@@ -281,7 +281,7 @@ mag_status_t mag_op_stub_binary(
           mag_type_trait(x->meta.dtype)->name,
           mag_type_trait(y->meta.dtype)->name
         );
-    res_type = MAG_DTYPE_BOOLEAN; /* logical ops always yield boolean result */
+    res_type = MAG_DTYPE_BOOL; /* logical ops always yield boolean result */
     mag_assert2(!(flags & MAG_BINOP_INPLACE));
   } else { /* Pure out of place -> full promotion */
     switch (op) {
@@ -308,7 +308,7 @@ mag_status_t mag_op_stub_binary(
               mag_type_trait(x->meta.dtype)->name,
               mag_type_trait(y->meta.dtype)->name
             );
-        if (!mag_tensor_is_floating_point_typed(x) && !mag_tensor_is_floating_point_typed(y) && prom_type != MAG_DTYPE_BOOLEAN) { /* Integer (or mag_i32_t with bool) floor division keeps the integer dtype */
+        if (!mag_tensor_is_floating_point_typed(x) && !mag_tensor_is_floating_point_typed(y) && prom_type != MAG_DTYPE_BOOL) { /* Integer (or mag_i32_t with bool) floor division keeps the integer dtype */
           res_type = prom_type;
         } else { /* Non-integer floor division promotes to floating dtype */
           if (!(mag_dtype_bit(prom_type) & MAG_DTYPE_MASK_FP))
@@ -331,11 +331,11 @@ mag_status_t mag_op_stub_binary(
   mag_status_t stat;
   mag_dtype_t final_type = res_type;
   bool wide = !(flags & MAG_BINOP_INPLACE)
-    && (prom_type == MAG_DTYPE_FLOAT16 || prom_type == MAG_DTYPE_BFLOAT16 || prom_type == MAG_DTYPE_FLOAT8_E4M3FN)
+    && (prom_type == MAG_DTYPE_F16 || prom_type == MAG_DTYPE_BF16 || prom_type == MAG_DTYPE_F8E4M3FN)
     && (!mag_tensor_is_floating_point_typed(x) || !mag_tensor_is_floating_point_typed(y));
   if (wide) {
-    prom_type = MAG_DTYPE_FLOAT32;
-    if (res_type != MAG_DTYPE_BOOLEAN) res_type = MAG_DTYPE_FLOAT32;
+    prom_type = MAG_DTYPE_F32;
+    if (res_type != MAG_DTYPE_BOOL) res_type = MAG_DTYPE_F32;
   }
   if (flags & MAG_BINOP_INPLACE) {
     mag_assert2(!(flags & MAG_BINOP_LOGICAL));
@@ -575,12 +575,12 @@ mag_status_t mag_check_dtype_and_device_compat(mag_error_t *err, mag_opcode_t op
     }
   }
   if (op == MAG_OP_GATHER || op == MAG_OP_EMBEDDING) {
-    if (mag_unlikely(inputs[1]->meta.dtype != MAG_DTYPE_INT64))
+    if (mag_unlikely(inputs[1]->meta.dtype != MAG_DTYPE_I64))
         return mag_set_error(err, MAG_ERR_PARAM, "op_validate: index tensor for operator '%s' must have dtype i64, but got '%s'.\n\tHint: cast the indices to i64.", meta->mnemonic, mag_type_trait(inputs[1]->meta.dtype)->name);
     return MAG_OK;
   }
   if (op == MAG_OP_MASKED_FILL) {
-    if (mag_unlikely(inputs[1]->meta.dtype != MAG_DTYPE_BOOLEAN))
+    if (mag_unlikely(inputs[1]->meta.dtype != MAG_DTYPE_BOOL))
         return mag_set_error(err, MAG_ERR_PARAM, "op_validate: mask tensor for operator '%s' must have dtype bool, but got '%s'.\n\tHint: cast the mask to bool.", meta->mnemonic, mag_type_trait(inputs[1]->meta.dtype)->name);
     return MAG_OK;
   }

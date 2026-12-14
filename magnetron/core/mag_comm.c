@@ -183,7 +183,7 @@ mag_status_t mag_comm_all_to_all(
 
 /* Verify offset tensor for a2a */
 static mag_status_t mag_comm_a2av_verify_meta(mag_error_t *err, mag_communicator_t *comm, mag_tensor_t *t, const char *name) {
-  if (mag_unlikely(mag_tensor_type(t) != MAG_DTYPE_UINT64))
+  if (mag_unlikely(mag_tensor_type(t) != MAG_DTYPE_U64))
     return mag_set_error(err, MAG_ERR_PARAM, "all_to_all_v: %s must have dtype uint64, got %s", name, mag_type_trait(mag_tensor_type(t))->name);
   if (mag_unlikely(mag_tensor_rank(t) != 1))
     return mag_set_error(err, MAG_ERR_PARAM, "all_to_all_v: %s must be 1-D, got rank %" PRIi64, name, mag_tensor_rank(t));

@@ -9,8 +9,8 @@
 ** +---------------------------------------------------------------------+
 */
 
-mag_static_assert(MAG_DTYPE_FLOAT32 == 0); /* We use LUTs for the dtype kernels from 0..=3 */
-mag_static_assert(MAG_DTYPE_FLOAT8_E4M3FN == 3);
+mag_static_assert(MAG_DTYPE_F32 == 0); /* We use LUTs for the dtype kernels from 0..=3 */
+mag_static_assert(MAG_DTYPE_F8E4M3FN == 3);
 
 static MAG_HOTPROC bool mag_matmul_vec_mat_via_gemm(const mag_kernel_payload_t *payload) {
   mag_tensor_t *r = payload->cmd->out[0];

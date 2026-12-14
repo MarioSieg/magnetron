@@ -26,7 +26,7 @@ typedef struct mag_tls_state_t {
   mag_device_id_t device;
   bool no_grad;
 } mag_tls_state_t;
-mag_static_assert(MAG_DTYPE_FLOAT32 == 0);
+mag_static_assert(MAG_DTYPE_F32 == 0);
 mag_static_assert(MAG_BACKEND_TYPE_CPU == 0);
 
 extern MAG_THREAD_LOCAL mag_tls_state_t mag_tls_state; /* Thread local partial state. Needs to be TLS instead of context to enable cross-thread API invocation. */

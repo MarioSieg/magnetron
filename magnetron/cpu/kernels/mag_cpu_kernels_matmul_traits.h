@@ -81,10 +81,10 @@
 #define mag_mm_instantiate_storage(GEN) GEN(f32) GEN(f16) GEN(bf16) GEN(e4m3)
 #define mag_mm_instantiate(GEN) mag_mm_instantiate_storage(GEN) GEN(bf16w)
 #define mag_mm_lut(PREFIX, BF) { \
-    [MAG_DTYPE_FLOAT32] = &PREFIX##f32, \
-    [MAG_DTYPE_FLOAT16] = &PREFIX##f16, \
-    [MAG_DTYPE_BFLOAT16] = &PREFIX##BF, \
-    [MAG_DTYPE_FLOAT8_E4M3FN] = &PREFIX##e4m3 \
+    [MAG_DTYPE_F32] = &PREFIX##f32, \
+    [MAG_DTYPE_F16] = &PREFIX##f16, \
+    [MAG_DTYPE_BF16] = &PREFIX##BF, \
+    [MAG_DTYPE_F8E4M3FN] = &PREFIX##e4m3 \
   }
 
 typedef void (mag_mm_rowdot_t)(mag_i64_t R, mag_i64_t K, void *pr, const void *prows, mag_i64_t rs, const void *pvec);

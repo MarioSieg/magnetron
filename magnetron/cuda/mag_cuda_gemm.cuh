@@ -15,7 +15,7 @@
 
 namespace mag {
   struct gemm_desc final {
-    mag_dtype_t dtype = MAG_DTYPE_BFLOAT16;
+    mag_dtype_t dtype = MAG_DTYPE_BF16;
     const void *a = nullptr;
     const void *b = nullptr;
     void *c = nullptr;

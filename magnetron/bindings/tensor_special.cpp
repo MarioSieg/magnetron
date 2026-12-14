@@ -22,7 +22,7 @@ namespace mag::bindings {
         ++ellipsis_occ;
         if (ellipsis_pos < 0) ellipsis_pos = static_cast<mag_i64_t>(i);
       } else if (x.is_none()) {
-      } else if (nb::isinstance<tensor_wrapper>(x) && mag_tensor_type(*nb::cast<tensor_wrapper>(x)) == MAG_DTYPE_BOOLEAN) {
+      } else if (nb::isinstance<tensor_wrapper>(x) && mag_tensor_type(*nb::cast<tensor_wrapper>(x)) == MAG_DTYPE_BOOL) {
         consuming += mag_tensor_rank(*nb::cast<tensor_wrapper>(x));
       } else { ++consuming; }
     }
@@ -103,7 +103,7 @@ namespace mag::bindings {
   }
 
   [[nodiscard]] static tensor_wrapper i64_scalar(mag_i64_t v, mag_device_id_t device) {
-    return call_op(mag_scalar, get_ctx(), MAG_DTYPE_INT64, mag_scalar_from_int64(v), device);
+    return call_op(mag_scalar, get_ctx(), MAG_DTYPE_I64, mag_scalar_from_int64(v), device);
   }
 
   [[nodiscard]] static tensor_wrapper slice_axis(const tensor_wrapper &x, mag_i64_t ax, const nb::slice &s) {
@@ -121,7 +121,7 @@ namespace mag::bindings {
     for (auto &&v : nb::cast<nb::sequence>(h))
       data.emplace_back(nb::cast<mag_i64_t>(v));
     auto n = static_cast<mag_i64_t>(data.size());
-    tensor_wrapper t = call_op(mag_empty, get_ctx(), MAG_DTYPE_INT64, 1, &n, mag_device(CPU, 0)); /* copy_raw needs host memory */
+    tensor_wrapper t = call_op(mag_empty, get_ctx(), MAG_DTYPE_I64, 1, &n, mag_device(CPU, 0)); /* copy_raw needs host memory */
     if (n) {
       mag_error_t err {};
       throw_if_error(mag_copy_raw_(&err, *t, data.data(), data.size()*sizeof(mag_i64_t)), err);
@@ -172,7 +172,7 @@ namespace mag::bindings {
         }
         curr = call_op(mag_select, *curr, ax, i);
         continue;
-      } else if (nb::isinstance<tensor_wrapper>(idx) && mag_tensor_type(*nb::cast<tensor_wrapper>(idx)) == MAG_DTYPE_BOOLEAN) {
+      } else if (nb::isinstance<tensor_wrapper>(idx) && mag_tensor_type(*nb::cast<tensor_wrapper>(idx)) == MAG_DTYPE_BOOL) {
         auto mask = nb::cast<tensor_wrapper>(idx);
         if (mag_tensor_rank(*mask) == 0) {
           curr = call_op(mag_unsqueeze, *curr, ax);
@@ -203,8 +203,8 @@ namespace mag::bindings {
         auto t = nb::cast<tensor_wrapper>(idx);
         if (!mag_tensor_is_integer_typed(*t))
           throw nb::index_error("tensors used as indices must be integer or boolean");
-        if (mag_tensor_type(*t) != MAG_DTYPE_INT64)
-          t = call_op(mag_cast, *t, MAG_DTYPE_INT64);
+        if (mag_tensor_type(*t) != MAG_DTYPE_I64)
+          t = call_op(mag_cast, *t, MAG_DTYPE_I64);
         push(ax, std::move(t));
         ++ax;
       } else if (nb::isinstance<nb::sequence>(idx)) {
@@ -357,7 +357,7 @@ namespace mag::bindings {
     off = add(off, reshape_to(idx_off, broadcast_dims));
     for (mag_i64_t i=0; i < nr; ++i) {
       mag_i64_t d = rest_axes[static_cast<size_t>(i)];
-      tensor_wrapper r = call_op(mag_arange, get_ctx(), MAG_DTYPE_INT64, mag_scalar_from_int64(0), mag_scalar_from_int64(shape[d]), mag_scalar_from_int64(1), device);
+      tensor_wrapper r = call_op(mag_arange, get_ctx(), MAG_DTYPE_I64, mag_scalar_from_int64(0), mag_scalar_from_int64(shape[d]), mag_scalar_from_int64(1), device);
       fixed_dim_vec ret_dims(static_cast<size_t>(out_rank), 1);
       ret_dims[static_cast<size_t>(nb+i)] = shape[d];
       off = add(off, reshape_to(mul(r, strides[d]), ret_dims));

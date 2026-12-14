@@ -25,19 +25,19 @@ namespace mag::bindings {
   template <typename... Args>
   [[nodiscard]] static mag_dtype_t ndarray_dtype_to_mag_dtype(const nb::ndarray<Args...> &arr) {
     /* MAG_DTYPE_FLOAT64 not yet in magnetron; float64 arrays rejected below */
-    if (arr.dtype() == nb::dtype<mag_f32_t>()) return MAG_DTYPE_FLOAT32;
-    if (arr.dtype() == nb::dtype<mag_f16_t>()) return MAG_DTYPE_FLOAT16;
-    if (arr.dtype() == nb::dtype<mag_bf16_t>()) return MAG_DTYPE_BFLOAT16;
-    if (arr.dtype() == nb::dtype<mag_f8e4m3fn_t>()) return MAG_DTYPE_FLOAT8_E4M3FN;
-    if (arr.dtype() == nb::dtype<bool>()) return MAG_DTYPE_BOOLEAN;
-    if (arr.dtype() == nb::dtype<mag_u8_t>()) return MAG_DTYPE_UINT8;
-    if (arr.dtype() == nb::dtype<mag_i8_t>()) return MAG_DTYPE_INT8;
-    if (arr.dtype() == nb::dtype<mag_u16_t>()) return MAG_DTYPE_UINT16;
-    if (arr.dtype() == nb::dtype<mag_i16_t>()) return MAG_DTYPE_INT16;
-    if (arr.dtype() == nb::dtype<mag_u32_t>()) return MAG_DTYPE_UINT32;
-    if (arr.dtype() == nb::dtype<mag_i32_t>()) return MAG_DTYPE_INT32;
-    if (arr.dtype() == nb::dtype<mag_u64_t>()) return MAG_DTYPE_UINT64;
-    if (arr.dtype() == nb::dtype<mag_i64_t>()) return MAG_DTYPE_INT64;
+    if (arr.dtype() == nb::dtype<mag_f32_t>()) return MAG_DTYPE_F32;
+    if (arr.dtype() == nb::dtype<mag_f16_t>()) return MAG_DTYPE_F16;
+    if (arr.dtype() == nb::dtype<mag_bf16_t>()) return MAG_DTYPE_BF16;
+    if (arr.dtype() == nb::dtype<mag_f8e4m3fn_t>()) return MAG_DTYPE_F8E4M3FN;
+    if (arr.dtype() == nb::dtype<bool>()) return MAG_DTYPE_BOOL;
+    if (arr.dtype() == nb::dtype<mag_u8_t>()) return MAG_DTYPE_U8;
+    if (arr.dtype() == nb::dtype<mag_i8_t>()) return MAG_DTYPE_I8;
+    if (arr.dtype() == nb::dtype<mag_u16_t>()) return MAG_DTYPE_U16;
+    if (arr.dtype() == nb::dtype<mag_i16_t>()) return MAG_DTYPE_I16;
+    if (arr.dtype() == nb::dtype<mag_u32_t>()) return MAG_DTYPE_U32;
+    if (arr.dtype() == nb::dtype<mag_i32_t>()) return MAG_DTYPE_I32;
+    if (arr.dtype() == nb::dtype<mag_u64_t>()) return MAG_DTYPE_U64;
+    if (arr.dtype() == nb::dtype<mag_i64_t>()) return MAG_DTYPE_I64;
     return MAG_DTYPE__NUM;
   }
 
@@ -131,10 +131,10 @@ namespace mag::bindings {
       if (dtype.v == MAG_DTYPE__NUM) {
         std::string name = nb::borrow<nb::str>(handle.attr("dtype").attr("name")).c_str();
         static const std::pair<const char *, mag_dtype_t> names[] = {
-          {"float16", MAG_DTYPE_FLOAT16}, {"float32", MAG_DTYPE_FLOAT32}, {"float64", MAG_DTYPE_FLOAT32}, {"bfloat16", MAG_DTYPE_BFLOAT16},
-          {"int8", MAG_DTYPE_INT8}, {"int16", MAG_DTYPE_INT16}, {"int32", MAG_DTYPE_INT32}, {"int64", MAG_DTYPE_INT64},
-          {"uint8", MAG_DTYPE_UINT8}, {"uint16", MAG_DTYPE_UINT16}, {"uint32", MAG_DTYPE_UINT32}, {"uint64", MAG_DTYPE_UINT64},
-          {"bool", MAG_DTYPE_BOOLEAN},
+          {"float16", MAG_DTYPE_F16}, {"float32", MAG_DTYPE_F32}, {"float64", MAG_DTYPE_F32}, {"bfloat16", MAG_DTYPE_BF16},
+          {"int8", MAG_DTYPE_I8}, {"int16", MAG_DTYPE_I16}, {"int32", MAG_DTYPE_I32}, {"int64", MAG_DTYPE_I64},
+          {"uint8", MAG_DTYPE_U8}, {"uint16", MAG_DTYPE_U16}, {"uint32", MAG_DTYPE_U32}, {"uint64", MAG_DTYPE_U64},
+          {"bool", MAG_DTYPE_BOOL},
         };
         for (auto &[n, d] : names) if (name == n) { dtype = dtype_wrapper{d}; break; }
         if (dtype.v == MAG_DTYPE__NUM) throw nb::type_error(("Tensor(): unsupported scalar dtype " + name).c_str());
@@ -318,20 +318,20 @@ namespace mag::bindings {
       dtype = deduce_dtype_from_py_scalar(flat_h[0]);
     enum class Kind { Float, SInt, UInt, Bool };
     Kind kind {};
-    mag_dtype_t wide = MAG_DTYPE_FLOAT32;
+    mag_dtype_t wide = MAG_DTYPE_F32;
     mag_dtype_mask_t mask = mag_dtype_bit(dtype.v);
     if (mask & MAG_DTYPE_MASK_FP) {
       kind = Kind::Float;
-      wide = MAG_DTYPE_FLOAT32;
+      wide = MAG_DTYPE_F32;
     } else if (mask & MAG_DTYPE_MASK_SINT) {
       kind = Kind::SInt;
-      wide = MAG_DTYPE_INT64;
+      wide = MAG_DTYPE_I64;
     } else if (mask & MAG_DTYPE_MASK_UINT) {
       kind = Kind::UInt;
-      wide = MAG_DTYPE_UINT64;
-    } else if (dtype.v == MAG_DTYPE_BOOLEAN) {
+      wide = MAG_DTYPE_U64;
+    } else if (dtype.v == MAG_DTYPE_BOOL) {
       kind = Kind::Bool;
-      wide = MAG_DTYPE_UINT8;
+      wide = MAG_DTYPE_U8;
     } else {
       throw nb::type_error("Tensor(): unsupported dtype");
     }
@@ -811,7 +811,7 @@ namespace mag::bindings {
     cls.attr("rand_perm") = nb::cpp_function(
       [](mag_i64_t n, nb::kwargs kwargs) -> tensor_wrapper {
         check_kwargs("rand_perm", kwargs, {"dtype", "device", "requires_grad"});
-        dtype_wrapper dt = kw_dtype_or(kwargs, dtype_wrapper{MAG_DTYPE_INT64});
+        dtype_wrapper dt = kw_dtype_or(kwargs, dtype_wrapper{MAG_DTYPE_I64});
         bool requires_grad = kw_requires_grad_or(kwargs, false);
         std::optional<mag_device_id_t> device_id = kw_device_id_or_default(kwargs);
         if (!device_id) throw std::runtime_error {"Invalid device id"};

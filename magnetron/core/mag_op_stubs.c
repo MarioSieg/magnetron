@@ -252,13 +252,13 @@ mag_status_t mag_normal_like(mag_error_t *err, mag_tensor_t **out_result, mag_te
 }
 
 mag_status_t mag_bernoulli(mag_error_t *err, mag_tensor_t **out_result, mag_context_t *ctx, mag_i64_t rank, const mag_i64_t *shape, mag_f64_t p, mag_device_id_t device) {
-  mag_status_t stat = mag_empty(err, out_result, ctx, MAG_DTYPE_BOOLEAN, rank, shape, device);
+  mag_status_t stat = mag_empty(err, out_result, ctx, MAG_DTYPE_BOOL, rank, shape, device);
   if (mag_iserr(stat)) return stat;
   return mag_bernoulli_(err, *out_result, p);
 }
 
 mag_status_t mag_bernoulli_like(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *like, mag_f64_t p) {
-  mag_status_t stat = mag_empty(err, out_result, like->ctx, MAG_DTYPE_BOOLEAN, like->meta.coords.rank, like->meta.coords.shape, mag_tensor_device_id(like));
+  mag_status_t stat = mag_empty(err, out_result, like->ctx, MAG_DTYPE_BOOL, like->meta.coords.rank, like->meta.coords.shape, mag_tensor_device_id(like));
   if (mag_iserr(stat)) return stat;
   return mag_bernoulli_(err, *out_result, p);
 }
@@ -1134,10 +1134,10 @@ mag_status_t mag_argmax(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_
 }
 
 static mag_status_t reduce_cast_proxy(mag_error_t *err, mag_tensor_t **out_result, mag_opcode_t op, mag_tensor_t *x, const mag_i64_t *dims, mag_i64_t rank, bool keepdim) {
-  if (x->meta.dtype != MAG_DTYPE_BOOLEAN)
+  if (x->meta.dtype != MAG_DTYPE_BOOL)
     return mag_op_stub_reduction(err, out_result, op, x, dims, rank, keepdim);
   mag_tensor_t *xi = NULL;
-  mag_status_t stat = mag_cast(err, &xi, x, MAG_DTYPE_INT64); /* boolean tensors are reduced as int64 */
+  mag_status_t stat = mag_cast(err, &xi, x, MAG_DTYPE_I64); /* boolean tensors are reduced as int64 */
   if (mag_iserr(stat)) return stat;
   stat = mag_op_stub_reduction(err, out_result, op, xi, dims, rank, keepdim);
   mag_tensor_decref(xi);
@@ -1216,7 +1216,7 @@ mag_status_t mag_topk(mag_error_t *err, mag_tensor_t **out_values, mag_tensor_t 
   mag_tensor_t *indices = NULL;
   mag_status_t stat = mag_empty(err, &values, ctx, x->meta.dtype, rank, shape, mag_tensor_device_id(x));
   if (mag_iserr(stat)) return stat;
-  stat = mag_empty(err, &indices, ctx, MAG_DTYPE_INT64, rank, shape, mag_tensor_device_id(x));
+  stat = mag_empty(err, &indices, ctx, MAG_DTYPE_I64, rank, shape, mag_tensor_device_id(x));
   if (mag_iserr(stat)) {
     mag_tensor_decref(values);
     return stat;
@@ -1256,7 +1256,7 @@ static mag_status_t mag_op_stub_sort(mag_error_t *err, mag_tensor_t **out_values
       stat = mag_clone(err, &values, x);
       if (mag_iserr(stat)) return stat;
     }
-    stat = mag_zeros(err, &indices, ctx, MAG_DTYPE_INT64, 0, NULL, mag_tensor_device_id(x));
+    stat = mag_zeros(err, &indices, ctx, MAG_DTYPE_I64, 0, NULL, mag_tensor_device_id(x));
     if (mag_iserr(stat)) {
       if (values) mag_tensor_decref(values);
       return stat;
@@ -1274,7 +1274,7 @@ static mag_status_t mag_op_stub_sort(mag_error_t *err, mag_tensor_t **out_values
     stat = mag_empty(err, &values, ctx, x->meta.dtype, rank, x->meta.coords.shape, mag_tensor_device_id(x));
     if (mag_iserr(stat)) return stat;
   }
-  stat = mag_empty(err, &indices, ctx, MAG_DTYPE_INT64, rank, x->meta.coords.shape, mag_tensor_device_id(x));
+  stat = mag_empty(err, &indices, ctx, MAG_DTYPE_I64, rank, x->meta.coords.shape, mag_tensor_device_id(x));
   if (mag_iserr(stat)) {
     if (values) mag_tensor_decref(values);
     return stat;
@@ -1343,18 +1343,18 @@ mag_status_t mag_bincount(mag_error_t *err, mag_tensor_t **out_result, mag_tenso
       return mag_set_error(err, MAG_ERR_SHAPE, "bincount: weights must be 1D with the same length as the input (%" PRIi64 "), but got rank %" PRIi64 " with %" PRIi64 " elements.", x->meta.numel, weights->meta.coords.rank, weights->meta.numel);
     if (mag_unlikely(!mag_device_id_eq(mag_tensor_device_id(x), mag_tensor_device_id(weights))))
       return mag_set_error(err, MAG_ERR_DEVICE, "bincount: input and weights must be on the same device.");
-    if (mag_unlikely(weights->meta.dtype == MAG_DTYPE_BOOLEAN))
+    if (mag_unlikely(weights->meta.dtype == MAG_DTYPE_BOOL))
       return mag_set_error(err, MAG_ERR_PARAM, "bincount: weights must have a numeric dtype.");
   }
   mag_tensor_t *xi = NULL;
   mag_tensor_t *w = NULL;
   mag_tensor_t *result = NULL;
   mag_status_t stat;
-  if (x->meta.dtype == MAG_DTYPE_INT64) {
+  if (x->meta.dtype == MAG_DTYPE_I64) {
     xi = x;
     mag_tensor_incref(xi);
   } else {
-    stat = mag_cast(err, &xi, x, MAG_DTYPE_INT64);
+    stat = mag_cast(err, &xi, x, MAG_DTYPE_I64);
     if (mag_iserr(stat)) return stat;
   }
   if (weights) {
@@ -1362,7 +1362,7 @@ mag_status_t mag_bincount(mag_error_t *err, mag_tensor_t **out_result, mag_tenso
       w = weights;
       mag_tensor_incref(w);
     } else {
-      stat = mag_cast(err, &w, weights, MAG_DTYPE_FLOAT32);
+      stat = mag_cast(err, &w, weights, MAG_DTYPE_F32);
       if (mag_iserr(stat)) goto cleanup;
     }
   }
@@ -1379,7 +1379,7 @@ mag_status_t mag_bincount(mag_error_t *err, mag_tensor_t **out_result, mag_tenso
     if (mag_iserr(stat)) goto cleanup;
     bins = mag_vmax(bins, hi + 1);
   }
-  mag_dtype_t out_type = w ? w->meta.dtype : MAG_DTYPE_INT64;
+  mag_dtype_t out_type = w ? w->meta.dtype : MAG_DTYPE_I64;
   stat = mag_zeros(err, &result, ctx, out_type, 1, &bins, mag_tensor_device_id(x));
   if (mag_iserr(stat)) goto cleanup;
   {
@@ -1409,7 +1409,7 @@ mag_status_t mag_nonzero(mag_error_t *err, mag_tensor_t **out_result, mag_tensor
   mag_context_t *ctx = x->ctx;
   mag_device_id_t dev = mag_tensor_device_id(x);
   mag_tensor_t *count = NULL;
-  stat = mag_empty_scalar(err, &count, ctx, MAG_DTYPE_INT64, dev);
+  stat = mag_empty_scalar(err, &count, ctx, MAG_DTYPE_I64, dev);
   if (mag_iserr(stat)) return stat;
   mag_op_params_t params = { .nonzero = { .count_only = true } }; /* pass 1: count NZ elements, required to allocate result tensor */
   stat = mag_dispatch(err, MAG_OP_NONZERO, false, &x, 1, &count, 1, &params);
@@ -1423,7 +1423,7 @@ mag_status_t mag_nonzero(mag_error_t *err, mag_tensor_t **out_result, mag_tensor
   if (mag_iserr(stat)) return stat;
   mag_i64_t shape[2] = {mag_scalar_as_int64(sc), x->meta.coords.rank};
   mag_tensor_t *result = NULL;
-  stat = mag_empty(err, &result, ctx, MAG_DTYPE_INT64, 2, shape, dev);
+  stat = mag_empty(err, &result, ctx, MAG_DTYPE_I64, 2, shape, dev);
   if (mag_iserr(stat)) return stat;
   params.nonzero.count_only = false; /* now actually NZ get elements */
   stat = mag_dispatch(err, MAG_OP_NONZERO, false, &x, 1, &result, 1, &params);
@@ -1894,7 +1894,7 @@ mag_status_t mag_multinomial(mag_error_t *err, mag_tensor_t **out_result, mag_te
   if (tensor->meta.coords.rank > 1) memcpy(shape, tensor->meta.coords.shape, (tensor->meta.coords.rank - 1)*sizeof(*shape));
   shape[tensor->meta.coords.rank-1] = num_samples;
   mag_tensor_t *result;
-  stat = mag_empty(err, &result, tensor->ctx, MAG_DTYPE_INT64, tensor->meta.coords.rank, shape, mag_tensor_device_id(tensor));
+  stat = mag_empty(err, &result, tensor->ctx, MAG_DTYPE_I64, tensor->meta.coords.rank, shape, mag_tensor_device_id(tensor));
   if (mag_iserr(stat)) return stat;
   mag_op_params_t params = {
     .multinomial = {
@@ -2103,7 +2103,7 @@ mag_status_t mag_einsum(mag_error_t *err, mag_tensor_t **out_result, const char 
 mag_status_t mag_one_hot(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *indices, mag_i64_t num_classes) {
   *out_result = NULL;
   mag_context_t *ctx = indices->ctx;
-  if (mag_unlikely(indices->meta.dtype != MAG_DTYPE_INT64))
+  if (mag_unlikely(indices->meta.dtype != MAG_DTYPE_I64))
       return mag_set_error(err, MAG_ERR_PARAM, "one_hot: indices must have dtype i64, but got %s.", mag_type_trait(indices->meta.dtype)->name);
   if (mag_unlikely(num_classes < -1))
       return mag_set_error(err, MAG_ERR_PARAM, "one_hot: num_classes must be >= -1, but got %" PRIi64 ".", num_classes);
@@ -2132,7 +2132,7 @@ mag_status_t mag_one_hot(mag_error_t *err, mag_tensor_t **out_result, mag_tensor
     oshape[i] = indices->meta.coords.shape[i];
   oshape[rank] = num_classes;
   mag_tensor_t *result;
-  mag_status_t stat = mag_zeros(err, &result, ctx, MAG_DTYPE_INT64, orank, oshape, mag_tensor_device_id(indices));
+  mag_status_t stat = mag_zeros(err, &result, ctx, MAG_DTYPE_I64, orank, oshape, mag_tensor_device_id(indices));
   if (mag_iserr(stat)) return stat;
   mag_op_params_t params = {
     .one_hot = { .num_classes = num_classes }
@@ -2279,7 +2279,7 @@ static mag_status_t mag_pow_scalar_impl(mag_error_t *err, mag_tensor_t **out_res
   *out_result = NULL;
   mag_dtype_t dt = x->meta.dtype;
   if (mag_scalar_is_float64(y) && !mag_tensor_is_floating_point_typed(x)) dt = mag_ctx_default_dtype(x->ctx);
-  else if (mag_scalar_is_int64(y) && dt == MAG_DTYPE_BOOLEAN) dt = MAG_DTYPE_INT64;
+  else if (mag_scalar_is_int64(y) && dt == MAG_DTYPE_BOOL) dt = MAG_DTYPE_I64;
   mag_status_t stat;
   if (dt == x->meta.dtype) {
     mag_f64_t e = mag_scalar_is_float64(y) ? mag_scalar_as_float64(y) : mag_scalar_is_int64(y) ? (mag_f64_t)mag_scalar_as_int64(y) : (mag_f64_t)mag_scalar_as_uint64(y);
@@ -2311,7 +2311,7 @@ mag_status_t mag_max(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *
 
 mag_status_t mag_where(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *cond, mag_tensor_t *x, mag_tensor_t *y) {
   *out_result = NULL;
-  if (mag_unlikely(cond->meta.dtype != MAG_DTYPE_BOOLEAN))
+  if (mag_unlikely(cond->meta.dtype != MAG_DTYPE_BOOL))
       return mag_set_error(err, MAG_ERR_PARAM, "where: condition tensor must have dtype bool, but got %s.", mag_type_trait(cond->meta.dtype)->name);
   if (mag_unlikely(x->meta.dtype != y->meta.dtype))
       return mag_set_error(err, MAG_ERR_PARAM, "where: x and y must have the same dtype, but got %s and %s.", mag_type_trait(x->meta.dtype)->name, mag_type_trait(y->meta.dtype)->name);
@@ -2655,7 +2655,7 @@ mag_status_t mag_repeat_interleave(mag_error_t *err, mag_tensor_t **out_result, 
   mag_u32_t num_in = 1;
   if (xin->meta.flags & MAG_TFLAG_REQUIRES_GRAD && mag_ctx_grad_recorder_is_running(x->ctx)) {
     mag_tensor_t *host_counts = NULL;
-    stat = mag_empty(err, &host_counts, x->ctx, MAG_DTYPE_INT64, 1, &num_counts, mag_device(CPU, 0));
+    stat = mag_empty(err, &host_counts, x->ctx, MAG_DTYPE_I64, 1, &num_counts, mag_device(CPU, 0));
     if (mag_iserr(stat)) return stat;
     stat = mag_copy_raw_(err, host_counts, counts, (size_t)num_counts*sizeof(*counts));
     if (mag_isok(stat)) stat = mag_transfer(err, &inputs[1], host_counts, mag_tensor_device_id(xin));
@@ -2674,7 +2674,7 @@ mag_status_t mag_repeat_interleave(mag_error_t *err, mag_tensor_t **out_result, 
 mag_status_t mag_gather(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *tensor, mag_i64_t dim, mag_tensor_t *idx) {
   *out_result = NULL;
   mag_tensor_t *result = NULL;
-  if (mag_unlikely(!(idx->meta.dtype == MAG_DTYPE_INT64)))
+  if (mag_unlikely(!(idx->meta.dtype == MAG_DTYPE_I64)))
       return mag_set_error(err, MAG_ERR_PARAM, "gather: index tensor must have dtype i64, but got %s.", mag_type_trait(idx->meta.dtype)->name);
   if (tensor->meta.coords.rank > 0) mag_norm_axis(&dim, tensor->meta.coords.rank);
   if (mag_unlikely(!(dim >= 0 && dim < tensor->meta.coords.rank)))
@@ -2704,15 +2704,15 @@ mag_status_t mag_gather(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_
 mag_status_t mag_embedding(mag_error_t *err, mag_tensor_t **out_result, mag_tensor_t *weight, mag_tensor_t *indices) {
   *out_result = NULL;
   mag_tensor_t *result = NULL;
-  if (indices->meta.dtype != MAG_DTYPE_INT64 && mag_tensor_is_integer_typed(indices) && indices->meta.dtype != MAG_DTYPE_BOOLEAN) {
+  if (indices->meta.dtype != MAG_DTYPE_I64 && mag_tensor_is_integer_typed(indices) && indices->meta.dtype != MAG_DTYPE_BOOL) {
     mag_tensor_t *idx64 = NULL;
-    mag_status_t stat = mag_cast(err, &idx64, indices, MAG_DTYPE_INT64);
+    mag_status_t stat = mag_cast(err, &idx64, indices, MAG_DTYPE_I64);
     if (mag_iserr(stat)) return stat;
     stat = mag_embedding(err, out_result, weight, idx64);
     mag_tensor_decref(idx64);
     return stat;
   }
-  if (mag_unlikely(indices->meta.dtype != MAG_DTYPE_INT64))
+  if (mag_unlikely(indices->meta.dtype != MAG_DTYPE_I64))
       return mag_set_error(err, MAG_ERR_PARAM, "embedding: indices tensor must have dtype i64, but got %s.", mag_type_trait(indices->meta.dtype)->name);
   if (mag_unlikely(weight->meta.coords.rank < 1))
       return mag_set_error(err, MAG_ERR_PARAM, "embedding: weight must have rank >= 1.");
@@ -2738,7 +2738,7 @@ static mag_status_t mag_index_add_validate(mag_error_t *err, mag_tensor_t *self,
   mag_i64_t dim = *dim_io;
   if (mag_unlikely(!(self != NULL && index != NULL && source != NULL)))
       return mag_set_error(err, MAG_ERR_PARAM, "index_add_: tensors must not be NULL.");
-  if (mag_unlikely(index->meta.dtype != MAG_DTYPE_INT64))
+  if (mag_unlikely(index->meta.dtype != MAG_DTYPE_I64))
       return mag_set_error(err, MAG_ERR_PARAM, "index_add_: index must have dtype i64, but got %s.", mag_type_trait(index->meta.dtype)->name);
   if (mag_unlikely(index->meta.coords.rank != 1))
       return mag_set_error(err, MAG_ERR_PARAM, "index_add_: index must be 1-D, but got rank %" PRIi64 ".", index->meta.coords.rank);
@@ -2800,7 +2800,7 @@ mag_status_t mag_index_add(mag_error_t *err, mag_tensor_t **out_result, mag_tens
 static mag_status_t mag_scatter_validate(mag_error_t *err, const char *name, mag_tensor_t *self, mag_i64_t *dim, mag_tensor_t *index, mag_tensor_t *src) {
   if (mag_unlikely(!(self != NULL && index != NULL && src != NULL)))
       return mag_set_error(err, MAG_ERR_PARAM, "%s: tensors must not be NULL.", name);
-  if (mag_unlikely(index->meta.dtype != MAG_DTYPE_INT64))
+  if (mag_unlikely(index->meta.dtype != MAG_DTYPE_I64))
       return mag_set_error(err, MAG_ERR_PARAM, "%s: index must have dtype i64, but got %s.", name, mag_type_trait(index->meta.dtype)->name);
   if (mag_unlikely(self->meta.dtype != src->meta.dtype))
       return mag_set_error(err, MAG_ERR_PARAM, "%s: self and src must have the same dtype, but got %s and %s.", name, mag_type_trait(self->meta.dtype)->name, mag_type_trait(src->meta.dtype)->name);
@@ -2925,7 +2925,7 @@ mag_status_t mag_ones_(mag_error_t *err, mag_tensor_t *tensor) {
 
 /* Bool tensors must only ever hold 0 or 1 bytes; a raw fill of 2 would make later bitwise/byte-level ops see a non-canonical bool. */
 static mag_scalar_t mag_fill_value_for(mag_dtype_t dtype, mag_scalar_t value) {
-  if (dtype != MAG_DTYPE_BOOLEAN) return value;
+  if (dtype != MAG_DTYPE_BOOL) return value;
   bool nz = mag_scalar_is_float64(value) ? mag_scalar_as_float64(value) != 0.0
           : mag_scalar_is_int64(value) ? mag_scalar_as_int64(value) != 0
           : mag_scalar_as_uint64(value) != 0;
@@ -3045,7 +3045,7 @@ mag_status_t mag_normal_(mag_error_t *err, mag_tensor_t *tensor, mag_scalar_t me
 }
 
 mag_status_t mag_bernoulli_(mag_error_t *err, mag_tensor_t *tensor, mag_f64_t p) {
-  if (mag_unlikely(!(tensor->meta.dtype == MAG_DTYPE_BOOLEAN)))
+  if (mag_unlikely(!(tensor->meta.dtype == MAG_DTYPE_BOOL)))
       return mag_set_error(err, MAG_ERR_PARAM, "bernoulli_: requires a bool tensor dtype, but got %s.", mag_type_trait(tensor->meta.dtype)->name);
   if (mag_unlikely(!(p >= 0.0 && p <= 1.0)))
       return mag_set_error(err, MAG_ERR_PARAM, "bernoulli_: probability p must be in [0.0, 1.0], but got %f.", p);
@@ -3186,7 +3186,7 @@ mag_status_t mag_kaiser_window(mag_error_t *err, mag_tensor_t **out_result, mag_
 }
 
 static void mag_dsp_dft_basis(mag_imm_t *s, mag_tensor_t **C, mag_tensor_t **S, mag_context_t *ctx, mag_dtype_t type, mag_device_id_t device, mag_i64_t rows, mag_i64_t cols, mag_i64_t N) {
-  mag_dtype_t bt = MAG_DTYPE_FLOAT32;
+  mag_dtype_t bt = MAG_DTYPE_F32;
   mag_tensor_t *rc = mag__outer(s, mag__arange(s, ctx, bt, 0, rows, 1, device), mag__arange(s, ctx, bt, 0, cols, 1, device));
   rc = mag__mod(s, rc, mag__scalar_of(s, ctx, bt, mag_scalar_from_float64((mag_f64_t)N), device));
   mag_tensor_t *theta = mag__muls(s, rc, MAG_TAU/(mag_f64_t)N);

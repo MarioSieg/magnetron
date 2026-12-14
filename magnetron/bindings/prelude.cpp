@@ -54,7 +54,7 @@ namespace mag::bindings {
     if (nb::isinstance<tensor_wrapper>(rhs)) return nb::cast<tensor_wrapper>(rhs);
     mag_dtype_t dt = mag_tensor_type(*lhs);
     if (nb::isinstance<nb::float_>(rhs) && !mag_tensor_is_floating_point_typed(*lhs)) dt = mag_ctx_default_dtype(get_ctx());
-    else if (nb::isinstance<nb::int_>(rhs) && !nb::isinstance<nb::bool_>(rhs) && dt == MAG_DTYPE_BOOLEAN) dt = MAG_DTYPE_INT64;
+    else if (nb::isinstance<nb::int_>(rhs) && !nb::isinstance<nb::bool_>(rhs) && dt == MAG_DTYPE_BOOL) dt = MAG_DTYPE_I64;
     mag_scalar_t scalar {};
     if (nb::isinstance<nb::bool_>(rhs)) scalar = mag_scalar_from_uint64(nb::cast<bool>(rhs) ? 1 : 0);
     else if (nb::isinstance<nb::int_>(rhs)) scalar = scalar_from_py_number(rhs);
@@ -238,9 +238,9 @@ namespace mag::bindings {
   }
 
   dtype_wrapper deduce_dtype_from_py_scalar(nb::handle h) {
-    if (nb::isinstance<nb::bool_>(h)) return dtype_wrapper{MAG_DTYPE_BOOLEAN};
-    if (nb::isinstance<nb::int_>(h)) return dtype_wrapper{py_int_is_large_unsigned(h) ? MAG_DTYPE_UINT64 : MAG_DTYPE_INT64};
-    if (nb::isinstance<nb::float_>(h)) return dtype_wrapper{MAG_DTYPE_FLOAT32};
+    if (nb::isinstance<nb::bool_>(h)) return dtype_wrapper{MAG_DTYPE_BOOL};
+    if (nb::isinstance<nb::int_>(h)) return dtype_wrapper{py_int_is_large_unsigned(h) ? MAG_DTYPE_U64 : MAG_DTYPE_I64};
+    if (nb::isinstance<nb::float_>(h)) return dtype_wrapper{MAG_DTYPE_F32};
     throw nb::type_error("Cannot deduce dtype from this object");
   }
 

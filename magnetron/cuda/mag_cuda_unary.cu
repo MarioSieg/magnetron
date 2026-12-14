@@ -75,200 +75,200 @@ namespace mag {
     const mag_tensor_t *x = cmd.in[0];
     using cast_fn = void (mag_tensor_t *, const mag_tensor_t *, cudaStream_t);
     static constexpr void (*const cast_table_2D[MAG_DTYPE__NUM][MAG_DTYPE__NUM])(mag_tensor_t *, const mag_tensor_t *, cudaStream_t) = {
-      [MAG_DTYPE_FLOAT32] = {
-        [MAG_DTYPE_FLOAT32] = &mag_cast_launcher<mag_f32_t, mag_f32_t>,
-        [MAG_DTYPE_FLOAT16] = &mag_cast_launcher<mag_f32_t, half>,
-        [MAG_DTYPE_BFLOAT16] = &mag_cast_launcher<mag_f32_t, __nv_bfloat16>,
-        [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_cast_launcher<mag_f32_t, __nv_fp8_e4m3>,
-        [MAG_DTYPE_BOOLEAN] = &mag_cast_launcher<mag_f32_t, cast_bool_t>,
-        [MAG_DTYPE_UINT8] = &mag_cast_launcher<mag_f32_t, mag_u8_t>,
-        [MAG_DTYPE_INT8] = &mag_cast_launcher<mag_f32_t, mag_i8_t>,
-        [MAG_DTYPE_UINT16] = &mag_cast_launcher<mag_f32_t, mag_u16_t>,
-        [MAG_DTYPE_INT16] = &mag_cast_launcher<mag_f32_t, mag_i16_t>,
-        [MAG_DTYPE_UINT32] = &mag_cast_launcher<mag_f32_t, mag_u32_t>,
-        [MAG_DTYPE_INT32] = &mag_cast_launcher<mag_f32_t, mag_i32_t>,
-        [MAG_DTYPE_UINT64] = &mag_cast_launcher<mag_f32_t, mag_u64_t>,
-        [MAG_DTYPE_INT64] = &mag_cast_launcher<mag_f32_t, mag_i64_t>,
+      [MAG_DTYPE_F32] = {
+        [MAG_DTYPE_F32] = &mag_cast_launcher<mag_f32_t, mag_f32_t>,
+        [MAG_DTYPE_F16] = &mag_cast_launcher<mag_f32_t, half>,
+        [MAG_DTYPE_BF16] = &mag_cast_launcher<mag_f32_t, __nv_bfloat16>,
+        [MAG_DTYPE_F8E4M3FN] = &mag_cast_launcher<mag_f32_t, __nv_fp8_e4m3>,
+        [MAG_DTYPE_BOOL] = &mag_cast_launcher<mag_f32_t, cast_bool_t>,
+        [MAG_DTYPE_U8] = &mag_cast_launcher<mag_f32_t, mag_u8_t>,
+        [MAG_DTYPE_I8] = &mag_cast_launcher<mag_f32_t, mag_i8_t>,
+        [MAG_DTYPE_U16] = &mag_cast_launcher<mag_f32_t, mag_u16_t>,
+        [MAG_DTYPE_I16] = &mag_cast_launcher<mag_f32_t, mag_i16_t>,
+        [MAG_DTYPE_U32] = &mag_cast_launcher<mag_f32_t, mag_u32_t>,
+        [MAG_DTYPE_I32] = &mag_cast_launcher<mag_f32_t, mag_i32_t>,
+        [MAG_DTYPE_U64] = &mag_cast_launcher<mag_f32_t, mag_u64_t>,
+        [MAG_DTYPE_I64] = &mag_cast_launcher<mag_f32_t, mag_i64_t>,
       },
-      [MAG_DTYPE_FLOAT16] = {
-        [MAG_DTYPE_FLOAT32] = &mag_cast_launcher<half, mag_f32_t>,
-        [MAG_DTYPE_FLOAT16] = &mag_cast_launcher<half, half>,
-        [MAG_DTYPE_BFLOAT16] = &mag_cast_launcher<half, __nv_bfloat16>,
-        [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_cast_launcher<half, __nv_fp8_e4m3>,
-        [MAG_DTYPE_BOOLEAN] = &mag_cast_launcher<half, cast_bool_t>,
-        [MAG_DTYPE_UINT8] = &mag_cast_launcher<half, mag_u8_t>,
-        [MAG_DTYPE_INT8] = &mag_cast_launcher<half, mag_i8_t>,
-        [MAG_DTYPE_UINT16] = &mag_cast_launcher<half, mag_u16_t>,
-        [MAG_DTYPE_INT16] = &mag_cast_launcher<half, mag_i16_t>,
-        [MAG_DTYPE_UINT32] = &mag_cast_launcher<half, mag_u32_t>,
-        [MAG_DTYPE_INT32] = &mag_cast_launcher<half, mag_i32_t>,
-        [MAG_DTYPE_UINT64] = &mag_cast_launcher<half, mag_u64_t>,
-        [MAG_DTYPE_INT64] = &mag_cast_launcher<half, mag_i64_t>,
+      [MAG_DTYPE_F16] = {
+        [MAG_DTYPE_F32] = &mag_cast_launcher<half, mag_f32_t>,
+        [MAG_DTYPE_F16] = &mag_cast_launcher<half, half>,
+        [MAG_DTYPE_BF16] = &mag_cast_launcher<half, __nv_bfloat16>,
+        [MAG_DTYPE_F8E4M3FN] = &mag_cast_launcher<half, __nv_fp8_e4m3>,
+        [MAG_DTYPE_BOOL] = &mag_cast_launcher<half, cast_bool_t>,
+        [MAG_DTYPE_U8] = &mag_cast_launcher<half, mag_u8_t>,
+        [MAG_DTYPE_I8] = &mag_cast_launcher<half, mag_i8_t>,
+        [MAG_DTYPE_U16] = &mag_cast_launcher<half, mag_u16_t>,
+        [MAG_DTYPE_I16] = &mag_cast_launcher<half, mag_i16_t>,
+        [MAG_DTYPE_U32] = &mag_cast_launcher<half, mag_u32_t>,
+        [MAG_DTYPE_I32] = &mag_cast_launcher<half, mag_i32_t>,
+        [MAG_DTYPE_U64] = &mag_cast_launcher<half, mag_u64_t>,
+        [MAG_DTYPE_I64] = &mag_cast_launcher<half, mag_i64_t>,
       },
-      [MAG_DTYPE_BFLOAT16] = {
-        [MAG_DTYPE_FLOAT32] = &mag_cast_launcher<__nv_bfloat16, mag_f32_t>,
-        [MAG_DTYPE_FLOAT16] = &mag_cast_launcher<__nv_bfloat16, half>,
-        [MAG_DTYPE_BFLOAT16] = &mag_cast_launcher<__nv_bfloat16, __nv_bfloat16>,
-        [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_cast_launcher<__nv_bfloat16, __nv_fp8_e4m3>,
-        [MAG_DTYPE_BOOLEAN] = &mag_cast_launcher<__nv_bfloat16, cast_bool_t>,
-        [MAG_DTYPE_UINT8] = &mag_cast_launcher<__nv_bfloat16, mag_u8_t>,
-        [MAG_DTYPE_INT8] = &mag_cast_launcher<__nv_bfloat16, mag_i8_t>,
-        [MAG_DTYPE_UINT16] = &mag_cast_launcher<__nv_bfloat16, mag_u16_t>,
-        [MAG_DTYPE_INT16] = &mag_cast_launcher<__nv_bfloat16, mag_i16_t>,
-        [MAG_DTYPE_UINT32] = &mag_cast_launcher<__nv_bfloat16, mag_u32_t>,
-        [MAG_DTYPE_INT32] = &mag_cast_launcher<__nv_bfloat16, mag_i32_t>,
-        [MAG_DTYPE_UINT64] = &mag_cast_launcher<__nv_bfloat16, mag_u64_t>,
-        [MAG_DTYPE_INT64] = &mag_cast_launcher<__nv_bfloat16, mag_i64_t>,
+      [MAG_DTYPE_BF16] = {
+        [MAG_DTYPE_F32] = &mag_cast_launcher<__nv_bfloat16, mag_f32_t>,
+        [MAG_DTYPE_F16] = &mag_cast_launcher<__nv_bfloat16, half>,
+        [MAG_DTYPE_BF16] = &mag_cast_launcher<__nv_bfloat16, __nv_bfloat16>,
+        [MAG_DTYPE_F8E4M3FN] = &mag_cast_launcher<__nv_bfloat16, __nv_fp8_e4m3>,
+        [MAG_DTYPE_BOOL] = &mag_cast_launcher<__nv_bfloat16, cast_bool_t>,
+        [MAG_DTYPE_U8] = &mag_cast_launcher<__nv_bfloat16, mag_u8_t>,
+        [MAG_DTYPE_I8] = &mag_cast_launcher<__nv_bfloat16, mag_i8_t>,
+        [MAG_DTYPE_U16] = &mag_cast_launcher<__nv_bfloat16, mag_u16_t>,
+        [MAG_DTYPE_I16] = &mag_cast_launcher<__nv_bfloat16, mag_i16_t>,
+        [MAG_DTYPE_U32] = &mag_cast_launcher<__nv_bfloat16, mag_u32_t>,
+        [MAG_DTYPE_I32] = &mag_cast_launcher<__nv_bfloat16, mag_i32_t>,
+        [MAG_DTYPE_U64] = &mag_cast_launcher<__nv_bfloat16, mag_u64_t>,
+        [MAG_DTYPE_I64] = &mag_cast_launcher<__nv_bfloat16, mag_i64_t>,
       },
-      [MAG_DTYPE_FLOAT8_E4M3FN] = {
-        [MAG_DTYPE_FLOAT32] = &mag_cast_launcher<__nv_fp8_e4m3, mag_f32_t>,
-        [MAG_DTYPE_FLOAT16] = &mag_cast_launcher<__nv_fp8_e4m3, half>,
-        [MAG_DTYPE_BFLOAT16] = &mag_cast_launcher<__nv_fp8_e4m3, __nv_bfloat16>,
-        [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_cast_launcher<__nv_fp8_e4m3, __nv_fp8_e4m3>,
-        [MAG_DTYPE_BOOLEAN] = &mag_cast_launcher<__nv_fp8_e4m3, cast_bool_t>,
-        [MAG_DTYPE_UINT8] = &mag_cast_launcher<__nv_fp8_e4m3, mag_u8_t>,
-        [MAG_DTYPE_INT8] = &mag_cast_launcher<__nv_fp8_e4m3, mag_i8_t>,
-        [MAG_DTYPE_UINT16] = &mag_cast_launcher<__nv_fp8_e4m3, mag_u16_t>,
-        [MAG_DTYPE_INT16] = &mag_cast_launcher<__nv_fp8_e4m3, mag_i16_t>,
-        [MAG_DTYPE_UINT32] = &mag_cast_launcher<__nv_fp8_e4m3, mag_u32_t>,
-        [MAG_DTYPE_INT32] = &mag_cast_launcher<__nv_fp8_e4m3, mag_i32_t>,
-        [MAG_DTYPE_UINT64] = &mag_cast_launcher<__nv_fp8_e4m3, mag_u64_t>,
-        [MAG_DTYPE_INT64] = &mag_cast_launcher<__nv_fp8_e4m3, mag_i64_t>,
+      [MAG_DTYPE_F8E4M3FN] = {
+        [MAG_DTYPE_F32] = &mag_cast_launcher<__nv_fp8_e4m3, mag_f32_t>,
+        [MAG_DTYPE_F16] = &mag_cast_launcher<__nv_fp8_e4m3, half>,
+        [MAG_DTYPE_BF16] = &mag_cast_launcher<__nv_fp8_e4m3, __nv_bfloat16>,
+        [MAG_DTYPE_F8E4M3FN] = &mag_cast_launcher<__nv_fp8_e4m3, __nv_fp8_e4m3>,
+        [MAG_DTYPE_BOOL] = &mag_cast_launcher<__nv_fp8_e4m3, cast_bool_t>,
+        [MAG_DTYPE_U8] = &mag_cast_launcher<__nv_fp8_e4m3, mag_u8_t>,
+        [MAG_DTYPE_I8] = &mag_cast_launcher<__nv_fp8_e4m3, mag_i8_t>,
+        [MAG_DTYPE_U16] = &mag_cast_launcher<__nv_fp8_e4m3, mag_u16_t>,
+        [MAG_DTYPE_I16] = &mag_cast_launcher<__nv_fp8_e4m3, mag_i16_t>,
+        [MAG_DTYPE_U32] = &mag_cast_launcher<__nv_fp8_e4m3, mag_u32_t>,
+        [MAG_DTYPE_I32] = &mag_cast_launcher<__nv_fp8_e4m3, mag_i32_t>,
+        [MAG_DTYPE_U64] = &mag_cast_launcher<__nv_fp8_e4m3, mag_u64_t>,
+        [MAG_DTYPE_I64] = &mag_cast_launcher<__nv_fp8_e4m3, mag_i64_t>,
       },
-      [MAG_DTYPE_BOOLEAN] = {
-        [MAG_DTYPE_FLOAT32] = &mag_cast_launcher<mag_u8_t, mag_f32_t>,
-        [MAG_DTYPE_FLOAT16] = &mag_cast_launcher<mag_u8_t, half>,
-        [MAG_DTYPE_BFLOAT16] = &mag_cast_launcher<mag_u8_t, __nv_bfloat16>,
-        [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_cast_launcher<mag_u8_t, __nv_fp8_e4m3>,
-        [MAG_DTYPE_BOOLEAN] = &mag_cast_launcher<mag_u8_t, cast_bool_t>,
-        [MAG_DTYPE_UINT8] = &mag_cast_launcher<mag_u8_t, mag_u8_t>,
-        [MAG_DTYPE_INT8] = &mag_cast_launcher<mag_u8_t, mag_i8_t>,
-        [MAG_DTYPE_UINT16] = &mag_cast_launcher<mag_u8_t, mag_u16_t>,
-        [MAG_DTYPE_INT16] = &mag_cast_launcher<mag_u8_t, mag_i16_t>,
-        [MAG_DTYPE_UINT32] = &mag_cast_launcher<mag_u8_t, mag_u32_t>,
-        [MAG_DTYPE_INT32] = &mag_cast_launcher<mag_u8_t, mag_i32_t>,
-        [MAG_DTYPE_UINT64] = &mag_cast_launcher<mag_u8_t, mag_u64_t>,
-        [MAG_DTYPE_INT64] = &mag_cast_launcher<mag_u8_t, mag_i64_t>,
+      [MAG_DTYPE_BOOL] = {
+        [MAG_DTYPE_F32] = &mag_cast_launcher<mag_u8_t, mag_f32_t>,
+        [MAG_DTYPE_F16] = &mag_cast_launcher<mag_u8_t, half>,
+        [MAG_DTYPE_BF16] = &mag_cast_launcher<mag_u8_t, __nv_bfloat16>,
+        [MAG_DTYPE_F8E4M3FN] = &mag_cast_launcher<mag_u8_t, __nv_fp8_e4m3>,
+        [MAG_DTYPE_BOOL] = &mag_cast_launcher<mag_u8_t, cast_bool_t>,
+        [MAG_DTYPE_U8] = &mag_cast_launcher<mag_u8_t, mag_u8_t>,
+        [MAG_DTYPE_I8] = &mag_cast_launcher<mag_u8_t, mag_i8_t>,
+        [MAG_DTYPE_U16] = &mag_cast_launcher<mag_u8_t, mag_u16_t>,
+        [MAG_DTYPE_I16] = &mag_cast_launcher<mag_u8_t, mag_i16_t>,
+        [MAG_DTYPE_U32] = &mag_cast_launcher<mag_u8_t, mag_u32_t>,
+        [MAG_DTYPE_I32] = &mag_cast_launcher<mag_u8_t, mag_i32_t>,
+        [MAG_DTYPE_U64] = &mag_cast_launcher<mag_u8_t, mag_u64_t>,
+        [MAG_DTYPE_I64] = &mag_cast_launcher<mag_u8_t, mag_i64_t>,
       },
-      [MAG_DTYPE_UINT8] = {
-        [MAG_DTYPE_FLOAT32] = &mag_cast_launcher<mag_u8_t, mag_f32_t>,
-        [MAG_DTYPE_FLOAT16] = &mag_cast_launcher<mag_u8_t, half>,
-        [MAG_DTYPE_BFLOAT16] = &mag_cast_launcher<mag_u8_t, __nv_bfloat16>,
-        [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_cast_launcher<mag_u8_t, __nv_fp8_e4m3>,
-        [MAG_DTYPE_BOOLEAN] = &mag_cast_launcher<mag_u8_t, cast_bool_t>,
-        [MAG_DTYPE_UINT8] = &mag_cast_launcher<mag_u8_t, mag_u8_t>,
-        [MAG_DTYPE_INT8] = &mag_cast_launcher<mag_u8_t, mag_i8_t>,
-        [MAG_DTYPE_UINT16] = &mag_cast_launcher<mag_u8_t, mag_u16_t>,
-        [MAG_DTYPE_INT16] = &mag_cast_launcher<mag_u8_t, mag_i16_t>,
-        [MAG_DTYPE_UINT32] = &mag_cast_launcher<mag_u8_t, mag_u32_t>,
-        [MAG_DTYPE_INT32] = &mag_cast_launcher<mag_u8_t, mag_i32_t>,
-        [MAG_DTYPE_UINT64] = &mag_cast_launcher<mag_u8_t, mag_u64_t>,
-        [MAG_DTYPE_INT64] = &mag_cast_launcher<mag_u8_t, mag_i64_t>,
+      [MAG_DTYPE_U8] = {
+        [MAG_DTYPE_F32] = &mag_cast_launcher<mag_u8_t, mag_f32_t>,
+        [MAG_DTYPE_F16] = &mag_cast_launcher<mag_u8_t, half>,
+        [MAG_DTYPE_BF16] = &mag_cast_launcher<mag_u8_t, __nv_bfloat16>,
+        [MAG_DTYPE_F8E4M3FN] = &mag_cast_launcher<mag_u8_t, __nv_fp8_e4m3>,
+        [MAG_DTYPE_BOOL] = &mag_cast_launcher<mag_u8_t, cast_bool_t>,
+        [MAG_DTYPE_U8] = &mag_cast_launcher<mag_u8_t, mag_u8_t>,
+        [MAG_DTYPE_I8] = &mag_cast_launcher<mag_u8_t, mag_i8_t>,
+        [MAG_DTYPE_U16] = &mag_cast_launcher<mag_u8_t, mag_u16_t>,
+        [MAG_DTYPE_I16] = &mag_cast_launcher<mag_u8_t, mag_i16_t>,
+        [MAG_DTYPE_U32] = &mag_cast_launcher<mag_u8_t, mag_u32_t>,
+        [MAG_DTYPE_I32] = &mag_cast_launcher<mag_u8_t, mag_i32_t>,
+        [MAG_DTYPE_U64] = &mag_cast_launcher<mag_u8_t, mag_u64_t>,
+        [MAG_DTYPE_I64] = &mag_cast_launcher<mag_u8_t, mag_i64_t>,
       },
-      [MAG_DTYPE_INT8] = {
-        [MAG_DTYPE_FLOAT32] = &mag_cast_launcher<mag_i8_t, mag_f32_t>,
-        [MAG_DTYPE_FLOAT16] = &mag_cast_launcher<mag_i8_t, half>,
-        [MAG_DTYPE_BFLOAT16] = &mag_cast_launcher<mag_i8_t, __nv_bfloat16>,
-        [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_cast_launcher<mag_i8_t, __nv_fp8_e4m3>,
-        [MAG_DTYPE_BOOLEAN] = &mag_cast_launcher<mag_i8_t, cast_bool_t>,
-        [MAG_DTYPE_UINT8] = &mag_cast_launcher<mag_i8_t, mag_u8_t>,
-        [MAG_DTYPE_INT8] = &mag_cast_launcher<mag_i8_t, mag_i8_t>,
-        [MAG_DTYPE_UINT16] = &mag_cast_launcher<mag_i8_t, mag_u16_t>,
-        [MAG_DTYPE_INT16] = &mag_cast_launcher<mag_i8_t, mag_i16_t>,
-        [MAG_DTYPE_UINT32] = &mag_cast_launcher<mag_i8_t, mag_u32_t>,
-        [MAG_DTYPE_INT32] = &mag_cast_launcher<mag_i8_t, mag_i32_t>,
-        [MAG_DTYPE_UINT64] = &mag_cast_launcher<mag_i8_t, mag_u64_t>,
-        [MAG_DTYPE_INT64] = &mag_cast_launcher<mag_i8_t, mag_i64_t>,
+      [MAG_DTYPE_I8] = {
+        [MAG_DTYPE_F32] = &mag_cast_launcher<mag_i8_t, mag_f32_t>,
+        [MAG_DTYPE_F16] = &mag_cast_launcher<mag_i8_t, half>,
+        [MAG_DTYPE_BF16] = &mag_cast_launcher<mag_i8_t, __nv_bfloat16>,
+        [MAG_DTYPE_F8E4M3FN] = &mag_cast_launcher<mag_i8_t, __nv_fp8_e4m3>,
+        [MAG_DTYPE_BOOL] = &mag_cast_launcher<mag_i8_t, cast_bool_t>,
+        [MAG_DTYPE_U8] = &mag_cast_launcher<mag_i8_t, mag_u8_t>,
+        [MAG_DTYPE_I8] = &mag_cast_launcher<mag_i8_t, mag_i8_t>,
+        [MAG_DTYPE_U16] = &mag_cast_launcher<mag_i8_t, mag_u16_t>,
+        [MAG_DTYPE_I16] = &mag_cast_launcher<mag_i8_t, mag_i16_t>,
+        [MAG_DTYPE_U32] = &mag_cast_launcher<mag_i8_t, mag_u32_t>,
+        [MAG_DTYPE_I32] = &mag_cast_launcher<mag_i8_t, mag_i32_t>,
+        [MAG_DTYPE_U64] = &mag_cast_launcher<mag_i8_t, mag_u64_t>,
+        [MAG_DTYPE_I64] = &mag_cast_launcher<mag_i8_t, mag_i64_t>,
       },
-      [MAG_DTYPE_UINT16] = {
-        [MAG_DTYPE_FLOAT32] = &mag_cast_launcher<mag_u16_t, mag_f32_t>,
-        [MAG_DTYPE_FLOAT16] = &mag_cast_launcher<mag_u16_t, half>,
-        [MAG_DTYPE_BFLOAT16] = &mag_cast_launcher<mag_u16_t, __nv_bfloat16>,
-        [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_cast_launcher<mag_u16_t, __nv_fp8_e4m3>,
-        [MAG_DTYPE_BOOLEAN] = &mag_cast_launcher<mag_u16_t, cast_bool_t>,
-        [MAG_DTYPE_UINT8] = &mag_cast_launcher<mag_u16_t, mag_u8_t>,
-        [MAG_DTYPE_INT8] = &mag_cast_launcher<mag_u16_t, mag_i8_t>,
-        [MAG_DTYPE_UINT16] = &mag_cast_launcher<mag_u16_t, mag_u16_t>,
-        [MAG_DTYPE_INT16] = &mag_cast_launcher<mag_u16_t, mag_i16_t>,
-        [MAG_DTYPE_UINT32] = &mag_cast_launcher<mag_u16_t, mag_u32_t>,
-        [MAG_DTYPE_INT32] = &mag_cast_launcher<mag_u16_t, mag_i32_t>,
-        [MAG_DTYPE_UINT64] = &mag_cast_launcher<mag_u16_t, mag_u64_t>,
-        [MAG_DTYPE_INT64] = &mag_cast_launcher<mag_u16_t, mag_i64_t>,
+      [MAG_DTYPE_U16] = {
+        [MAG_DTYPE_F32] = &mag_cast_launcher<mag_u16_t, mag_f32_t>,
+        [MAG_DTYPE_F16] = &mag_cast_launcher<mag_u16_t, half>,
+        [MAG_DTYPE_BF16] = &mag_cast_launcher<mag_u16_t, __nv_bfloat16>,
+        [MAG_DTYPE_F8E4M3FN] = &mag_cast_launcher<mag_u16_t, __nv_fp8_e4m3>,
+        [MAG_DTYPE_BOOL] = &mag_cast_launcher<mag_u16_t, cast_bool_t>,
+        [MAG_DTYPE_U8] = &mag_cast_launcher<mag_u16_t, mag_u8_t>,
+        [MAG_DTYPE_I8] = &mag_cast_launcher<mag_u16_t, mag_i8_t>,
+        [MAG_DTYPE_U16] = &mag_cast_launcher<mag_u16_t, mag_u16_t>,
+        [MAG_DTYPE_I16] = &mag_cast_launcher<mag_u16_t, mag_i16_t>,
+        [MAG_DTYPE_U32] = &mag_cast_launcher<mag_u16_t, mag_u32_t>,
+        [MAG_DTYPE_I32] = &mag_cast_launcher<mag_u16_t, mag_i32_t>,
+        [MAG_DTYPE_U64] = &mag_cast_launcher<mag_u16_t, mag_u64_t>,
+        [MAG_DTYPE_I64] = &mag_cast_launcher<mag_u16_t, mag_i64_t>,
       },
-      [MAG_DTYPE_INT16] = {
-        [MAG_DTYPE_FLOAT32] = &mag_cast_launcher<mag_i16_t, mag_f32_t>,
-        [MAG_DTYPE_FLOAT16] = &mag_cast_launcher<mag_i16_t, half>,
-        [MAG_DTYPE_BFLOAT16] = &mag_cast_launcher<mag_i16_t, __nv_bfloat16>,
-        [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_cast_launcher<mag_i16_t, __nv_fp8_e4m3>,
-        [MAG_DTYPE_BOOLEAN] = &mag_cast_launcher<mag_i16_t, cast_bool_t>,
-        [MAG_DTYPE_UINT8] = &mag_cast_launcher<mag_i16_t, mag_u8_t>,
-        [MAG_DTYPE_INT8] = &mag_cast_launcher<mag_i16_t, mag_i8_t>,
-        [MAG_DTYPE_UINT16] = &mag_cast_launcher<mag_i16_t, mag_u16_t>,
-        [MAG_DTYPE_INT16] = &mag_cast_launcher<mag_i16_t, mag_i16_t>,
-        [MAG_DTYPE_UINT32] = &mag_cast_launcher<mag_i16_t, mag_u32_t>,
-        [MAG_DTYPE_INT32] = &mag_cast_launcher<mag_i16_t, mag_i32_t>,
-        [MAG_DTYPE_UINT64] = &mag_cast_launcher<mag_i16_t, mag_u64_t>,
-        [MAG_DTYPE_INT64] = &mag_cast_launcher<mag_i16_t, mag_i64_t>,
+      [MAG_DTYPE_I16] = {
+        [MAG_DTYPE_F32] = &mag_cast_launcher<mag_i16_t, mag_f32_t>,
+        [MAG_DTYPE_F16] = &mag_cast_launcher<mag_i16_t, half>,
+        [MAG_DTYPE_BF16] = &mag_cast_launcher<mag_i16_t, __nv_bfloat16>,
+        [MAG_DTYPE_F8E4M3FN] = &mag_cast_launcher<mag_i16_t, __nv_fp8_e4m3>,
+        [MAG_DTYPE_BOOL] = &mag_cast_launcher<mag_i16_t, cast_bool_t>,
+        [MAG_DTYPE_U8] = &mag_cast_launcher<mag_i16_t, mag_u8_t>,
+        [MAG_DTYPE_I8] = &mag_cast_launcher<mag_i16_t, mag_i8_t>,
+        [MAG_DTYPE_U16] = &mag_cast_launcher<mag_i16_t, mag_u16_t>,
+        [MAG_DTYPE_I16] = &mag_cast_launcher<mag_i16_t, mag_i16_t>,
+        [MAG_DTYPE_U32] = &mag_cast_launcher<mag_i16_t, mag_u32_t>,
+        [MAG_DTYPE_I32] = &mag_cast_launcher<mag_i16_t, mag_i32_t>,
+        [MAG_DTYPE_U64] = &mag_cast_launcher<mag_i16_t, mag_u64_t>,
+        [MAG_DTYPE_I64] = &mag_cast_launcher<mag_i16_t, mag_i64_t>,
       },
-      [MAG_DTYPE_UINT32] = {
-        [MAG_DTYPE_FLOAT32] = &mag_cast_launcher<mag_u32_t, mag_f32_t>,
-        [MAG_DTYPE_FLOAT16] = &mag_cast_launcher<mag_u32_t, half>,
-        [MAG_DTYPE_BFLOAT16] = &mag_cast_launcher<mag_u32_t, __nv_bfloat16>,
-        [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_cast_launcher<mag_u32_t, __nv_fp8_e4m3>,
-        [MAG_DTYPE_BOOLEAN] = &mag_cast_launcher<mag_u32_t, cast_bool_t>,
-        [MAG_DTYPE_UINT8] = &mag_cast_launcher<mag_u32_t, mag_u8_t>,
-        [MAG_DTYPE_INT8] = &mag_cast_launcher<mag_u32_t, mag_i8_t>,
-        [MAG_DTYPE_UINT16] = &mag_cast_launcher<mag_u32_t, mag_u16_t>,
-        [MAG_DTYPE_INT16] = &mag_cast_launcher<mag_u32_t, mag_i16_t>,
-        [MAG_DTYPE_UINT32] = &mag_cast_launcher<mag_u32_t, mag_u32_t>,
-        [MAG_DTYPE_INT32] = &mag_cast_launcher<mag_u32_t, mag_i32_t>,
-        [MAG_DTYPE_UINT64] = &mag_cast_launcher<mag_u32_t, mag_u64_t>,
-        [MAG_DTYPE_INT64] = &mag_cast_launcher<mag_u32_t, mag_i64_t>,
+      [MAG_DTYPE_U32] = {
+        [MAG_DTYPE_F32] = &mag_cast_launcher<mag_u32_t, mag_f32_t>,
+        [MAG_DTYPE_F16] = &mag_cast_launcher<mag_u32_t, half>,
+        [MAG_DTYPE_BF16] = &mag_cast_launcher<mag_u32_t, __nv_bfloat16>,
+        [MAG_DTYPE_F8E4M3FN] = &mag_cast_launcher<mag_u32_t, __nv_fp8_e4m3>,
+        [MAG_DTYPE_BOOL] = &mag_cast_launcher<mag_u32_t, cast_bool_t>,
+        [MAG_DTYPE_U8] = &mag_cast_launcher<mag_u32_t, mag_u8_t>,
+        [MAG_DTYPE_I8] = &mag_cast_launcher<mag_u32_t, mag_i8_t>,
+        [MAG_DTYPE_U16] = &mag_cast_launcher<mag_u32_t, mag_u16_t>,
+        [MAG_DTYPE_I16] = &mag_cast_launcher<mag_u32_t, mag_i16_t>,
+        [MAG_DTYPE_U32] = &mag_cast_launcher<mag_u32_t, mag_u32_t>,
+        [MAG_DTYPE_I32] = &mag_cast_launcher<mag_u32_t, mag_i32_t>,
+        [MAG_DTYPE_U64] = &mag_cast_launcher<mag_u32_t, mag_u64_t>,
+        [MAG_DTYPE_I64] = &mag_cast_launcher<mag_u32_t, mag_i64_t>,
       },
-      [MAG_DTYPE_INT32] = {
-        [MAG_DTYPE_FLOAT32] = &mag_cast_launcher<mag_i32_t, mag_f32_t>,
-        [MAG_DTYPE_FLOAT16] = &mag_cast_launcher<mag_i32_t, half>,
-        [MAG_DTYPE_BFLOAT16] = &mag_cast_launcher<mag_i32_t, __nv_bfloat16>,
-        [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_cast_launcher<mag_i32_t, __nv_fp8_e4m3>,
-        [MAG_DTYPE_BOOLEAN] = &mag_cast_launcher<mag_i32_t, cast_bool_t>,
-        [MAG_DTYPE_UINT8] = &mag_cast_launcher<mag_i32_t, mag_u8_t>,
-        [MAG_DTYPE_INT8] = &mag_cast_launcher<mag_i32_t, mag_i8_t>,
-        [MAG_DTYPE_UINT16] = &mag_cast_launcher<mag_i32_t, mag_u16_t>,
-        [MAG_DTYPE_INT16] = &mag_cast_launcher<mag_i32_t, mag_i16_t>,
-        [MAG_DTYPE_UINT32] = &mag_cast_launcher<mag_i32_t, mag_u32_t>,
-        [MAG_DTYPE_INT32] = &mag_cast_launcher<mag_i32_t, mag_i32_t>,
-        [MAG_DTYPE_UINT64] = &mag_cast_launcher<mag_i32_t, mag_u64_t>,
-        [MAG_DTYPE_INT64] = &mag_cast_launcher<mag_i32_t, mag_i64_t>,
+      [MAG_DTYPE_I32] = {
+        [MAG_DTYPE_F32] = &mag_cast_launcher<mag_i32_t, mag_f32_t>,
+        [MAG_DTYPE_F16] = &mag_cast_launcher<mag_i32_t, half>,
+        [MAG_DTYPE_BF16] = &mag_cast_launcher<mag_i32_t, __nv_bfloat16>,
+        [MAG_DTYPE_F8E4M3FN] = &mag_cast_launcher<mag_i32_t, __nv_fp8_e4m3>,
+        [MAG_DTYPE_BOOL] = &mag_cast_launcher<mag_i32_t, cast_bool_t>,
+        [MAG_DTYPE_U8] = &mag_cast_launcher<mag_i32_t, mag_u8_t>,
+        [MAG_DTYPE_I8] = &mag_cast_launcher<mag_i32_t, mag_i8_t>,
+        [MAG_DTYPE_U16] = &mag_cast_launcher<mag_i32_t, mag_u16_t>,
+        [MAG_DTYPE_I16] = &mag_cast_launcher<mag_i32_t, mag_i16_t>,
+        [MAG_DTYPE_U32] = &mag_cast_launcher<mag_i32_t, mag_u32_t>,
+        [MAG_DTYPE_I32] = &mag_cast_launcher<mag_i32_t, mag_i32_t>,
+        [MAG_DTYPE_U64] = &mag_cast_launcher<mag_i32_t, mag_u64_t>,
+        [MAG_DTYPE_I64] = &mag_cast_launcher<mag_i32_t, mag_i64_t>,
       },
-      [MAG_DTYPE_UINT64] = {
-        [MAG_DTYPE_FLOAT32] = &mag_cast_launcher<mag_u64_t, mag_f32_t>,
-        [MAG_DTYPE_FLOAT16] = &mag_cast_launcher<mag_u64_t, half>,
-        [MAG_DTYPE_BFLOAT16] = &mag_cast_launcher<mag_u64_t, __nv_bfloat16>,
-        [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_cast_launcher<mag_u64_t, __nv_fp8_e4m3>,
-        [MAG_DTYPE_BOOLEAN] = &mag_cast_launcher<mag_u64_t, cast_bool_t>,
-        [MAG_DTYPE_UINT8] = &mag_cast_launcher<mag_u64_t, mag_u8_t>,
-        [MAG_DTYPE_INT8] = &mag_cast_launcher<mag_u64_t, mag_i8_t>,
-        [MAG_DTYPE_UINT16] = &mag_cast_launcher<mag_u64_t, mag_u16_t>,
-        [MAG_DTYPE_INT16] = &mag_cast_launcher<mag_u64_t, mag_i16_t>,
-        [MAG_DTYPE_UINT32] = &mag_cast_launcher<mag_u64_t, mag_u32_t>,
-        [MAG_DTYPE_INT32] = &mag_cast_launcher<mag_u64_t, mag_i32_t>,
-        [MAG_DTYPE_UINT64] = &mag_cast_launcher<mag_u64_t, mag_u64_t>,
-        [MAG_DTYPE_INT64] = &mag_cast_launcher<mag_u64_t, mag_i64_t>,
+      [MAG_DTYPE_U64] = {
+        [MAG_DTYPE_F32] = &mag_cast_launcher<mag_u64_t, mag_f32_t>,
+        [MAG_DTYPE_F16] = &mag_cast_launcher<mag_u64_t, half>,
+        [MAG_DTYPE_BF16] = &mag_cast_launcher<mag_u64_t, __nv_bfloat16>,
+        [MAG_DTYPE_F8E4M3FN] = &mag_cast_launcher<mag_u64_t, __nv_fp8_e4m3>,
+        [MAG_DTYPE_BOOL] = &mag_cast_launcher<mag_u64_t, cast_bool_t>,
+        [MAG_DTYPE_U8] = &mag_cast_launcher<mag_u64_t, mag_u8_t>,
+        [MAG_DTYPE_I8] = &mag_cast_launcher<mag_u64_t, mag_i8_t>,
+        [MAG_DTYPE_U16] = &mag_cast_launcher<mag_u64_t, mag_u16_t>,
+        [MAG_DTYPE_I16] = &mag_cast_launcher<mag_u64_t, mag_i16_t>,
+        [MAG_DTYPE_U32] = &mag_cast_launcher<mag_u64_t, mag_u32_t>,
+        [MAG_DTYPE_I32] = &mag_cast_launcher<mag_u64_t, mag_i32_t>,
+        [MAG_DTYPE_U64] = &mag_cast_launcher<mag_u64_t, mag_u64_t>,
+        [MAG_DTYPE_I64] = &mag_cast_launcher<mag_u64_t, mag_i64_t>,
       },
-      [MAG_DTYPE_INT64] = {
-        [MAG_DTYPE_FLOAT32] = &mag_cast_launcher<mag_i64_t, mag_f32_t>,
-        [MAG_DTYPE_FLOAT16] = &mag_cast_launcher<mag_i64_t, half>,
-        [MAG_DTYPE_BFLOAT16] = &mag_cast_launcher<mag_i64_t, __nv_bfloat16>,
-        [MAG_DTYPE_FLOAT8_E4M3FN] = &mag_cast_launcher<mag_i64_t, __nv_fp8_e4m3>,
-        [MAG_DTYPE_BOOLEAN] = &mag_cast_launcher<mag_i64_t, cast_bool_t>,
-        [MAG_DTYPE_UINT8] = &mag_cast_launcher<mag_i64_t, mag_u8_t>,
-        [MAG_DTYPE_INT8] = &mag_cast_launcher<mag_i64_t, mag_i8_t>,
-        [MAG_DTYPE_UINT16] = &mag_cast_launcher<mag_i64_t, mag_u16_t>,
-        [MAG_DTYPE_INT16] = &mag_cast_launcher<mag_i64_t, mag_i16_t>,
-        [MAG_DTYPE_UINT32] = &mag_cast_launcher<mag_i64_t, mag_u32_t>,
-        [MAG_DTYPE_INT32] = &mag_cast_launcher<mag_i64_t, mag_i32_t>,
-        [MAG_DTYPE_UINT64] = &mag_cast_launcher<mag_i64_t, mag_u64_t>,
-        [MAG_DTYPE_INT64] = &mag_cast_launcher<mag_i64_t, mag_i64_t>,
+      [MAG_DTYPE_I64] = {
+        [MAG_DTYPE_F32] = &mag_cast_launcher<mag_i64_t, mag_f32_t>,
+        [MAG_DTYPE_F16] = &mag_cast_launcher<mag_i64_t, half>,
+        [MAG_DTYPE_BF16] = &mag_cast_launcher<mag_i64_t, __nv_bfloat16>,
+        [MAG_DTYPE_F8E4M3FN] = &mag_cast_launcher<mag_i64_t, __nv_fp8_e4m3>,
+        [MAG_DTYPE_BOOL] = &mag_cast_launcher<mag_i64_t, cast_bool_t>,
+        [MAG_DTYPE_U8] = &mag_cast_launcher<mag_i64_t, mag_u8_t>,
+        [MAG_DTYPE_I8] = &mag_cast_launcher<mag_i64_t, mag_i8_t>,
+        [MAG_DTYPE_U16] = &mag_cast_launcher<mag_i64_t, mag_u16_t>,
+        [MAG_DTYPE_I16] = &mag_cast_launcher<mag_i64_t, mag_i16_t>,
+        [MAG_DTYPE_U32] = &mag_cast_launcher<mag_i64_t, mag_u32_t>,
+        [MAG_DTYPE_I32] = &mag_cast_launcher<mag_i64_t, mag_i32_t>,
+        [MAG_DTYPE_U64] = &mag_cast_launcher<mag_i64_t, mag_u64_t>,
+        [MAG_DTYPE_I64] = &mag_cast_launcher<mag_i64_t, mag_i64_t>,
       },
     };
     static_assert(std::size(cast_table_2D) == static_cast<size_t>(MAG_DTYPE__NUM));
@@ -323,19 +323,19 @@ namespace mag {
     const mag_tensor_t *x = cmd.in[0];
     mag_assert2(r->meta.dtype == x->meta.dtype);
     switch (r->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_clone<mag_f32_t>(r, x, stream); break;
-      case MAG_DTYPE_FLOAT16: launch_clone<half>(r, x, stream); break;
-      case MAG_DTYPE_BFLOAT16: launch_clone<__nv_bfloat16>(r, x, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_clone<__nv_fp8_e4m3>(r, x, stream); break;
-      case MAG_DTYPE_BOOLEAN:
-      case MAG_DTYPE_UINT8: launch_clone<mag_u8_t>(r, x, stream); break;
-      case MAG_DTYPE_INT8: launch_clone<mag_i8_t>(r, x, stream); break;
-      case MAG_DTYPE_UINT16: launch_clone<mag_u16_t>(r, x, stream); break;
-      case MAG_DTYPE_INT16: launch_clone<mag_i16_t>(r, x, stream); break;
-      case MAG_DTYPE_UINT32: launch_clone<mag_u32_t>(r, x, stream); break;
-      case MAG_DTYPE_INT32: launch_clone<mag_i32_t>(r, x, stream); break;
-      case MAG_DTYPE_UINT64: launch_clone<mag_u64_t>(r, x, stream); break;
-      case MAG_DTYPE_INT64: launch_clone<mag_i64_t>(r, x, stream); break;
+      case MAG_DTYPE_F32: launch_clone<mag_f32_t>(r, x, stream); break;
+      case MAG_DTYPE_F16: launch_clone<half>(r, x, stream); break;
+      case MAG_DTYPE_BF16: launch_clone<__nv_bfloat16>(r, x, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_clone<__nv_fp8_e4m3>(r, x, stream); break;
+      case MAG_DTYPE_BOOL:
+      case MAG_DTYPE_U8: launch_clone<mag_u8_t>(r, x, stream); break;
+      case MAG_DTYPE_I8: launch_clone<mag_i8_t>(r, x, stream); break;
+      case MAG_DTYPE_U16: launch_clone<mag_u16_t>(r, x, stream); break;
+      case MAG_DTYPE_I16: launch_clone<mag_i16_t>(r, x, stream); break;
+      case MAG_DTYPE_U32: launch_clone<mag_u32_t>(r, x, stream); break;
+      case MAG_DTYPE_I32: launch_clone<mag_i32_t>(r, x, stream); break;
+      case MAG_DTYPE_U64: launch_clone<mag_u64_t>(r, x, stream); break;
+      case MAG_DTYPE_I64: launch_clone<mag_i64_t>(r, x, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: unsupported dtype for unary op.");
     }
     return MAG_OK;
@@ -825,10 +825,10 @@ namespace mag {
   static mag_status_t impl_unary_op_fp(mag_error_t *err, mag_tensor_t *r, mag_tensor_t *x, cudaStream_t stream) {
     mag_assert2(r->meta.dtype == x->meta.dtype);
     switch (r->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_unary_op<Op<mag_f32_t>>(r, x, stream); break;
-      case MAG_DTYPE_FLOAT16: launch_unary_op<Op<half>>(r, x, stream); break;
-      case MAG_DTYPE_BFLOAT16: launch_unary_op<Op<__nv_bfloat16>>(r, x, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_unary_op<Op<__nv_fp8_e4m3>>(r, x, stream); break;
+      case MAG_DTYPE_F32: launch_unary_op<Op<mag_f32_t>>(r, x, stream); break;
+      case MAG_DTYPE_F16: launch_unary_op<Op<half>>(r, x, stream); break;
+      case MAG_DTYPE_BF16: launch_unary_op<Op<__nv_bfloat16>>(r, x, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_unary_op<Op<__nv_fp8_e4m3>>(r, x, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: unsupported data type in unary operation: %s", mag_type_trait(r->meta.dtype)->name);
     }
     return MAG_OK;
@@ -838,15 +838,15 @@ namespace mag {
   static mag_status_t impl_unary_op_int(mag_error_t *err, mag_tensor_t *r, mag_tensor_t *x, cudaStream_t stream) {
     mag_assert2(r->meta.dtype == x->meta.dtype);
     switch (r->meta.dtype) {
-      case MAG_DTYPE_BOOLEAN:
-      case MAG_DTYPE_UINT8: launch_unary_op<Op<mag_u8_t>>(r, x, stream); break;
-      case MAG_DTYPE_INT8: launch_unary_op<Op<mag_i8_t>>(r, x, stream); break;
-      case MAG_DTYPE_UINT16: launch_unary_op<Op<mag_u16_t>>(r, x, stream); break;
-      case MAG_DTYPE_INT16: launch_unary_op<Op<mag_i16_t>>(r, x, stream); break;
-      case MAG_DTYPE_UINT32: launch_unary_op<Op<mag_u32_t>>(r, x, stream); break;
-      case MAG_DTYPE_INT32: launch_unary_op<Op<mag_i32_t>>(r, x, stream); break;
-      case MAG_DTYPE_UINT64: launch_unary_op<Op<mag_u64_t>>(r, x, stream); break;
-      case MAG_DTYPE_INT64: launch_unary_op<Op<mag_i64_t>>(r, x, stream); break;
+      case MAG_DTYPE_BOOL:
+      case MAG_DTYPE_U8: launch_unary_op<Op<mag_u8_t>>(r, x, stream); break;
+      case MAG_DTYPE_I8: launch_unary_op<Op<mag_i8_t>>(r, x, stream); break;
+      case MAG_DTYPE_U16: launch_unary_op<Op<mag_u16_t>>(r, x, stream); break;
+      case MAG_DTYPE_I16: launch_unary_op<Op<mag_i16_t>>(r, x, stream); break;
+      case MAG_DTYPE_U32: launch_unary_op<Op<mag_u32_t>>(r, x, stream); break;
+      case MAG_DTYPE_I32: launch_unary_op<Op<mag_i32_t>>(r, x, stream); break;
+      case MAG_DTYPE_U64: launch_unary_op<Op<mag_u64_t>>(r, x, stream); break;
+      case MAG_DTYPE_I64: launch_unary_op<Op<mag_i64_t>>(r, x, stream); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: unsupported data type in unary operation: %s", mag_type_trait(r->meta.dtype)->name);
     }
     return MAG_OK;
@@ -869,7 +869,7 @@ namespace mag {
   mag_status_t unary_op_not(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
     mag_tensor_t *r = cmd.out[0];
     mag_tensor_t *x = cmd.in[0];
-    if (r->meta.dtype == MAG_DTYPE_BOOLEAN) return impl_unary_op_int<op_not_bool>(err, r, x, stream);
+    if (r->meta.dtype == MAG_DTYPE_BOOL) return impl_unary_op_int<op_not_bool>(err, r, x, stream);
     return impl_unary_op_int<op_not>(err, r, x, stream);
   }
   mag_status_t unary_op_log(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) { return impl_unary_op_fp<op_log>(err, cmd.out[0], cmd.in[0], stream); }
@@ -1018,10 +1018,10 @@ namespace mag {
     if (mag_status_t stat = mag_contiguous(err, &x, x); mag_iserr(stat)) return stat;
     mag_assert2(r->meta.dtype == x->meta.dtype);
     switch (r->meta.dtype) {
-      case MAG_DTYPE_FLOAT32: launch_softmax<mag_f32_t>(r, x, stream); break;
-      case MAG_DTYPE_FLOAT16: launch_softmax<half>(r, x, stream); break;
-      case MAG_DTYPE_BFLOAT16: launch_softmax<__nv_bfloat16>(r, x, stream); break;
-      case MAG_DTYPE_FLOAT8_E4M3FN: launch_softmax<__nv_fp8_e4m3>(r, x, stream); break;
+      case MAG_DTYPE_F32: launch_softmax<mag_f32_t>(r, x, stream); break;
+      case MAG_DTYPE_F16: launch_softmax<half>(r, x, stream); break;
+      case MAG_DTYPE_BF16: launch_softmax<__nv_bfloat16>(r, x, stream); break;
+      case MAG_DTYPE_F8E4M3FN: launch_softmax<__nv_fp8_e4m3>(r, x, stream); break;
       default:
         mag_tensor_decref(x);
         return mag_set_error(err, MAG_ERR_KERNEL, "cuda: unsupported dtype for softmax.");

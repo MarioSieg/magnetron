@@ -136,14 +136,14 @@ namespace mag::bindings {
 
   [[nodiscard]] static std::optional<tensor_wrapper> clamp_widen(const tensor_wrapper &self, std::initializer_list<nb::handle> bounds) {
     mag_dtype_t dt = mag_tensor_type(*self);
-    if (!mag_type_category_is_integer(dt) || dt == MAG_DTYPE_INT64 || dt == MAG_DTYPE_UINT64) return std::nullopt;
+    if (!mag_type_category_is_integer(dt) || dt == MAG_DTYPE_I64 || dt == MAG_DTYPE_U64) return std::nullopt;
     size_t bits = mag_type_trait(dt)->size<<3;
     bool is_signed = mag_type_category_is_signed_integer(dt);
     auto lo = is_signed ? nb::int_(-(static_cast<mag_i64_t>(1)<<(bits-1))) : nb::int_(0);
     auto hi = nb::int_(is_signed ? ((static_cast<mag_i64_t>(1)<<(bits-1))-1) : static_cast<mag_i64_t>((1ull<<bits)-1));
     for (auto&& handle : bounds)
       if (nb::isinstance<nb::int_>(handle) && !nb::isinstance<nb::bool_>(handle) && (handle < lo || handle > hi))
-        return call_op(mag_cast, *self, MAG_DTYPE_INT64);
+        return call_op(mag_cast, *self, MAG_DTYPE_I64);
     return std::nullopt;
   }
 }
@@ -297,7 +297,7 @@ namespace mag::bindings {
 
 namespace mag::bindings {
   [[nodiscard]] static std::pair<tensor_wrapper, tensor_wrapper> normalize_where_operands(const tensor_wrapper &cond, nb::handle xh, nb::handle yh) {
-    if (mag_tensor_type(*cond) != MAG_DTYPE_BOOLEAN)
+    if (mag_tensor_type(*cond) != MAG_DTYPE_BOOL)
       throw nb::type_error("where: condition must have dtype boolean");
     bool x_is_tensor = nb::isinstance<tensor_wrapper>(xh);
     bool y_is_tensor = nb::isinstance<tensor_wrapper>(yh);
@@ -390,7 +390,7 @@ namespace mag::bindings {
     )
     .def("masked_fill",
       [](tensor_wrapper &self, const tensor_wrapper &mask, nb::handle value) -> tensor_wrapper {
-        if (mag_tensor_type(*mask) != MAG_DTYPE_BOOLEAN)
+        if (mag_tensor_type(*mask) != MAG_DTYPE_BOOL)
           throw nb::type_error("masked_fill_: mask must have dtype boolean");
         mag_error_t err {};
         mag_tensor_t *result = nullptr;
@@ -409,7 +409,7 @@ namespace mag::bindings {
     )
     .def("masked_fill_",
       [](tensor_wrapper &self, const tensor_wrapper &mask, nb::handle value) -> tensor_wrapper& {
-        if (mag_tensor_type(*mask) != MAG_DTYPE_BOOLEAN)
+        if (mag_tensor_type(*mask) != MAG_DTYPE_BOOL)
           throw nb::type_error("masked_fill_: mask must have dtype boolean");
         mag_error_t err {};
         mag_scalar_t s = scalar_from_py_number(value);
@@ -1599,7 +1599,7 @@ namespace mag::bindings {
         if (nb::isinstance<tensor_wrapper>(repeats_h)) {
           auto repeats_tensor = nb::cast<tensor_wrapper>(repeats_h);
           mag_tensor_t *tensor = *repeats_tensor;
-          if (!tensor || tensor->meta.dtype != MAG_DTYPE_INT64 || tensor->meta.coords.rank != 1)
+          if (!tensor || tensor->meta.dtype != MAG_DTYPE_I64 || tensor->meta.coords.rank != 1)
             throw nb::type_error("repeat_interleave: tensor repeats must be 1-D int64");
           mag_tensor_t *contig = nullptr, *host = nullptr;
           mag_error_t err {};

@@ -16,7 +16,7 @@
     const mag_tensor_t *cond = payload->cmd->in[0]; \
     const mag_tensor_t *x = payload->cmd->in[1]; \
     const mag_tensor_t *y = payload->cmd->in[2]; \
-    mag_assert2(cond->meta.dtype == MAG_DTYPE_BOOLEAN); \
+    mag_assert2(cond->meta.dtype == MAG_DTYPE_BOOL); \
     mag_dt(uint, TF) *br = (mag_dt(uint, TF) *)mag_tensor_data_ptr_mut(r); \
     const mag_u8_t *bc = (const mag_u8_t *)mag_tensor_data_ptr(cond); \
     const mag_dt(uint, TF) *bx = (const mag_dt(uint, TF) *)mag_tensor_data_ptr(x); \

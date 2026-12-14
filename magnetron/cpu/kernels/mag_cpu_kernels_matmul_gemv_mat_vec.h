@@ -25,7 +25,7 @@ static MAG_HOTPROC void mag_matmul_gemv_mat_vec_impl(
   if (mag_unlikely(start >= end)) return;
   mag_i64_t Mt = end-start;
   mag_i64_t el = (mag_i64_t)mag_type_trait(dtype)->size;
-  if (sx0 == 1 && sx1 != 1 && dtype <= MAG_DTYPE_BFLOAT16) {
+  if (sx0 == 1 && sx1 != 1 && dtype <= MAG_DTYPE_BF16) {
     for (mag_i64_t m0=start; m0 < end; m0 += 512) {
       mag_i64_t mb = mag_vmin((mag_i64_t)512, end-m0);
       mag_i64_t mbv = mb - mb%MAG_VF32_LANES;
@@ -33,7 +33,7 @@ static MAG_HOTPROC void mag_matmul_gemv_mat_vec_impl(
       memset(acc, 0, (size_t)mb*sizeof(mag_f32_t));
       for (mag_i64_t k=0; k < K; ++k) {
         switch (dtype) {
-          case MAG_DTYPE_FLOAT32: {
+          case MAG_DTYPE_F32: {
             const mag_f32_t *col = (const mag_f32_t *)px + m0 + k*sx1;
             mag_f32_t yk = ((const mag_f32_t *)py)[k*sy];
             mag_vf32_t vy = mag_vf32_splat(yk);
@@ -41,7 +41,7 @@ static MAG_HOTPROC void mag_matmul_gemv_mat_vec_impl(
             for (; i < mbv; i += MAG_VF32_LANES) mag_vf32_storeu(acc+i, mag_vf32_fmadd(vy, mag_vf32_loadu(col+i), mag_vf32_loadu(acc+i)));
             for (; i < mb; ++i) acc[i] += yk*col[i];
           } break;
-          case MAG_DTYPE_FLOAT16: {
+          case MAG_DTYPE_F16: {
             const mag_f16_t *col = (const mag_f16_t *)px + m0 + k*sx1;
             mag_f32_t yk = mag_f16_to_f32(((const mag_f16_t *)py)[k*sy]);
             mag_vf32_t vy = mag_vf32_splat(yk);
@@ -60,8 +60,8 @@ static MAG_HOTPROC void mag_matmul_gemv_mat_vec_impl(
         }
       }
       switch (dtype) {
-        case MAG_DTYPE_FLOAT32: memcpy((mag_f32_t *)pr + m0, acc, (size_t)mb*sizeof(mag_f32_t)); break;
-        case MAG_DTYPE_FLOAT16: for (mag_i64_t i=0; i < mb; ++i) ((mag_f16_t *)pr)[m0+i] = mag_f32_to_f16(acc[i]); break;
+        case MAG_DTYPE_F32: memcpy((mag_f32_t *)pr + m0, acc, (size_t)mb*sizeof(mag_f32_t)); break;
+        case MAG_DTYPE_F16: for (mag_i64_t i=0; i < mb; ++i) ((mag_f16_t *)pr)[m0+i] = mag_f32_to_f16(acc[i]); break;
         default: for (mag_i64_t i=0; i < mb; ++i) ((mag_bf16_t *)pr)[m0+i] = mag_f32_to_bf16(acc[i]); break;
       }
     }

@@ -113,12 +113,12 @@ bool mag_accel_matmul_supported(const mag_tensor_t *x, const mag_tensor_t *y, co
   if (!mag_accel_describe(&g, x, y, r)) return false;
   bool y_transposed = g.sy0 == 1 && g.sy1 != 1 && g.N > 1;
   switch (dt) {
-    case MAG_DTYPE_FLOAT32: return !y_transposed || g.M == 1 || g.M >= MAG_ACCEL_F32_MIN_M_TRANSPOSED;
-    case MAG_DTYPE_BFLOAT16:
+    case MAG_DTYPE_F32: return !y_transposed || g.M == 1 || g.M >= MAG_ACCEL_F32_MIN_M_TRANSPOSED;
+    case MAG_DTYPE_BF16:
       if (!mag_accel_bnns_available()) return false;
       if (y_transposed) return g.M >= MAG_ACCEL_HALF_MIN_M_TRANSPOSED;
       return g.M == 1 || g.M >= MAG_ACCEL_BF16_MIN_M_CONTIG;
-    case MAG_DTYPE_FLOAT16:
+    case MAG_DTYPE_F16:
       if (!mag_accel_bnns_available()) return false;
       if (y_transposed) return g.M >= MAG_ACCEL_HALF_MIN_M_TRANSPOSED;
       return true;
@@ -166,7 +166,7 @@ bool mag_accel_matmul(mag_tensor_t *r, const mag_tensor_t *x, const mag_tensor_t
   mag_u8_t *pr = (mag_u8_t *)mag_tensor_data_ptr_mut(r);
   const mag_u8_t *px = (const mag_u8_t *)mag_tensor_data_ptr(x);
   const mag_u8_t *py = (const mag_u8_t *)mag_tensor_data_ptr(y);
-  if (dt == MAG_DTYPE_FLOAT32) {
+  if (dt == MAG_DTYPE_F32) {
     for (mag_i64_t b=0; b < g.batch; ++b) {
       mag_i64_t ox=0, oy=0;
       if (g.batch > 1) mag_accel_batch_offsets(&g, b, &ox, &oy);
@@ -175,7 +175,7 @@ bool mag_accel_matmul(mag_tensor_t *r, const mag_tensor_t *x, const mag_tensor_t
     return true;
   }
   if (__builtin_available(macOS 13.0, *)) {
-    BNNSDataType bdt = dt == MAG_DTYPE_BFLOAT16 ? BNNSDataTypeBFloat16 : BNNSDataTypeFloat16;
+    BNNSDataType bdt = dt == MAG_DTYPE_BF16 ? BNNSDataTypeBFloat16 : BNNSDataTypeFloat16;
     BNNSNDArrayDescriptor A, B, C;
     mag_accel_desc(&A, bdt, g.M, g.K, g.sx0, g.sx1, px);
     mag_accel_desc(&B, bdt, g.K, g.N, g.sy0, g.sy1, py);

@@ -257,11 +257,10 @@ static MAG_AINLINE mag_f8e4m3fn_t mag_fn_neg_f8e4m3fn(mag_f8e4m3fn_t x) { x.bits
 #define mag_fn_sgn_int(x) ((x) > 0 ? 1 : (x) < 0 ? -1 : 0)
 #define mag_fn_neg_int(x) (-(x))
 #define mag_fn_not_int(x) (~(x))
-#define mag_fn_not_bool(x) (!(x))
+#define mag_fn_lnot_int(x) (!(x))
 #define mag_fn_sqr_int(x) ((x)*(x))
 
 #define mag_ivdep_int MAG_IVDEP
-#define mag_ivdep_bool MAG_IVDEP
 #define mag_ivdep_i
 #define mag_ivdep_u
 #define mag_ivdep_f32
@@ -361,7 +360,7 @@ mag_gen_int_unary(abs)
 mag_gen_int_unary(sgn)
 mag_gen_int_unary(neg)
 mag_gen_int_unary(not)
-mag_gen_unary_scalar(bool, not, bool)
+mag_gen_unary_scalar(u8, lnot, int) /* logical not on bool */
 mag_gen_int_unary(sqr)
 
 #undef mag_gen_int_unary
@@ -387,5 +386,5 @@ mag_gen_int_unary(sqr)
 #undef mag_fn_sgn_int
 #undef mag_fn_neg_int
 #undef mag_fn_not_int
-#undef mag_fn_not_bool
+#undef mag_fn_lnot_int
 #undef mag_fn_sqr_int

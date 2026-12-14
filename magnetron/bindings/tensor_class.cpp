@@ -85,18 +85,18 @@ namespace mag::bindings {
     nb::object owner = *host ? nb::cast(host) : nb::cast(self);
     switch (dtype) {
       /* MAG_DTYPE_FLOAT64 not yet in magnetron; float64 arrays rejected below */
-      case MAG_DTYPE_FLOAT32: return ndarray_f32(base, rank, shape, strides, owner);
-      case MAG_DTYPE_FLOAT16: return ndarray_f16(base, rank, shape, strides, owner);
-      case MAG_DTYPE_BFLOAT16: return ndarray_bf16(base, rank, shape, strides, owner);
-      case MAG_DTYPE_BOOLEAN: return ndarray_bool(base, rank, shape, strides, owner);
-      case MAG_DTYPE_UINT8: return ndarray_int<mag_u8_t>(base, rank, shape, strides, owner);
-      case MAG_DTYPE_INT8: return ndarray_int<mag_i8_t>(base, rank, shape, strides, owner);
-      case MAG_DTYPE_UINT16: return ndarray_int<mag_u16_t>(base, rank, shape, strides, owner);
-      case MAG_DTYPE_INT16: return ndarray_int<mag_i16_t>(base, rank, shape, strides, owner);
-      case MAG_DTYPE_UINT32: return ndarray_int<mag_u32_t>(base, rank, shape, strides, owner);
-      case MAG_DTYPE_INT32: return ndarray_int<mag_i32_t>(base, rank, shape, strides, owner);
-      case MAG_DTYPE_UINT64: return ndarray_int<mag_u64_t>(base, rank, shape, strides, owner);
-      case MAG_DTYPE_INT64: return ndarray_int<mag_i64_t>(base, rank, shape, strides, owner);
+      case MAG_DTYPE_F32: return ndarray_f32(base, rank, shape, strides, owner);
+      case MAG_DTYPE_F16: return ndarray_f16(base, rank, shape, strides, owner);
+      case MAG_DTYPE_BF16: return ndarray_bf16(base, rank, shape, strides, owner);
+      case MAG_DTYPE_BOOL: return ndarray_bool(base, rank, shape, strides, owner);
+      case MAG_DTYPE_U8: return ndarray_int<mag_u8_t>(base, rank, shape, strides, owner);
+      case MAG_DTYPE_I8: return ndarray_int<mag_i8_t>(base, rank, shape, strides, owner);
+      case MAG_DTYPE_U16: return ndarray_int<mag_u16_t>(base, rank, shape, strides, owner);
+      case MAG_DTYPE_I16: return ndarray_int<mag_i16_t>(base, rank, shape, strides, owner);
+      case MAG_DTYPE_U32: return ndarray_int<mag_u32_t>(base, rank, shape, strides, owner);
+      case MAG_DTYPE_I32: return ndarray_int<mag_i32_t>(base, rank, shape, strides, owner);
+      case MAG_DTYPE_U64: return ndarray_int<mag_u64_t>(base, rank, shape, strides, owner);
+      case MAG_DTYPE_I64: return ndarray_int<mag_i64_t>(base, rank, shape, strides, owner);
       default: throw nb::type_error("Tensor.numpy(): unsupported dtype");
     }
   }
@@ -252,7 +252,7 @@ namespace mag::bindings {
       if (mag_scalar_is_int64(s)) return nb::int_(mag_scalar_as_int64(s));
       if (mag_scalar_is_uint64(s)) {
         mag_u64_t v = mag_scalar_as_uint64(s);
-        if (mag_tensor_type(*self) == MAG_DTYPE_BOOLEAN)
+        if (mag_tensor_type(*self) == MAG_DTYPE_BOOL)
           return nb::bool_{v != 0};
         return nb::int_{v};
       }
@@ -287,16 +287,16 @@ namespace mag::bindings {
       {
         mag_tensor_t *casted = nullptr;
         if (mag_tensor_is_floating_point_typed(tensor)) {
-          throw_if_error(mag_cast(&err, &casted, tensor, MAG_DTYPE_FLOAT32), err);
+          throw_if_error(mag_cast(&err, &casted, tensor, MAG_DTYPE_F32), err);
           casted_type = CastedTypeFamily::F64;
         } else if (mag_tensor_is_signed_integer_typed(tensor)) {
-          throw_if_error(mag_cast(&err, &casted, tensor, MAG_DTYPE_INT64), err);
+          throw_if_error(mag_cast(&err, &casted, tensor, MAG_DTYPE_I64), err);
           casted_type = CastedTypeFamily::I64;
         } else if (mag_tensor_is_unsigned_integer_typed(tensor)) {
-          throw_if_error(mag_cast(&err, &casted, tensor, MAG_DTYPE_UINT64), err);
+          throw_if_error(mag_cast(&err, &casted, tensor, MAG_DTYPE_U64), err);
           casted_type = CastedTypeFamily::U64;
-        } else if (mag_tensor_type(tensor) == MAG_DTYPE_BOOLEAN) {
-          throw_if_error(mag_cast(&err, &casted, tensor, MAG_DTYPE_UINT8), err);
+        } else if (mag_tensor_type(tensor) == MAG_DTYPE_BOOL) {
+          throw_if_error(mag_cast(&err, &casted, tensor, MAG_DTYPE_U8), err);
           casted_type = CastedTypeFamily::Bool;
         } else {
           throw nb::type_error("Unsupported dtype for tolist()");
