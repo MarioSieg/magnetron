@@ -103,9 +103,6 @@ MAG_DTYPES_NUMERIC(mag_gen_stub_cat)
     const mag_tensor_t *x = payload->cmd->in[0]; \
     mag_T(TF) *br = (mag_T(TF) *)mag_tensor_data_ptr_mut(r); \
     const mag_T(TF) *bx = (const mag_T(TF) *)mag_tensor_data_ptr(x); \
-    mag_coords_iter_t cr, cx; \
-    mag_coords_iter_init(&cr, &r->meta.coords); \
-    mag_coords_iter_init(&cx, &x->meta.coords); \
     mag_i64_t diag = payload->cmd->params->trilu.diag; \
     mag_i64_t rk = r->meta.coords.rank; \
     mag_i64_t cols = r->meta.coords.shape[rk-1]; \
@@ -120,12 +117,20 @@ MAG_DTYPES_NUMERIC(mag_gen_stub_cat)
     mag_i64_t ra = ti*chunk; \
     mag_i64_t rb = mag_vmin(ra + chunk, nrows); \
     mag_T(TF) zero = (mag_dt(zero, TF)); \
-    for (mag_i64_t rr=ra; rr < rb; ++rr) { \
+    mag_coords_t r_rows = mag_coords_outer(&r->meta.coords); \
+    mag_coords_t x_rows = mag_coords_outer(&x->meta.coords); \
+    const mag_coords_t *x_rows_p = &x_rows; \
+    mag_iter_t it; \
+    if (mag_unlikely(!mag_iter_init(&it, &r_rows, &x_rows_p, 1))) \
+      return mag_set_error(err, MAG_ERR_BROADCAST, "tri: input can't be broadcast to the output shape."); \
+    mag_i64_t rstep = mag_iter_inner_step(&it, 0), xstep = mag_iter_inner_step(&it, 1); \
+    mag_iter_rows_t rws; \
+    mag_iter_rows_begin(&it, &rws, ra, rb); \
+    while (mag_iter_rows_next(&it, &rws)) for (mag_i64_t t=0; t < rws.len; ++t) { \
+      mag_i64_t rr = rws.start+t; \
       mag_i64_t row = rr % rows; \
-      mag_i64_t ri, xi; \
-      mag_coords_iter_offset2(&cr, &cx, rr*cols, &ri, &xi); \
-      mag_T(TF) *pr = br + ri; \
-      const mag_T(TF) *px = bx + xi; \
+      mag_T(TF) *pr = br + rws.off[0] + t*rstep; \
+      const mag_T(TF) *px = bx + rws.off[1] + t*xstep; \
       mag_i64_t b0 = mag_vmax((mag_i64_t)0, mag_vmin(cols, (0 CMP 1) ? row+diag+1 : row+diag)); \
       mag_i64_t k0 = (0 CMP 1) ? 0 : b0, k1 = (0 CMP 1) ? b0 : cols; \
       if (rs == 1 && xs == 1) { \
@@ -201,12 +206,17 @@ static mag_i64_t mag_pad_map_index(mag_i64_t i, mag_i64_t size, mag_pad_mode_t m
     mag_i64_t chunk = (nrows + tc - 1)/tc; \
     mag_i64_t ra = ti*chunk; \
     mag_i64_t rb = mag_vmin(ra + chunk, nrows); \
-    mag_coords_iter_t cr; \
-    mag_coords_iter_init(&cr, &r->meta.coords); \
+    mag_coords_t r_rows = mag_coords_outer(&r->meta.coords); \
+    mag_iter_t it; \
+    mag_iter_init(&it, &r_rows, NULL, 0); \
+    mag_i64_t rstep = mag_iter_inner_step(&it, 0); \
     mag_i64_t c0 = mag_vmax((mag_i64_t)0, mag_vmin(ocols, p0)); \
     mag_i64_t c1 = mag_vmax(c0, mag_vmin(ocols, p0 + icols)); \
-    for (mag_i64_t rr=ra; rr < rb; ++rr) { \
-      mag_T(TF) *pr = br + mag_coords_iter_to_offset(&cr, rr*ocols); \
+    mag_iter_rows_t rws; \
+    mag_iter_rows_begin(&it, &rws, ra, rb); \
+    while (mag_iter_rows_next(&it, &rws)) for (mag_i64_t t=0; t < rws.len; ++t) { \
+      mag_i64_t rr = rws.start+t; \
+      mag_T(TF) *pr = br + rws.off[0] + t*rstep; \
       mag_i64_t tmp = rr, xo = 0; \
       bool outside = false; \
       for (mag_i64_t d=R-2; d >= 0; --d) { \

@@ -34,6 +34,7 @@ extern bool mag_coords_can_broadcast(const mag_coords_t *x, const mag_coords_t *
 extern bool mag_coords_transposed(const mag_coords_t *x);
 extern bool mag_coords_permuted(const mag_coords_t *x);
 extern bool mag_coords_contiguous(const mag_coords_t *x);
+extern mag_i64_t mag_coords_offset(const mag_coords_t *co, const mag_i64_t *idx);
 extern MAG_EXPORT void mag_fmt_shape(char (*buf)[MAG_FMT_DIM_BUF_SIZE], const mag_i64_t (*dims)[MAG_MAX_DIMS], mag_i64_t rank);
 
 extern MAG_EXPORT mag_status_t mag_solve_view_strides(

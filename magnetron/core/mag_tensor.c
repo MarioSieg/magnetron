@@ -10,11 +10,11 @@
 */
 
 #include "mag_tensor.h"
+#include "mag_math.h"
 #include "mag_context.h"
 #include "mag_slab.h"
 #include "mag_alloc.h"
 #include "mag_autodiff.h"
-#include "mag_coords_iter.h"
 #include "mag_op_dispatch.h"
 
 static mag_status_t mag_view_meta_dtor(void *p) {
@@ -562,7 +562,6 @@ bool mag_tensor_is_host(mag_tensor_t *tensor) {
   && tensor->storage->flags&MAG_STORAGE_FLAG_HOST_VISIBLE;
 }
 
-/* Dense: the elements exactly tile a contiguous block (some permutation of a row-major layout) with positive strides. */
 static bool mag_coords_dense_nonneg(const mag_coords_t *c) {
   mag_i64_t es[MAG_MAX_DIMS], ex[MAG_MAX_DIMS];
   mag_i64_t k = 0;
@@ -571,22 +570,22 @@ static bool mag_coords_dense_nonneg(const mag_coords_t *c) {
     mag_i64_t s = c->strides[d];
     if (s <= 0) return false;
     mag_i64_t j = k++;
-    while (j > 0 && es[j-1] > s) { es[j] = es[j-1]; ex[j] = ex[j-1]; --j; }
-    es[j] = s; ex[j] = c->shape[d];
+    while (j > 0 && es[j-1] > s) {
+      es[j] = es[j-1];
+      ex[j] = ex[j-1];
+      --j;
+    }
+    es[j] = s;
+    ex[j] = c->shape[d];
   }
   mag_i64_t expect = 1;
   for (mag_i64_t i=0; i < k; ++i) {
     if (es[i] != expect) return false;
-    expect *= ex[i];
+    expect*=ex[i];
   }
   return true;
 }
 
-/*
-** True if all tensors have the same shape and can be processed as flat arrays starting at their data pointer:
-** either all contiguous, or all sharing identical dense (permuted) strides. In both cases element i of every tensor
-** lives at data_ptr+i and corresponds to the same logical index.
-*/
 bool mag_all_shapes_equal_and_contig(const mag_tensor_t **tensors, size_t n) {
   if (mag_unlikely(!tensors || !n)) return false;
   const mag_tensor_t *t0 = *tensors;

@@ -2570,6 +2570,191 @@ static MAG_AINLINE mag_i64_t mag_vmask32_compress_iota_i64(mag_i64_t *dst, mag_i
   #endif
 }
 
+static MAG_AINLINE mag_vi32_t mag_vi32_zip_lo16(mag_vi32_t a, mag_vi32_t b) {
+  #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
+    return vreinterpretq_s32_u16(vzip1q_u16(vreinterpretq_u16_s32(a), vreinterpretq_u16_s32(b)));
+  #elif defined(__AVX512F__) && defined(__AVX512BW__)
+    static const mag_u16_t idx[32] = {0,32,1,33,2,34,3,35,4,36,5,37,6,38,7,39,8,40,9,41,10,42,11,43,12,44,13,45,14,46,15,47};
+    return _mm512_permutex2var_epi16(a, _mm512_loadu_si512(idx), b);
+  #elif defined(__AVX512F__)
+    mag_alignas(64) mag_u16_t x[32], y[32], r[32];
+    _mm512_store_si512(x, a);
+    _mm512_store_si512(y, b);
+    for (mag_i32_t j=0; j < 16; ++j) { r[j<<1] = x[j+0]; r[(j<<1)+1] = y[j+0]; }
+    return _mm512_load_si512(r);
+  #elif defined(__AVX2__)
+    return _mm256_permute2x128_si256(_mm256_unpacklo_epi16(a, b), _mm256_unpackhi_epi16(a, b), 0x20);
+  #elif defined(__SSE2__)
+    return _mm_unpacklo_epi16(a, b);
+  #elif defined(__loongarch_asx)
+    return __lasx_xvpermi_q(__lasx_xvilvh_h(b, a), __lasx_xvilvl_h(b, a), 0x20);
+  #elif defined(__loongarch_sx)
+    return __lsx_vilvl_h(b, a);
+  #else
+    return (mag_vi32_t)(((mag_u32_t)a&0xffffu) | ((mag_u32_t)b<<16));
+  #endif
+}
+static MAG_AINLINE mag_vi32_t mag_vi32_zip_hi16(mag_vi32_t a, mag_vi32_t b) {
+  #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
+    return vreinterpretq_s32_u16(vzip2q_u16(vreinterpretq_u16_s32(a), vreinterpretq_u16_s32(b)));
+  #elif defined(__AVX512F__) && defined(__AVX512BW__)
+    static const mag_u16_t idx[32] = {16,48,17,49,18,50,19,51,20,52,21,53,22,54,23,55,24,56,25,57,26,58,27,59,28,60,29,61,30,62,31,63};
+    return _mm512_permutex2var_epi16(a, _mm512_loadu_si512(idx), b);
+  #elif defined(__AVX512F__)
+    mag_alignas(64) mag_u16_t x[32], y[32], r[32];
+    _mm512_store_si512(x, a);
+    _mm512_store_si512(y, b);
+    for (mag_i32_t j=0; j < 16; ++j) { r[j<<1] = x[j+16]; r[(j<<1)+1] = y[j+16]; }
+    return _mm512_load_si512(r);
+  #elif defined(__AVX2__)
+    return _mm256_permute2x128_si256(_mm256_unpacklo_epi16(a, b), _mm256_unpackhi_epi16(a, b), 0x31);
+  #elif defined(__SSE2__)
+    return _mm_unpackhi_epi16(a, b);
+  #elif defined(__loongarch_asx)
+    return __lasx_xvpermi_q(__lasx_xvilvh_h(b, a), __lasx_xvilvl_h(b, a), 0x31);
+  #elif defined(__loongarch_sx)
+    return __lsx_vilvh_h(b, a);
+  #else
+    return (mag_vi32_t)(((mag_u32_t)a>>16) | ((mag_u32_t)b&0xffff0000u));
+  #endif
+}
+static MAG_AINLINE mag_vi32_t mag_vi32_zip_lo32(mag_vi32_t a, mag_vi32_t b) {
+  #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
+    return vzip1q_s32(a, b);
+  #elif defined(__AVX512F__)
+    return _mm512_permutex2var_epi32(a, _mm512_setr_epi32(0,16,1,17,2,18,3,19,4,20,5,21,6,22,7,23), b);
+  #elif defined(__AVX2__)
+    return _mm256_permute2x128_si256(_mm256_unpacklo_epi32(a, b), _mm256_unpackhi_epi32(a, b), 0x20);
+  #elif defined(__SSE2__)
+    return _mm_unpacklo_epi32(a, b);
+  #elif defined(__loongarch_asx)
+    return __lasx_xvpermi_q(__lasx_xvilvh_w(b, a), __lasx_xvilvl_w(b, a), 0x20);
+  #elif defined(__loongarch_sx)
+    return __lsx_vilvl_w(b, a);
+  #else
+    (void)b;
+    return a;
+  #endif
+}
+static MAG_AINLINE mag_vi32_t mag_vi32_zip_hi32(mag_vi32_t a, mag_vi32_t b) {
+  #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
+    return vzip2q_s32(a, b);
+  #elif defined(__AVX512F__)
+    return _mm512_permutex2var_epi32(a, _mm512_setr_epi32(8,24,9,25,10,26,11,27,12,28,13,29,14,30,15,31), b);
+  #elif defined(__AVX2__)
+    return _mm256_permute2x128_si256(_mm256_unpacklo_epi32(a, b), _mm256_unpackhi_epi32(a, b), 0x31);
+  #elif defined(__SSE2__)
+    return _mm_unpackhi_epi32(a, b);
+  #elif defined(__loongarch_asx)
+    return __lasx_xvpermi_q(__lasx_xvilvh_w(b, a), __lasx_xvilvl_w(b, a), 0x31);
+  #elif defined(__loongarch_sx)
+    return __lsx_vilvh_w(b, a);
+  #else
+    (void)a;
+    return b;
+  #endif
+}
+static MAG_AINLINE mag_vi32_t mag_vi32_zip_lo64(mag_vi32_t a, mag_vi32_t b) {
+  #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
+    return vreinterpretq_s32_u64(vzip1q_u64(vreinterpretq_u64_s32(a), vreinterpretq_u64_s32(b)));
+  #elif defined(__AVX512F__)
+    return _mm512_permutex2var_epi64(a, _mm512_setr_epi64(0,8,1,9,2,10,3,11), b);
+  #elif defined(__AVX2__)
+    return _mm256_permute2x128_si256(_mm256_unpacklo_epi64(a, b), _mm256_unpackhi_epi64(a, b), 0x20);
+  #elif defined(__SSE2__)
+    return _mm_unpacklo_epi64(a, b);
+  #elif defined(__loongarch_asx)
+    return __lasx_xvpermi_q(__lasx_xvilvh_d(b, a), __lasx_xvilvl_d(b, a), 0x20);
+  #elif defined(__loongarch_sx)
+    return __lsx_vilvl_d(b, a);
+  #else
+    (void)b;
+    return a;
+  #endif
+}
+static MAG_AINLINE mag_vi32_t mag_vi32_zip_hi64(mag_vi32_t a, mag_vi32_t b) {
+  #if (defined(__aarch64__) && defined(__ARM_NEON)) || defined(_M_ARM64)
+    return vreinterpretq_s32_u64(vzip2q_u64(vreinterpretq_u64_s32(a), vreinterpretq_u64_s32(b)));
+  #elif defined(__AVX512F__)
+    return _mm512_permutex2var_epi64(a, _mm512_setr_epi64(4,12,5,13,6,14,7,15), b);
+  #elif defined(__AVX2__)
+    return _mm256_permute2x128_si256(_mm256_unpacklo_epi64(a, b), _mm256_unpackhi_epi64(a, b), 0x31);
+  #elif defined(__SSE2__)
+    return _mm_unpackhi_epi64(a, b);
+  #elif defined(__loongarch_asx)
+    return __lasx_xvpermi_q(__lasx_xvilvh_d(b, a), __lasx_xvilvl_d(b, a), 0x31);
+  #elif defined(__loongarch_sx)
+    return __lsx_vilvh_d(b, a);
+  #else
+    (void)a;
+    return b;
+  #endif
+}
+
+static MAG_AINLINE mag_vi32_t mag_vi32_loadu_masked_bytes(const void *p, mag_i64_t nb) {
+  #if defined(__AVX512F__) && defined(__AVX512BW__)
+    return _mm512_maskz_loadu_epi8((__mmask64)(nb >= 64 ? ~0ull : (1ull<<nb)-1), p);
+  #else
+    mag_alignas(64) mag_u8_t tmp[sizeof(mag_vi32_t)] = {0};
+    memcpy(tmp, p, (size_t)nb);
+    mag_vi32_t v;
+    memcpy(&v, tmp, sizeof(v));
+    return v;
+  #endif
+}
+static MAG_AINLINE void mag_vi32_storeu_masked_bytes(void *p, mag_vi32_t v, mag_i64_t nb) {
+  #if defined(__AVX512F__) && defined(__AVX512BW__)
+    _mm512_mask_storeu_epi8(p, (__mmask64)(nb >= 64 ? ~0ull : (1ull<<nb)-1), v);
+  #else
+    mag_alignas(64) mag_u8_t tmp[sizeof(mag_vi32_t)];
+    memcpy(tmp, &v, sizeof(v));
+    memcpy(p, tmp, (size_t)nb);
+  #endif
+}
+
+static MAG_AINLINE void mag_vi32_transpose_u16(mag_vi32_t *v) {
+  enum { L = (sizeof(mag_vi32_t)>>1) > 1 ? (sizeof(mag_vi32_t)>>1) : 1 };
+  mag_vi32_t t[L];
+  MAG_UNROLL(8)
+  for (mag_i32_t s=1; s < L; s<<=1) {
+    MAG_UNROLL(32)
+    for (mag_i32_t i=0; i < L>>1; ++i) {
+      t[i<<1] = mag_vi32_zip_lo16(v[i], v[i+(L>>1)]);
+      t[(i<<1)+1] = mag_vi32_zip_hi16(v[i], v[i+(L>>1)]);
+    }
+    MAG_UNROLL(32)
+    for (mag_i32_t i=0; i < L; ++i) v[i] = t[i];
+  }
+}
+static MAG_AINLINE void mag_vi32_transpose_u32(mag_vi32_t *v) {
+  enum { L = (sizeof(mag_vi32_t)>>2) > 1 ? (sizeof(mag_vi32_t)>>2) : 1 };
+  mag_vi32_t t[L];
+  MAG_UNROLL(8)
+  for (mag_i32_t s=1; s < L; s<<=1) {
+    MAG_UNROLL(32)
+    for (mag_i32_t i=0; i < (L>>1); ++i) {
+      t[i<<1] = mag_vi32_zip_lo32(v[i], v[i+(L>>1)]);
+      t[(i<<1)+1] = mag_vi32_zip_hi32(v[i], v[i+(L>>1)]);
+    }
+    MAG_UNROLL(32)
+    for (mag_i32_t i=0; i < L; ++i) v[i] = t[i];
+  }
+}
+static MAG_AINLINE void mag_vi32_transpose_u64(mag_vi32_t *v) {
+  enum { L = (sizeof(mag_vi32_t)>>3) > 1 ? (sizeof(mag_vi32_t)>>3) : 1 };
+  mag_vi32_t t[L];
+  MAG_UNROLL(8)
+  for (mag_i32_t s=1; s < L; s<<=1) {
+    MAG_UNROLL(32)
+    for (mag_i32_t i=0; i < (L>>1); ++i) {
+      t[i<<1] = mag_vi32_zip_lo64(v[i], v[i+(L>>1)]);
+      t[(i<<1)+1] = mag_vi32_zip_hi64(v[i], v[i+(L>>1)]);
+    }
+    MAG_UNROLL(32)
+    for (mag_i32_t i=0; i < L; ++i) v[i] = t[i];
+  }
+}
+
 #ifdef __cplusplus
 }
 #endif

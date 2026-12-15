@@ -115,6 +115,7 @@ typedef double mag_f64_t;
 #else
 #define MAG_IVDEP _Pragma("GCC ivdep")
 #endif
+#define MAG_UNROLL(n) _Pragma(MAG_STRINGIZE(GCC unroll n))
 #define MAG_THREAD_LOCAL __thread
 #define mag_likely(x) __builtin_expect(!!(x), 1)
 #define mag_unlikely(x) __builtin_expect(!!(x), 0)
@@ -215,6 +216,7 @@ unsigned char _BitScanReverse64(unsigned long *, unsigned __int64);
 #define MAG_FALLTHROUGH
 #define MAG_UNUSED
 #define MAG_IVDEP __pragma(loop(ivdep))
+#define MAG_UNROLL(n)
 #define MAG_THREAD_LOCAL __declspec(thread)
 #define mag_likely(x) (x)
 #define mag_unlikely(x) (x)

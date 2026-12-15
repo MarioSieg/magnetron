@@ -39,13 +39,13 @@ namespace mag {
     mag_i32_t nc,
     mag_i64_t *__restrict__ pr,
     const mag_i64_t *__restrict__ pi,
-    mag_coords_iter_t it,
+    [[maybe_unused]] const __grid_constant__ mag_iter_t it,
     index_fault *fault
   ) {
     mag_i32_t i = blockIdx.x*blockDim.x + threadIdx.x;
     mag_i32_t step = blockDim.x*gridDim.x;
     for (; i < total; i += step) {
-      mag_i32_t pir = SameLayout ? i : mag_coords_iter_to_offset(&it, i);
+      mag_i32_t pir = SameLayout ? i : iter_offset<mag_i32_t>(it, i);
       mag_i64_t cls = pi[pir];
       if (static_cast<mag_u64_t>(cls) >= static_cast<mag_u64_t>(nc)) {
         report_index_fault(fault, MAG_OP_ONE_HOT, cls, nc);
@@ -68,9 +68,7 @@ namespace mag {
     if (std::array<const mag_tensor_t *, 2> tensors{r, idx}; mag_all_shapes_equal_and_contig(tensors.data(), tensors.size())) {
       one_hot_kernel<true><<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(n, nc, pr, pidx, {}, index_fault_of(r));
     } else {
-      mag_coords_iter_t it;
-      mag_coords_iter_init(&it, &idx->meta.coords);
-      one_hot_kernel<false><<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(n, nc, pr, pidx, it, index_fault_of(r));
+      one_hot_kernel<false><<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(n, nc, pr, pidx, make_iter(idx), index_fault_of(r));
     }
     return MAG_OK;
   }
@@ -80,8 +78,9 @@ namespace mag {
     mag_i64_t total,
     T *__restrict__ br,
     const T *__restrict__ bx,
-    mag_coords_iter_t cr,
-    mag_coords_iter_t cx,
+    mag_i64_t rows,
+    mag_i64_t cols,
+    const __grid_constant__ mag_iter_t it,
     mag_i64_t diag
   ) {
     T z{};
@@ -91,17 +90,15 @@ namespace mag {
     else z = T{};
     mag_i64_t ti = static_cast<mag_i64_t>(blockIdx.x)*static_cast<mag_i64_t>(blockDim.x) + threadIdx.x;
     mag_i64_t step = static_cast<mag_i64_t>(blockDim.x)*static_cast<mag_i64_t>(gridDim.x);
-    mag_i64_t cols = cr.shape[cr.rank-1];
-    mag_i64_t rows = cr.shape[cr.rank-2];
     mag_i64_t mat = rows*cols;
     for (; ti < total; ti += step) {
       mag_i64_t inner = ti % mat;
       mag_i64_t row = inner / cols;
       mag_i64_t col = inner - row*cols;
-      mag_i32_t ri, xi;
-      mag_coords_iter_offset2(&cr, &cx, ti, &ri, &xi);
+      mag_i64_t off[2];
+      iter_offsets<mag_i64_t>(it, 2, ti, off);
       bool keep = upper ? (col - row) >= diag : (col - row) <= diag;
-      br[ri] = keep ? bx[xi] : z;
+      br[off[0]] = keep ? bx[off[1]] : z;
     }
   }
 
@@ -109,12 +106,12 @@ namespace mag {
   static void launch_tri_mask(mag_tensor_t *r, const mag_tensor_t *x, mag_i64_t diag, cudaStream_t stream) {
     mag_i64_t n = mag_tensor_numel(r);
     mag_i64_t blocks = (n + MISC_BLOCK_SIZE - 1) / MISC_BLOCK_SIZE;
-    mag_coords_iter_t cr, cx;
-    mag_coords_iter_init(&cr, &r->meta.coords);
-    mag_coords_iter_init(&cx, &x->meta.coords);
+    const mag_coords_t &co = r->meta.coords; /* Row/column come from the logical shape, offsets from the plan. */
+    mag_i64_t rows = co.shape[co.rank-2];
+    mag_i64_t cols = co.shape[co.rank-1];
     auto *br = reinterpret_cast<T *>(mag_tensor_data_ptr_mut(r));
     const auto *bx = reinterpret_cast<const T *>(mag_tensor_data_ptr(x));
-    tri_mask_kernel<T, upper><<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(n, br, bx, cr, cx, diag);
+    tri_mask_kernel<T, upper><<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(n, br, bx, rows, cols, make_iter(r, {x}), diag);
   }
 
   mag_status_t misc_op_tril(mag_error_t *err, const mag_command_t &cmd, cudaStream_t stream) {
@@ -170,10 +167,7 @@ namespace mag {
     const mag_u8_t *__restrict__ bc,
     const T *__restrict__ bx,
     const T *__restrict__ by,
-    [[maybe_unused]] mag_coords_iter_t cr,
-    [[maybe_unused]] mag_coords_iter_t cc,
-    [[maybe_unused]] mag_coords_iter_t cx,
-    [[maybe_unused]] mag_coords_iter_t cy
+    [[maybe_unused]] const __grid_constant__ mag_iter_t it
   ) {
     mag_i32_t i = blockDim.x*blockIdx.x + threadIdx.x;
     mag_i32_t step = blockDim.x*gridDim.x;
@@ -183,9 +177,9 @@ namespace mag {
       }
     } else {
       for (; i < n; i += step) {
-        mag_i32_t ri, ci, xi, yi;
-        mag_coords_iter_offset4(&cr, &cc, &cx, &cy, i, &ri, &ci, &xi, &yi);
-        br[ri] = bc[ci] ? bx[xi] : by[yi];
+        mag_i32_t off[4];
+        iter_offsets<mag_i32_t>(it, 4, i, off);
+        br[off[0]] = bc[off[1]] ? bx[off[2]] : by[off[3]];
       }
     }
   }
@@ -199,14 +193,9 @@ namespace mag {
     const auto *bx = reinterpret_cast<const T *>(mag_tensor_data_ptr(x));
     const auto *by = reinterpret_cast<const T *>(mag_tensor_data_ptr(y));
     if (std::array<const mag_tensor_t *, 4> tensors{r, cond, x, y}; mag_all_shapes_equal_and_contig(tensors.data(), tensors.size())) {
-      where_kernel<T, true><<<blocks, UNARY_BLOCK_SIZE, 0, stream>>>(n, br, bc, bx, by, {}, {}, {}, {});
+      where_kernel<T, true><<<blocks, UNARY_BLOCK_SIZE, 0, stream>>>(n, br, bc, bx, by, {});
     } else {
-      mag_coords_iter_t cr, cc, cx, cy;
-      mag_coords_iter_init(&cr, &r->meta.coords);
-      mag_coords_iter_init(&cc, &cond->meta.coords);
-      mag_coords_iter_init(&cx, &x->meta.coords);
-      mag_coords_iter_init(&cy, &y->meta.coords);
-      where_kernel<T, false><<<blocks, UNARY_BLOCK_SIZE, 0, stream>>>(n, br, bc, bx, by, cr, cc, cx, cy);
+      where_kernel<T, false><<<blocks, UNARY_BLOCK_SIZE, 0, stream>>>(n, br, bc, bx, by, make_iter_unordered(r, {cond, x, y}));
     }
   }
 
@@ -1336,20 +1325,21 @@ namespace mag {
     else return v != static_cast<T>(0);
   }
 
-  __device__ static inline mag_i32_t nonzero_unravel(mag_i64_t i, const mag_coords_iter_t &cx, mag_i64_t *__restrict__ coords) {
+  /* Logical coordinates of element i of x (written to the output) and its offset. */
+  __device__ static inline mag_i32_t nonzero_unravel(mag_i64_t i, const mag_coords_t &cx, mag_i64_t *__restrict__ coords) {
     mag_i32_t off = 0;
-    for (mag_i32_t k = cx.rank-1; k >= 0; --k) {
+    for (mag_i32_t k = static_cast<mag_i32_t>(cx.rank)-1; k >= 0; --k) {
       mag_i64_t d = cx.shape[k];
       mag_i64_t ax = i % d;
       i /= d;
       coords[k] = ax;
-      off += static_cast<mag_i32_t>(ax)*cx.strides[k];
+      off += static_cast<mag_i32_t>(ax*cx.strides[k]);
     }
     return off;
   }
 
   template <typename T, const bool Contig, const bool Atomic>
-  __global__ static void nonzero_tile_count_kernel(mag_i64_t total, const T *__restrict__ bx, mag_coords_iter_t cx, unsigned long long *__restrict__ out) {
+  __global__ static void nonzero_tile_count_kernel(mag_i64_t total, const T *__restrict__ bx, [[maybe_unused]] const __grid_constant__ mag_iter_t xit, unsigned long long *__restrict__ out) {
     __shared__ unsigned warp_sums[NONZERO_WARPS];
     mag_i64_t base = static_cast<mag_i64_t>(blockIdx.x)*NONZERO_TILE;
     unsigned cnt = 0;
@@ -1358,7 +1348,7 @@ namespace mag {
       if (i >= total) break;
       mag_i32_t off;
       if constexpr (Contig) off = static_cast<mag_i32_t>(i);
-      else off = mag_coords_iter_to_offset(&cx, static_cast<mag_i32_t>(i));
+      else off = iter_offset<mag_i32_t>(xit, static_cast<mag_i32_t>(i));
       cnt += nonzero_pred<T>(bx[off]) ? 1u : 0u;
     }
     for (unsigned o = 16; o > 0; o >>= 1) cnt += __shfl_down_sync(0xffffffffu, cnt, o);
@@ -1394,13 +1384,13 @@ namespace mag {
   }
 
   template <typename T>
-  __global__ static void nonzero_scatter_kernel(mag_i64_t total, const T *__restrict__ bx, mag_coords_iter_t cx, const unsigned long long *__restrict__ tile_offsets, mag_i64_t *__restrict__ br) {
+  __global__ static void nonzero_scatter_kernel(mag_i64_t total, const T *__restrict__ bx, const __grid_constant__ mag_coords_t cx, const unsigned long long *__restrict__ tile_offsets, mag_i64_t *__restrict__ br) {
     __shared__ unsigned warp_sums[NONZERO_WARPS];
     mag_i64_t base = static_cast<mag_i64_t>(blockIdx.x)*NONZERO_TILE;
     unsigned long long row = tile_offsets[blockIdx.x];
     unsigned lane = threadIdx.x & 31;
     unsigned warp = threadIdx.x >> 5;
-    mag_i32_t rank = cx.rank;
+    mag_i32_t rank = static_cast<mag_i32_t>(cx.rank);
     for (mag_i64_t j = threadIdx.x; j < NONZERO_TILE; j += blockDim.x) {
       mag_i64_t i = base + j;
       mag_i64_t coords[MAG_MAX_DIMS];
@@ -1433,8 +1423,7 @@ namespace mag {
   static mag_status_t launch_nonzero(mag_error_t *err, const mag_tensor_t *x, mag_tensor_t *r, bool count_only, cudaStream_t stream) {
     mag_i64_t total = x->meta.numel;
     const T *bx = reinterpret_cast<const T *>(mag_tensor_data_ptr(x));
-    mag_coords_iter_t cx;
-    mag_coords_iter_init(&cx, &x->meta.coords);
+    mag_iter_t xit = make_iter(x);
     unsigned ntiles = static_cast<unsigned>((total + NONZERO_TILE - 1)/NONZERO_TILE);
     bool contig = mag_tensor_is_contiguous(x);
     if (count_only) {
@@ -1442,8 +1431,8 @@ namespace mag {
       if (cudaError_t ce = cudaMemsetAsync(cnt, 0, sizeof(*cnt), stream); mag_unlikely(ce != cudaSuccess))
         return mag_set_error(err, MAG_ERR_KERNEL, "cuda: nonzero count memset failed: %s.", cudaGetErrorString(ce));
       if (total == 0) return MAG_OK;
-      if (contig) nonzero_tile_count_kernel<T, true, true><<<ntiles, MISC_BLOCK_SIZE, 0, stream>>>(total, bx, cx, cnt);
-      else nonzero_tile_count_kernel<T, false, true><<<ntiles, MISC_BLOCK_SIZE, 0, stream>>>(total, bx, cx, cnt);
+      if (contig) nonzero_tile_count_kernel<T, true, true><<<ntiles, MISC_BLOCK_SIZE, 0, stream>>>(total, bx, xit, cnt);
+      else nonzero_tile_count_kernel<T, false, true><<<ntiles, MISC_BLOCK_SIZE, 0, stream>>>(total, bx, xit, cnt);
       if (cudaError_t ce = cudaGetLastError(); mag_unlikely(ce != cudaSuccess))
         return mag_set_error(err, MAG_ERR_KERNEL, "cuda: nonzero kernel launch failed: %s.", cudaGetErrorString(ce));
       return MAG_OK;
@@ -1455,10 +1444,10 @@ namespace mag {
     if (cudaError_t ce = stream_alloc(&d_scratch, scratch_bytes, stream); mag_unlikely(ce != cudaSuccess))
       return mag_set_error(err, MAG_ERR_OOM, "cuda: nonzero device allocation of %zu bytes failed: %s.", scratch_bytes, cudaGetErrorString(ce));
     auto *tiles = reinterpret_cast<unsigned long long *>(d_scratch);
-    if (contig) nonzero_tile_count_kernel<T, true, false><<<ntiles, MISC_BLOCK_SIZE, 0, stream>>>(total, bx, cx, tiles);
-    else nonzero_tile_count_kernel<T, false, false><<<ntiles, MISC_BLOCK_SIZE, 0, stream>>>(total, bx, cx, tiles);
+    if (contig) nonzero_tile_count_kernel<T, true, false><<<ntiles, MISC_BLOCK_SIZE, 0, stream>>>(total, bx, xit, tiles);
+    else nonzero_tile_count_kernel<T, false, false><<<ntiles, MISC_BLOCK_SIZE, 0, stream>>>(total, bx, xit, tiles);
     nonzero_scan_tiles_kernel<<<1, 1024, 0, stream>>>(ntiles, tiles);
-    nonzero_scatter_kernel<T><<<ntiles, MISC_BLOCK_SIZE, 0, stream>>>(total, bx, cx, tiles, br);
+    nonzero_scatter_kernel<T><<<ntiles, MISC_BLOCK_SIZE, 0, stream>>>(total, bx, x->meta.coords, tiles, br);
     cudaError_t ce = cudaGetLastError();
     cuda_check(stream_free(d_scratch, stream), "nonzero scratch free");
     if (mag_unlikely(ce != cudaSuccess))
@@ -1644,19 +1633,23 @@ namespace mag {
     mag_i32_t total,
     mag_i32_t R,
     mag_op_params_t plan,
-    [[maybe_unused]] mag_coords_iter_t cr,
-    mag_coords_iter_t cx,
+    [[maybe_unused]] const __grid_constant__ mag_iter_t rit,
+    const __grid_constant__ mag_coords_t cr,
+    const __grid_constant__ mag_coords_t cx,
     T *br,
     const T *bx
   ) {
     mag_i32_t ti = blockIdx.x*blockDim.x + threadIdx.x;
     mag_i32_t step = blockDim.x*gridDim.x;
-    const mag_i32_t *in_shape = cx.shape;
-    const mag_i32_t *in_stride = cx.strides;
-    const mag_i32_t *out_shape = cr.shape;
+    mag_i32_t in_shape[MAG_MAX_DIMS], in_stride[MAG_MAX_DIMS], out_shape[MAG_MAX_DIMS]; /* Logical shapes/strides, 32-bit math. */
+    for (mag_i32_t dim=0; dim < R; ++dim) {
+      in_shape[dim] = static_cast<mag_i32_t>(cx.shape[dim]);
+      in_stride[dim] = static_cast<mag_i32_t>(cx.strides[dim]);
+      out_shape[dim] = static_cast<mag_i32_t>(cr.shape[dim]);
+    }
     T fill = unpack_scalar<T>(plan.pad.value);
     for (; ti < total; ti += step) {
-      mag_i32_t ri = C ? ti : mag_coords_iter_to_offset(&cr, ti);
+      mag_i32_t ri = C ? ti : iter_offset<mag_i32_t>(rit, ti);
       mag_i32_t tmp = ti;
       mag_i32_t oc[MAG_MAX_DIMS];
       for (mag_i32_t dim = R-1; dim >= 0; --dim) {
@@ -1703,17 +1696,18 @@ namespace mag {
     mag_i32_t n,
     mag_i32_t R,
     const mag_op_params_t &plan,
-    mag_coords_iter_t cr,
-    mag_coords_iter_t cx,
+    const mag_iter_t &rit,
+    const mag_coords_t &cr,
+    const mag_coords_t &cx,
     T *br,
     const T *bx,
     cudaStream_t stream
   ) {
     switch (plan.pad.mode) {
-      case MAG_PAD_MODE_CONSTANT: pad_kernel<T, MAG_PAD_MODE_CONSTANT, C><<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(n, R, plan, cr, cx, br, bx); break;
-      case MAG_PAD_MODE_REFLECT: pad_kernel<T, MAG_PAD_MODE_REFLECT, C> <<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(n, R, plan, cr, cx, br, bx); break;
-      case MAG_PAD_MODE_REPLICATE: pad_kernel<T, MAG_PAD_MODE_REPLICATE, C> <<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(n, R, plan, cr, cx, br, bx); break;
-      case MAG_PAD_MODE_CIRCULAR: pad_kernel<T, MAG_PAD_MODE_CIRCULAR, C> <<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(n, R, plan, cr, cx, br, bx); break;
+      case MAG_PAD_MODE_CONSTANT: pad_kernel<T, MAG_PAD_MODE_CONSTANT, C><<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(n, R, plan, rit, cr, cx, br, bx); break;
+      case MAG_PAD_MODE_REFLECT: pad_kernel<T, MAG_PAD_MODE_REFLECT, C> <<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(n, R, plan, rit, cr, cx, br, bx); break;
+      case MAG_PAD_MODE_REPLICATE: pad_kernel<T, MAG_PAD_MODE_REPLICATE, C> <<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(n, R, plan, rit, cr, cx, br, bx); break;
+      case MAG_PAD_MODE_CIRCULAR: pad_kernel<T, MAG_PAD_MODE_CIRCULAR, C> <<<blocks, MISC_BLOCK_SIZE, 0, stream>>>(n, R, plan, rit, cr, cx, br, bx); break;
       default: return mag_set_error(err, MAG_ERR_PARAM, "cuda: pad: unsupported mode: %d.", plan.pad.mode);
     }
     return MAG_OK;
@@ -1723,15 +1717,15 @@ namespace mag {
   static mag_status_t launch_pad(mag_error_t *err, mag_tensor_t *r, const mag_tensor_t *x, const mag_op_params_t &plan, cudaStream_t stream) {
     mag_i32_t n = static_cast<mag_i32_t>(mag_tensor_numel(r));
     mag_i32_t blocks = (n + MISC_BLOCK_SIZE - 1)/MISC_BLOCK_SIZE;
-    mag_coords_iter_t cr, cx;
-    mag_coords_iter_init(&cr, &r->meta.coords);
-    mag_coords_iter_init(&cx, &x->meta.coords);
+    mag_iter_t rit = make_iter(r);
+    const mag_coords_t &cr = r->meta.coords;
+    const mag_coords_t &cx = x->meta.coords;
     auto *br = reinterpret_cast<T *>(mag_tensor_data_ptr_mut(r));
     const auto *bx = reinterpret_cast<const T *>(mag_tensor_data_ptr(x));
     if (mag_tensor_is_contiguous(r)) {
-      return launch_pad_mode<T, true>(err, blocks, n, plan.pad.rank, plan, cr, cx, br, bx, stream);
+      return launch_pad_mode<T, true>(err, blocks, n, plan.pad.rank, plan, rit, cr, cx, br, bx, stream);
     } else {
-      return launch_pad_mode<T, false>(err, blocks, n, plan.pad.rank, plan, cr, cx, br, bx, stream);
+      return launch_pad_mode<T, false>(err, blocks, n, plan.pad.rank, plan, rit, cr, cx, br, bx, stream);
     }
   }
 
@@ -2062,7 +2056,7 @@ namespace mag {
   [[nodiscard]] __device__ static mag_i32_t repeat_in_elem_offset_dev(
     mag_i64_t flat_out,
     const mag_op_params_t *plan,
-    const mag_coords_iter_t *cx
+    const mag_coords_t *cx
   ) {
     mag_i64_t tmp = flat_out;
     mag_i64_t off = 0;
@@ -2083,13 +2077,13 @@ namespace mag {
     T *__restrict__ br,
     const T *__restrict__ bx,
     mag_op_params_t plan,
-    mag_coords_iter_t cr,
-    mag_coords_iter_t cx
+    const __grid_constant__ mag_iter_t rit,
+    const __grid_constant__ mag_coords_t cx
   ) {
     mag_i64_t flat = static_cast<mag_i64_t>(blockDim.x)*static_cast<mag_i64_t>(blockIdx.x) + threadIdx.x;
     mag_i64_t step = static_cast<mag_i64_t>(blockDim.x)*static_cast<mag_i64_t>(gridDim.x);
     for (; flat < on; flat += step) {
-      mag_i64_t ri = mag_coords_iter_to_offset(&cr, flat);
+      mag_i64_t ri = iter_offset<mag_i64_t>(rit, flat);
       mag_i64_t xi = repeat_in_elem_offset_dev(flat, &plan, &cx);
       br[ri] = bx[xi];
     }
@@ -2099,9 +2093,8 @@ namespace mag {
     mag_tensor_t *r = cmd.out[0];
     const mag_tensor_t *x = cmd.in[0];
     const auto *plan = cmd.params;
-    mag_coords_iter_t cr, cx;
-    mag_coords_iter_init(&cr, &r->meta.coords);
-    mag_coords_iter_init(&cx, &x->meta.coords);
+    mag_iter_t rit = make_iter(r);
+    const mag_coords_t &cx = x->meta.coords;
     mag_i64_t on = r->meta.numel;
     unsigned block = 256;
     unsigned grid = static_cast<unsigned>((on + block - 1)/block);
@@ -2110,74 +2103,74 @@ namespace mag {
         on,
         reinterpret_cast<mag_f32_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_f32_t *>(mag_tensor_data_ptr(x)),
-        *plan, cr, cx
+        *plan, rit, cx
       ); break;
       case MAG_DTYPE_F16: repeat_kernel<half><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<half *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const half *>(mag_tensor_data_ptr(x)),
-        *plan, cr, cx
+        *plan, rit, cx
       ); break;
       case MAG_DTYPE_BF16: repeat_kernel<__nv_bfloat16><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<__nv_bfloat16 *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const __nv_bfloat16 *>(mag_tensor_data_ptr(x)),
-        *plan, cr, cx
+        *plan, rit, cx
       ); break;
       case MAG_DTYPE_F8E4M3FN: repeat_kernel<__nv_fp8_e4m3><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<__nv_fp8_e4m3 *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const __nv_fp8_e4m3 *>(mag_tensor_data_ptr(x)),
-        *plan, cr, cx
+        *plan, rit, cx
       ); break;
       case MAG_DTYPE_BOOL:
       case MAG_DTYPE_U8: repeat_kernel<mag_u8_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_u8_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_u8_t *>(mag_tensor_data_ptr(x)),
-        *plan, cr, cx
+        *plan, rit, cx
       ); break;
       case MAG_DTYPE_I8: repeat_kernel<mag_i8_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_i8_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_i8_t *>(mag_tensor_data_ptr(x)),
-        *plan, cr, cx
+        *plan, rit, cx
       ); break;
       case MAG_DTYPE_U16: repeat_kernel<mag_u16_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_u16_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_u16_t *>(mag_tensor_data_ptr(x)),
-        *plan, cr, cx
+        *plan, rit, cx
       ); break;
       case MAG_DTYPE_I16: repeat_kernel<mag_i16_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_i16_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_i16_t *>(mag_tensor_data_ptr(x)),
-        *plan, cr, cx
+        *plan, rit, cx
       ); break;
       case MAG_DTYPE_U32: repeat_kernel<mag_u32_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_u32_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_u32_t *>(mag_tensor_data_ptr(x)),
-        *plan, cr, cx
+        *plan, rit, cx
       ); break;
       case MAG_DTYPE_I32: repeat_kernel<mag_i32_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_i32_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_i32_t *>(mag_tensor_data_ptr(x)),
-        *plan, cr, cx
+        *plan, rit, cx
       ); break;
       case MAG_DTYPE_U64: repeat_kernel<mag_u64_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_u64_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_u64_t *>(mag_tensor_data_ptr(x)),
-        *plan, cr, cx
+        *plan, rit, cx
       ); break;
       case MAG_DTYPE_I64: repeat_kernel<mag_i64_t><<<grid, block, 0, stream>>>(
         on,
         reinterpret_cast<mag_i64_t *>(mag_tensor_data_ptr_mut(r)),
         reinterpret_cast<const mag_i64_t *>(mag_tensor_data_ptr(x)),
-        *plan, cr, cx
+        *plan, rit, cx
       ); break;
       default: return mag_set_error(err, MAG_ERR_KERNEL, "cuda: repeat: unsupported dtype: %s.", mag_type_trait(r->meta.dtype)->name);
     }

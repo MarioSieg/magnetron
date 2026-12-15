@@ -12,15 +12,16 @@
 #pragma once
 
 #include <atomic>
+#include <initializer_list>
+#include <type_traits>
 #include <stdexcept>
 #include <string>
-
-#define MAG_COORDS_ITER_INTEGRAL_TYPE mag_i32_t
 
 #include <core/mag_backend.h>
 #include <core/mag_context.h>
 #include <core/mag_tensor.h>
-#include <core/mag_coords_iter.h>
+#include <core/mag_iter.h>
+#include <core/mag_math.h>
 
 #include <cuda.h>
 #include <cuda_fp16.h>
@@ -71,48 +72,37 @@ namespace mag {
     return cudaFree(p);
   }
 
+  [[nodiscard]] inline mag_iter_t make_iter(const mag_tensor_t *r, std::initializer_list<const mag_tensor_t *> ins = {}) {
+    const mag_coords_t *cins[MAG_ITER_MAX_OPS-1] {};
+    mag_i32_t nin = 0;
+    mag_assert2(ins.size() < MAG_ITER_MAX_OPS);
+    for (const mag_tensor_t *t : ins) cins[nin++] = &t->meta.coords;
+    mag_iter_t it;
+    bool ok = mag_iter_init(&it, &r->meta.coords, cins, nin);
+    mag_assert(ok, "cuda: inputs can't be broadcast to the output shape");
+    return it;
+  }
+
+  [[nodiscard]] inline mag_iter_t make_iter_unordered(const mag_tensor_t *r, std::initializer_list<const mag_tensor_t *> ins = {}) {
+    mag_iter_t it = make_iter(r, ins);
+    mag_iter_reorder_dims(&it);
+    return it;
+  }
+
   template <typename I>
-  struct coords_iter final {
-    static_assert(std::is_integral_v<I> && std::is_signed_v<I>, "Index cardinal must be signed integral type");
-    I rank;
-    I shape[MAG_MAX_DIMS];
-    I strides[MAG_MAX_DIMS];
+  __device__ __forceinline__ void iter_offsets(const mag_iter_t &it, mag_i32_t nops, I i, I *off) {
+    static_assert(std::is_same_v<I, mag_i32_t> || std::is_same_v<I, mag_i64_t>, "index type must be mag_i32_t or mag_i64_t");
+    if constexpr (std::is_same_v<I, mag_i32_t>) mag_iter_offsets_i32(&it, nops, i, off);
+    else mag_iter_offsets(&it, nops, i, off);
+  }
 
-    __host__ __device__ constexpr coords_iter() noexcept = default;
-    __host__ __device__ constexpr explicit coords_iter(const mag_coords_t &co) noexcept {
-      rank = static_cast<I>(co.rank);
-      for (mag_i64_t k=0; k < co.rank; ++k) {
-        shape[k] = static_cast<I>(co.shape[k]);
-        strides[k] = static_cast<I>(co.strides[k]);
-      }
-    }
-    __host__ __device__ constexpr explicit coords_iter(const mag_tensor_t *tensor) noexcept : coords_iter{tensor->meta.coords} {}
-
-    [[nodiscard]] __device__ __forceinline__ constexpr I operator()(I i) const noexcept {
-        I o {};
-        for (I k=rank-1; k >= 0; --k) {
-          I dim = shape[k];
-          I ax = i % dim;
-          i /= dim;
-          o += ax*strides[k];
-        }
-        return o;
-      }
-
-      [[nodiscard]] __device__ __forceinline__ constexpr I broadcast(const coords_iter &cx, I i) const noexcept {
-        I delta = rank - cx.rank;
-        I o {};
-        for (I k=rank-1; k >= 0; --k) {
-          I dim = shape[k];
-          I ax = i % dim;
-          i /= dim;
-          I kd = k-delta;
-          if (kd >= 0 && cx.shape[kd] > 1)
-            o += ax*cx.strides[kd];
-        }
-        return o;
-      }
-  };
+  /* Offset of the single operand of a one-operand plan (make_iter(t)). */
+  template <typename I>
+  [[nodiscard]] __device__ __forceinline__ I iter_offset(const mag_iter_t &it, I i) {
+    I off[1];
+    iter_offsets<I>(it, 1, i, off);
+    return off[0];
+  }
 
   [[nodiscard]] extern bool can_use_i32_indexes(const mag_tensor_t *tensor) noexcept;
 

@@ -89,17 +89,18 @@ static MAG_AINLINE mag_i64_t mag_repeat_in_elem_offset(
       } \
       return MAG_OK; \
     } \
-    mag_i64_t chunk = (total + tc - 1)/tc; \
-    mag_i64_t ra = ti*chunk; \
-    mag_i64_t rb = mag_vmin(ra + chunk, total); \
-    mag_coords_iter_t cr; \
-    mag_coords_iter_init(&cr, &r->meta.coords); \
-    for (mag_i64_t i=ra; i < rb; ++i) { \
-      mag_i64_t ri = mag_coords_iter_to_offset(&cr, i); \
-      mag_i64_t xi = mag_repeat_in_elem_offset(i, pp, &x->meta.coords); \
-      mag_bnd_chk(br+ri, r->storage->base, r->storage->size); \
-      mag_bnd_chk(bx+xi, x->storage->base, x->storage->size); \
-      br[ri] = bx[xi]; \
+    mag_i64_t ra, rb; \
+    if (!mag_cpu_thread_range(payload, total, &ra, &rb)) return MAG_OK; \
+    mag_dense_iter_t di; \
+    mag_status_t stat = mag_dense_iter_init(err, &di, "repeat", r, NULL, 0, MAG_DENSE_ITER_ROWS_ONLY, ra, rb); \
+    if (mag_unlikely(stat != MAG_OK)) return stat; \
+    while (mag_dense_iter_next(&di)) { \
+      mag_T(TF) *pr = (mag_T(TF) *)di.ptr[0]; \
+      for (mag_i64_t t=0; t < di.n; ++t) { \
+        mag_i64_t xi = mag_repeat_in_elem_offset(di.start+t, pp, &x->meta.coords); \
+        mag_bnd_chk(bx+xi, x->storage->base, x->storage->size); \
+        pr[t] = bx[xi]; \
+      } \
     } \
     return MAG_OK; \
   }

@@ -83,30 +83,16 @@ MAG_DTYPES_INT(mag_gen_vrand_uniform_int)
 
 #define mag_gen_stub_fill_rand(TF, D) \
   static MAG_HOTPROC mag_status_t mag_fill_rand_##D##_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
-    (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
     mag_dt(wide, TF) min = (mag_dt(wide, TF))mag_dt(scalar, TF)(payload->cmd->params->uniform.low); \
     mag_dt(wide, TF) max = (mag_dt(wide, TF))mag_dt(scalar, TF)(payload->cmd->params->uniform.high); \
-    mag_T(TF) *br = (mag_T(TF) *)mag_tensor_data_ptr_mut(r); \
-    mag_philox4x32_stream_t *prng = payload->prng; \
-    mag_coords_iter_t cr; \
-    mag_coords_iter_init(&cr, &r->meta.coords); \
-    mag_i64_t total = r->meta.numel; \
-    mag_i64_t tc = payload->thread_num; \
-    mag_i64_t ti = payload->thread_idx; \
-    mag_i64_t chunk = (total + tc - 1)/tc; \
-    mag_i64_t ra = ti*chunk; \
-    mag_i64_t rb = mag_vmin(ra + chunk, total); \
-    if (mag_unlikely(rb <= ra)) return MAG_OK; \
-    if (mag_tensor_is_contiguous(r)) { \
-      mag_vrand_##D##_##TF(prng, rb-ra, br+ra, min, max); \
-      return MAG_OK; \
-    } \
-    for (mag_i64_t i=ra; i < rb; ++i) { \
-      mag_i64_t ri = mag_coords_iter_to_offset(&cr, i); \
-      mag_bnd_chk(br+ri, r->storage->base, r->storage->size); \
-      mag_vrand_##D##_##TF(prng, 1, br+ri, min, max); \
-    } \
+    mag_i64_t ra, rb; \
+    if (!mag_cpu_thread_range(payload, r->meta.numel, &ra, &rb)) return MAG_OK; \
+    mag_dense_iter_t di; \
+    mag_status_t stat = mag_dense_iter_init(err, &di, "fill_rand", r, NULL, 0, MAG_DENSE_ITER_ROWS_ONLY, ra, rb); \
+    if (mag_unlikely(stat != MAG_OK)) return stat; \
+    while (mag_dense_iter_next(&di)) \
+      mag_vrand_##D##_##TF(payload->prng, di.n, (mag_T(TF) *)di.ptr[0], min, max); \
     return MAG_OK; \
   }
 
@@ -118,11 +104,9 @@ MAG_DTYPES_INT(mag_gen_stub_fill_rand, uniform)
   static MAG_HOTPROC mag_status_t mag_fill_rand_##D##_##TF( \
     mag_error_t *err, const mag_kernel_payload_t *payload \
   ) { \
-    (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
-    mag_f32_t min = (mag_f32_t)mag_dt(scalar, TF)(payload->cmd->params->uniform.low); /* todo: this works because normal params has name bit layout  ut wtf, fix it */ \
+    mag_f32_t min = (mag_f32_t)mag_dt(scalar, TF)(payload->cmd->params->uniform.low); \
     mag_f32_t max = (mag_f32_t)mag_dt(scalar, TF)(payload->cmd->params->uniform.high); \
-    mag_T(TF) *br = (mag_T(TF) *)mag_tensor_data_ptr_mut(r); \
     mag_philox4x32_stream_t *prng = payload->prng; \
     mag_i64_t total = r->meta.numel; \
     mag_i64_t tc = payload->thread_num; \
@@ -142,24 +126,27 @@ MAG_DTYPES_INT(mag_gen_stub_fill_rand, uniform)
     prng->ctr.v[1] = (mag_u32_t)(next>>32); \
     prng->idx = 4; \
     if (mag_unlikely(rb <= ra)) return MAG_OK; \
-    mag_u64_t counter = base + (mag_u64_t)ba*MAG_VF32_LANES; \
-    if (mag_tensor_is_contiguous(r)) { \
-      mag_vrand_##D##_##TF##_simd(seed, subseq, counter, rb - ra, br + ra, min, max); \
-      return MAG_OK; \
-    } \
-    mag_coords_iter_t cr; \
-    mag_coords_iter_init(&cr, &r->meta.coords); \
-    for (mag_i64_t i=ra; i < rb; ++i) { \
-      mag_i64_t ri = mag_coords_iter_to_offset(&cr, i); \
-      mag_bnd_chk(br+ri, r->storage->base, r->storage->size); \
-      mag_u64_t elem_block = (mag_u64_t)i/(MAG_VF32_LANES<<2); \
-      mag_u64_t elem_off = (mag_u64_t)i%(MAG_VF32_LANES<<2); \
-      mag_T(TF) tmp[4*MAG_VF32_LANES]; \
-      mag_vrand_##D##_##TF##_simd( \
-        seed, subseq, base + elem_block*MAG_VF32_LANES, \
-        MAG_VF32_LANES<<2, tmp, min, max \
-      ); \
-      br[ri] = tmp[elem_off]; \
+    mag_dense_iter_t di; \
+    mag_status_t stat = mag_dense_iter_init(err, &di, "fill_rand", r, NULL, 0, MAG_DENSE_ITER_ROWS_ONLY, ra, rb); \
+    if (mag_unlikely(stat != MAG_OK)) return stat; \
+    while (mag_dense_iter_next(&di)) { \
+      mag_T(TF) *pr = (mag_T(TF) *)di.ptr[0]; \
+      for (mag_i64_t t=0; t < di.n; ) { \
+        mag_i64_t i = di.start+t; \
+        mag_u64_t blk = (mag_u64_t)(i/block); \
+        mag_i64_t off = i%block; \
+        mag_i64_t cnt; \
+        if (off == 0 && di.n-t >= block) { \
+          cnt = (di.n-t)/block*block; \
+          mag_vrand_##D##_##TF##_simd(seed, subseq, base + blk*MAG_VF32_LANES, cnt, pr+t, min, max); \
+        } else { \
+          mag_T(TF) tmp[4*MAG_VF32_LANES]; \
+          cnt = mag_vmin(block-off, di.n-t); \
+          mag_vrand_##D##_##TF##_simd(seed, subseq, base + blk*MAG_VF32_LANES, block, tmp, min, max); \
+          memcpy(pr+t, tmp+off, (size_t)cnt*sizeof(*tmp)); \
+        } \
+        t += cnt; \
+      } \
     } \
     return MAG_OK; \
   }
@@ -171,27 +158,13 @@ MAG_DTYPES_FLOAT(mag_gen_stub_fill_rand_fp_simd_only, normal)
 #undef mag_gen_stub_fill_rand_fp_simd_only
 
 static MAG_HOTPROC mag_status_t mag_fill_rand_bernoulli_u8(mag_error_t *err, const mag_kernel_payload_t *payload) {
-  (void)err;
   mag_tensor_t *r = payload->cmd->out[0];
   mag_f32_t p = (mag_f32_t)payload->cmd->params->bernoulli.p;
-  mag_u8_t *b_r = (mag_u8_t *)mag_tensor_data_ptr_mut(r);
-  mag_i64_t numel = r->meta.numel;
-  if (mag_tensor_is_contiguous(r)) {
-    mag_vrand_bernoulli_bool(payload->prng, numel, b_r, p);
-    return MAG_OK;
-  }
-  mag_u8_t tmp[512];
-  mag_coords_iter_t cr;
-  mag_coords_iter_init(&cr, &r->meta.coords); /* TODO fix this */
-  for (mag_i64_t i=0; i < numel; i += (mag_i64_t)sizeof(tmp)) {
-    mag_i64_t n = mag_vmin((mag_i64_t)sizeof(tmp), numel-i);
-    mag_vrand_bernoulli_bool(payload->prng, n, tmp, p);
-    for (mag_i64_t j=0; j < n; ++j) {
-      mag_i64_t off = mag_coords_iter_to_offset(&cr, i+j);
-      mag_bnd_chk(b_r+off, r->storage->base, r->storage->size);
-      b_r[off] = tmp[j];
-    }
-  }
+  mag_dense_iter_t di;
+  mag_status_t stat = mag_dense_iter_init(err, &di, "bernoulli", r, NULL, 0, MAG_DENSE_ITER_ROWS_ONLY, 0, r->meta.numel);
+  if (mag_unlikely(stat != MAG_OK)) return stat;
+  while (mag_dense_iter_next(&di))
+    mag_vrand_bernoulli_bool(payload->prng, di.n, (mag_u8_t *)di.ptr[0], p);
   return MAG_OK;
 }
 
@@ -216,22 +189,24 @@ static MAG_HOTPROC mag_status_t mag_fill_rand_bernoulli_u8(mag_error_t *err, con
       } \
       return MAG_OK; \
     } \
-    mag_coords_iter_t it; \
-    mag_coords_iter_init(&it, &r->meta.coords); \
+    mag_iter_t it; \
+    mag_iter_init(&it, &r->meta.coords, NULL, 0); \
     for (mag_i64_t i=0; i < numel; ++i) { \
-      mag_i64_t off = mag_coords_iter_to_offset(&it, i); \
-      mag_bnd_chk(br+off, r->storage->base, r->storage->size); \
-      br[off] = CVT((mag_i64_t)i); \
+      mag_i64_t off[MAG_ITER_MAX_OPS]; \
+      mag_iter_offsets(&it, 1, i, off); \
+      mag_bnd_chk(br+off[0], r->storage->base, r->storage->size); \
+      br[off[0]] = CVT((mag_i64_t)i); \
     } \
     for (mag_i64_t i=0; i < numel-1; ++i) { \
       mag_i64_t j = i+(mag_i64_t)(mag_philox4x32_next_uint64(prng)%(mag_u64_t)(numel-i)); \
-      mag_i64_t off_i = mag_coords_iter_to_offset(&it, i); \
-      mag_i64_t off_j = mag_coords_iter_to_offset(&it, j); \
-      mag_bnd_chk(br+off_i, r->storage->base, r->storage->size); \
-      mag_bnd_chk(br+off_j, r->storage->base, r->storage->size); \
-      mag_T(TF) tmp = br[off_i]; \
-      br[off_i] = br[off_j]; \
-      br[off_j] = tmp; \
+      mag_i64_t off_i[MAG_ITER_MAX_OPS], off_j[MAG_ITER_MAX_OPS]; \
+      mag_iter_offsets(&it, 1, i, off_i); \
+      mag_iter_offsets(&it, 1, j, off_j); \
+      mag_bnd_chk(br+off_i[0], r->storage->base, r->storage->size); \
+      mag_bnd_chk(br+off_j[0], r->storage->base, r->storage->size); \
+      mag_T(TF) tmp = br[off_i[0]]; \
+      br[off_i[0]] = br[off_j[0]]; \
+      br[off_j[0]] = tmp; \
     } \
     return MAG_OK; \
   }

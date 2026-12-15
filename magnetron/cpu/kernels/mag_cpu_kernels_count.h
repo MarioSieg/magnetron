@@ -161,8 +161,7 @@ MAG_DTYPES_FLOAT_CVT(mag_gen_stub_bincount)
       return MAG_OK; \
     } \
     if (ti != 0) return MAG_OK; \
-    mag_coords_iter_t cx; \
-    mag_coords_iter_init(&cx, &x->meta.coords); \
+    const mag_coords_t *cx = &x->meta.coords; \
     const mag_i64_t cap = count_only ? MAG_I64_MAX : r->meta.coords.shape[0]; \
     mag_i64_t idx[MAG_MAX_DIMS] = {0}; \
     mag_i64_t off = 0; \
@@ -177,12 +176,12 @@ MAG_DTYPES_FLOAT_CVT(mag_gen_stub_bincount)
         ++n; \
       } \
       for (mag_i64_t k=rank-1; k >= 0; --k) { \
-        if (++idx[k] < cx.shape[k]) { \
-          off += cx.strides[k]; \
+        if (++idx[k] < cx->shape[k]) { \
+          off += cx->strides[k]; \
           break; \
         } \
         idx[k] = 0; \
-        off -= (cx.shape[k]-1)*cx.strides[k]; \
+        off -= (cx->shape[k]-1)*cx->strides[k]; \
       } \
     } \
     if (count_only) *br = n; \

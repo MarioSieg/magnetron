@@ -45,7 +45,8 @@
 #include "mag_f16.h"
 #include "mag_bf16.h"
 #include "mag_f8e4m3fn.h"
-#include "mag_coords_iter.h"
+#include "mag_coords.h"
+#include "mag_math.h"
 #include "mag_tensor.h"
 #include "mag_backend.h"
 #include "mag_alloc.h"
@@ -667,7 +668,7 @@ typedef struct mag_tensor_format_context_t {
   mag_sstream_t *ss;
   const void *buf;
   mag_dtype_t dtype;
-  const mag_coords_iter_t *iter;
+  const mag_coords_t *iter;     /* Logical shape and strides of the tensor being formatted */
   mag_i64_t idx[MAG_MAX_DIMS];
   mag_i64_t head;
   mag_i64_t tail;
@@ -793,7 +794,7 @@ static bool mag_fmt_lastdim_elem(
 );
 
 static void mag_tensor_fmt_scan_stats(mag_tensor_format_context_t *fmt, mag_i32_t depth) {
-  const mag_coords_iter_t *iter = fmt->iter;
+  const mag_coords_t *iter = fmt->iter;
   mag_i64_t dim = iter->shape[depth];
   mag_i64_t head, tails, total;
   bool use_ellipsis;
@@ -801,13 +802,13 @@ static void mag_tensor_fmt_scan_stats(mag_tensor_format_context_t *fmt, mag_i32_
   for (mag_i64_t k=0; k < total; ++k) {
     if (mag_fmt_visible_is_ellipsis(k, head, use_ellipsis)) continue; /* ellipsis carries no value */
     fmt->idx[depth] = mag_fmt_visible_index(k, dim, head, tails, use_ellipsis);
-    if (depth == iter->rank - 1) mag_fmt_scan_value(fmt, mag_coords_iter_offset_at(iter, fmt->idx));
+    if (depth == iter->rank - 1) mag_fmt_scan_value(fmt, mag_coords_offset(iter, fmt->idx));
     else mag_tensor_fmt_scan_stats(fmt, depth + 1);
   }
 }
 
 static void mag_tensor_fmt_scan_width(mag_tensor_format_context_t *fmt, mag_i32_t depth) {
-  const mag_coords_iter_t *iter = fmt->iter;
+  const mag_coords_t *iter = fmt->iter;
   mag_i64_t dim = iter->shape[depth];
   mag_i64_t head, tails, total;
   bool use_ellipsis;
@@ -841,7 +842,7 @@ static bool mag_fmt_lastdim_elem(
   bool *out_ellipsis,
   size_t *out_elen
 ) {
-  const mag_coords_iter_t *iter = fmt->iter;
+  const mag_coords_t *iter = fmt->iter;
   bool ellipsis = mag_fmt_visible_is_ellipsis(k, heads, use_ellipsis);
   *out_ellipsis = ellipsis;
   if (ellipsis) {
@@ -849,7 +850,7 @@ static bool mag_fmt_lastdim_elem(
     return true;
   }
   fmt->idx[depth] = mag_fmt_visible_index(k, dim_size, heads, tails, use_ellipsis);
-  mag_i64_t off = mag_coords_iter_offset_at(iter, fmt->idx);
+  mag_i64_t off = mag_coords_offset(iter, fmt->idx);
   char *e = mag_fmt_tensor_scalar(fmt, tmp, off);
   if (mag_unlikely(!e)) return false;
   ptrdiff_t len = e-*tmp;
@@ -862,10 +863,10 @@ static bool mag_fmt_lastdim_elem(
 }
 
 static void mag_tensor_fmt_recursive(mag_tensor_format_context_t *fmt, mag_i32_t depth) {
-  const mag_coords_iter_t *iter = fmt->iter;
+  const mag_coords_t *iter = fmt->iter;
   char tmp[MAG_FMT_BUF_MAX];
   if (depth == iter->rank) { /* scalar leaf */
-    mag_i64_t off = mag_coords_iter_offset_at(iter, fmt->idx);
+    mag_i64_t off = mag_coords_offset(iter, fmt->idx);
     char *e = mag_fmt_tensor_scalar(fmt, &tmp, off);
     if (mag_unlikely(!e)) return;
     ptrdiff_t len = e - tmp;
@@ -943,8 +944,7 @@ const char *mag_tensor_to_string(mag_tensor_t *tensor, mag_i64_t head, mag_i64_t
   const char *prefix = "Tensor(";
   size_t pad = strlen(prefix);
   mag_sstream_append(&ss, prefix);
-  mag_coords_iter_t iter;
-  mag_coords_iter_init(&iter, &host->meta.coords);
+  const mag_coords_t iter = host->meta.coords;
   mag_tensor_format_context_t fmt = {
     .ss = &ss,
     .buf = (const void *)mag_tensor_data_ptr(host),
@@ -963,7 +963,7 @@ const char *mag_tensor_to_string(mag_tensor_t *tensor, mag_i64_t head, mag_i64_t
   if (fmt.state & MAG_FMT_STATE_FLT) {
     memset(fmt.idx, 0, sizeof(fmt.idx));
     if (iter.rank > 0) mag_tensor_fmt_scan_stats(&fmt, 0);
-    else mag_fmt_scan_value(&fmt, mag_coords_iter_offset_at(&iter, fmt.idx));
+    else mag_fmt_scan_value(&fmt, mag_coords_offset(&iter, fmt.idx));
     if (fmt.state & MAG_FMT_STATE_ALL_INT) {
       fmt.state|=MAG_FMT_STATE_INT_MODE;
     } else if (fmt.max_abs >= 1.0e8 || (fmt.min_abs > 0.0 && (fmt.max_abs/fmt.min_abs > 1.0e3 || fmt.min_abs < 1.0e-4))) {

@@ -18,7 +18,7 @@
 #include <core/mag_bf16.h>
 #include <core/mag_f8e4m3fn.h>
 #include <core/mag_coords.h>
-#include <core/mag_coords_iter.h>
+#include <core/mag_iter.h>
 #include <core/mag_context.h>
 #include <core/mag_cpuid.h>
 #include <core/mag_f16.h>

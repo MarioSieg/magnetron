@@ -117,6 +117,13 @@ void mag_fmt_shape(char (*buf)[MAG_FMT_DIM_BUF_SIZE], const mag_i64_t (*dims)[MA
   *p = '\0';
 }
 
+mag_i64_t mag_coords_offset(const mag_coords_t *co, const mag_i64_t *idx) {
+  mag_i64_t o=0;
+  for (mag_i64_t k=0; k < co->rank; ++k)
+    o += idx[k]*co->strides[k];
+  return o;
+}
+
 mag_status_t mag_solve_view_strides(
   mag_error_t *err,
   mag_i64_t (*out_new_strides)[MAG_MAX_DIMS],

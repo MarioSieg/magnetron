@@ -20,7 +20,7 @@ namespace mag {
     mag_i32_t n,
     T *__restrict__ r,
     T v,
-    [[maybe_unused]] mag_coords_iter_t rc
+    [[maybe_unused]] const __grid_constant__ mag_iter_t rit
   ) {
     mag_i32_t ti = blockIdx.x*blockDim.x + threadIdx.x;
     if constexpr (C) {
@@ -29,7 +29,7 @@ namespace mag {
     } else {
       mag_i64_t step = blockDim.x*gridDim.x;
       for (; ti < n; ti += step) {
-        mag_i32_t ri = mag_coords_iter_to_offset(&rc, ti);
+        mag_i32_t ri = iter_offset<mag_i32_t>(rit, ti);
         r[ri] = v;
       }
     }
@@ -42,17 +42,14 @@ namespace mag {
     const T *__restrict__ x,
     const mag_u8_t *__restrict__ m,
     T v,
-    mag_coords_iter_t rc,
-    mag_coords_iter_t xc,
-    mag_coords_iter_t mc
+    const __grid_constant__ mag_iter_t it
   ) {
     mag_i32_t ti = blockIdx.x*blockDim.x + threadIdx.x;
     mag_i32_t step = blockDim.x*gridDim.x;
     for (; ti < n; ti += step) {
-      mag_i32_t ri = C ? ti : mag_coords_iter_to_offset(&rc, ti);
-      mag_i32_t xi = C ? ti : mag_coords_iter_broadcast(&rc, &xc, ti);
-      mag_i32_t mi = mag_coords_iter_broadcast(&rc, &mc, ti);
-      r[ri] = m[mi] ? v : x[xi];
+      mag_i32_t off[3] = {ti, ti, ti};
+      if constexpr (!C) iter_offsets<mag_i32_t>(it, 3, ti, off);
+      r[off[0]] = m[off[2]] ? v : x[off[1]];
     }
   }
 
@@ -67,24 +64,17 @@ namespace mag {
       const mag_tensor_t *xt = cmd.in[0];
       const auto *px = reinterpret_cast<const T *>(mag_tensor_data_ptr(xt));
       const auto *pm = reinterpret_cast<const mag_u8_t *>(mag_tensor_data_ptr(mask));
-      mag_coords_iter_t mc;
-      mag_coords_iter_init(&mc, &mask->meta.coords);
-      mag_coords_iter_t xc;
-      mag_coords_iter_init(&xc, &xt->meta.coords);
-      mag_coords_iter_t rc;
-      mag_coords_iter_init(&rc, &r->meta.coords);
-      if (cont && mag_tensor_is_contiguous(xt)) {
-        masked_fill_kernel<T, true><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, pr, px, pm, v, rc, xc, mc);
+      mag_iter_t it = make_iter_unordered(r, {xt, mask});
+      if (mag_iter_is_contiguous(&it)) {
+        masked_fill_kernel<T, true><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, pr, px, pm, v, it);
       } else {
-        masked_fill_kernel<T, false><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, pr, px, pm, v, rc, xc, mc);
+        masked_fill_kernel<T, false><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, pr, px, pm, v, it);
       }
     } else {
       if (cont) {
         fill_kernel<T, true><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, pr, v, {});
       } else {
-        mag_coords_iter_t rc;
-        mag_coords_iter_init(&rc, &r->meta.coords);
-        fill_kernel<T, false><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, pr, v, rc);
+        fill_kernel<T, false><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, pr, v, make_iter_unordered(r));
       }
     }
   }
@@ -97,7 +87,7 @@ namespace mag {
     T p1,
     mag_u64_t seed,
     mag_u64_t subseq,
-    [[maybe_unused]] mag_coords_iter_t rc
+    [[maybe_unused]] const __grid_constant__ mag_iter_t rit
   ) {
     mag_i32_t ti = blockIdx.x*blockDim.x + threadIdx.x;
     mag_i32_t step = blockDim.x*gridDim.x;
@@ -119,7 +109,7 @@ namespace mag {
       } else {
         #pragma unroll
         for (mag_i32_t k=0; k < mk; ++k) {
-          mag_i32_t ri = mag_coords_iter_to_offset(&rc, base+k);
+          mag_i32_t ri = iter_offset<mag_i32_t>(rit, base+k);
           r[ri] = static_cast<T>(rr.v[k]);
         }
       }
@@ -167,7 +157,7 @@ namespace mag {
     T max,
     mag_u64_t seed,
     mag_u64_t subseq,
-    [[maybe_unused]] mag_coords_iter_t rc
+    [[maybe_unused]] const __grid_constant__ mag_iter_t rit
   ) {
     mag_i32_t ti = blockIdx.x * blockDim.x + threadIdx.x;
     mag_i32_t step = blockDim.x * gridDim.x;
@@ -178,7 +168,7 @@ namespace mag {
         r[ti] = mag_cuda_vrand_uniform_one<T, UT>(&stream, min, max);
     } else {
       for (; ti < n; ti += step) {
-        mag_i32_t ri = mag_coords_iter_to_offset(&rc, ti);
+        mag_i32_t ri = iter_offset<mag_i32_t>(rit, ti);
         r[ri] = mag_cuda_vrand_uniform_one<T, UT>(&stream, min, max);
       }
     }
@@ -196,9 +186,7 @@ namespace mag {
     if (mag_tensor_is_contiguous(r)) {
       fill_random_uniform_int_kernel<T, UT, true><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, o, min, max, seed, subseq, {});
     } else {
-      mag_coords_iter_t rc;
-      mag_coords_iter_init(&rc, &r->meta.coords);
-      fill_random_uniform_int_kernel<T, UT, false><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, o, min, max, seed, subseq, rc);
+      fill_random_uniform_int_kernel<T, UT, false><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, o, min, max, seed, subseq, make_iter(r));
     }
   }
 
@@ -214,9 +202,7 @@ namespace mag {
     if (mag_tensor_is_contiguous(r)) {
       fill_random_kernel<T, true, NormDist><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, o, p0, p1, seed, subseq, {});
     } else {
-      mag_coords_iter_t rc;
-      mag_coords_iter_init(&rc, &r->meta.coords);
-      fill_random_kernel<T, false, NormDist><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, o, p0, p1, seed, subseq, rc);
+      fill_random_kernel<T, false, NormDist><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, o, p0, p1, seed, subseq, make_iter(r));
     }
   }
 
@@ -303,7 +289,7 @@ namespace mag {
     mag_f32_t p,
     mag_u64_t seed,
     mag_u64_t subseq,
-    mag_coords_iter_t rc
+    const __grid_constant__ mag_iter_t rit
   ) {
     mag_i32_t ti = blockIdx.x*blockDim.x + threadIdx.x;
     mag_i32_t step = blockDim.x*gridDim.x;
@@ -312,7 +298,7 @@ namespace mag {
       mag_philox4x32_stream_seed(&stream, seed, subseq + static_cast<mag_u64_t>(ti));
       mag_f32_t u = mag_philox4x32_next_float32(&stream);
       mag_u8_t v = !!(u<p);
-      mag_i32_t ri = C ? ti : mag_coords_iter_to_offset(&rc, ti);
+      mag_i32_t ri = C ? ti : iter_offset<mag_i32_t>(rit, ti);
       r[ri] = v;
     }
   }
@@ -330,9 +316,7 @@ namespace mag {
     if (mag_tensor_is_contiguous(r)) {
       bernoulli_kernel<true><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, o, p, seed, subseq, {});
     } else {
-      mag_coords_iter_t rc;
-      mag_coords_iter_init(&rc, &r->meta.coords);
-      bernoulli_kernel<false><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, o, p, seed, subseq, rc);
+      bernoulli_kernel<false><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, o, p, seed, subseq, make_iter(r));
     }
     return MAG_OK;
   }
@@ -343,19 +327,19 @@ namespace mag {
     T *__restrict__ o,
     mag_u64_t seed,
     mag_u64_t subseq,
-    mag_coords_iter_t rc
+    const __grid_constant__ mag_iter_t rit
   ) {
     if (blockIdx.x != 0 || threadIdx.x != 0) return;
     mag_philox4x32_stream_t stream;
     mag_philox4x32_stream_seed(&stream, seed, subseq);
     for (mag_i32_t i=0; i < n; ++i) {
-      mag_i32_t ri = C ? i : mag_coords_iter_to_offset(&rc, i);
+      mag_i32_t ri = C ? i : iter_offset<mag_i32_t>(rit, i);
       o[ri] = static_cast<T>(i);
     }
     for (mag_i32_t i=0; i < n-1; ++i) {
       mag_i32_t j = i + static_cast<mag_i32_t>(mag_philox4x32_next_uint64(&stream) % static_cast<mag_u64_t>(n - i));
-      mag_i32_t off_i = C ? i : mag_coords_iter_to_offset(&rc, i);
-      mag_i32_t off_j = C ? j : mag_coords_iter_to_offset(&rc, j);
+      mag_i32_t off_i = C ? i : iter_offset<mag_i32_t>(rit, i);
+      mag_i32_t off_j = C ? j : iter_offset<mag_i32_t>(rit, j);
       T tmp = o[off_i];
       o[off_i] = o[off_j];
       o[off_j] = tmp;
@@ -371,9 +355,7 @@ namespace mag {
     if (mag_tensor_is_contiguous(r)) {
       rand_perm_kernel<T, true><<<1, 1, 0, stream>>>(n, po, seed, subseq, {});
     } else {
-      mag_coords_iter_t rc;
-      mag_coords_iter_init(&rc, &r->meta.coords);
-      rand_perm_kernel<T, false><<<1, 1, 0, stream>>>(n, po, seed, subseq, rc);
+      rand_perm_kernel<T, false><<<1, 1, 0, stream>>>(n, po, seed, subseq, make_iter(r));
     }
   }
 
@@ -399,13 +381,13 @@ namespace mag {
     T *__restrict__ r,
     PT start,
     PT step,
-    [[maybe_unused]] mag_coords_iter_t rc
+    [[maybe_unused]] const __grid_constant__ mag_iter_t rit
   ) {
     mag_i32_t ti = blockIdx.x*blockDim.x + threadIdx.x;
     mag_i32_t istep = blockDim.x*gridDim.x;
     for (; ti < n; ti += istep) {
       AT v = static_cast<AT>(start) + static_cast<AT>(ti)*static_cast<AT>(step);
-      mag_i32_t ri = C ? ti : mag_coords_iter_to_offset(&rc, ti);
+      mag_i32_t ri = C ? ti : iter_offset<mag_i32_t>(rit, ti);
       r[ri] = static_cast<T>(v);
     }
   }
@@ -420,9 +402,7 @@ namespace mag {
     if (mag_tensor_is_contiguous(r)) {
       arange_kernel<T, PT, AT, true><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, pr, start, step, {});
     } else {
-      mag_coords_iter_t rc;
-      mag_coords_iter_init(&rc, &r->meta.coords);
-      arange_kernel<T, PT, AT, false><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, pr, start, step, rc);
+      arange_kernel<T, PT, AT, false><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(n, pr, start, step, make_iter(r));
     }
   }
 
@@ -453,14 +433,14 @@ namespace mag {
     T *pr,
     T one,
     T zero,
-    [[maybe_unused]] mag_coords_iter_t rc
+    [[maybe_unused]] const __grid_constant__ mag_iter_t rit
   ) {
     mag_i32_t ti = blockIdx.x*blockDim.x + threadIdx.x;
     mag_i32_t step = blockDim.x*gridDim.x;
     for (; ti < total; ti += step) {
       mag_i32_t row = ti / cols;
       mag_i32_t col = ti - row*cols;
-      mag_i32_t ri = C ? ti : mag_coords_iter_to_offset(&rc, ti);
+      mag_i32_t ri = C ? ti : iter_offset<mag_i32_t>(rit, ti);
       pr[ri] = row == col ? one : zero;
     }
   }
@@ -477,9 +457,7 @@ namespace mag {
     if (mag_tensor_is_contiguous(r)) {
       eye_kernel<T, true><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(numel, cols, pr, one, zero, {});
     } else {
-      mag_coords_iter_t rc;
-      mag_coords_iter_init(&rc, &r->meta.coords);
-      eye_kernel<T, false><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(numel, cols, pr, one, zero, {});
+      eye_kernel<T, false><<<blocks, FILL_BLOCK_SIZE, 0, stream>>>(numel, cols, pr, one, zero, make_iter(r));
     }
   }
 

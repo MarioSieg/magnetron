@@ -9,175 +9,37 @@
 ** +---------------------------------------------------------------------+
 */
 
-#include "../mag_cpu_vectorize_plan.h"
+#include "../mag_cpu_dense_iter.h"
 
-#define mag_un_run_walk(T, ...) \
-    mag_unary_vectorization_plan_t plan; \
-    if (mag_unary_vectorization_plan_init(&plan, r, x)) { \
-      for (mag_i64_t i=ra; i < rb; ) { \
-        mag_i64_t o = i/plan.inner; \
-        mag_i64_t j = i - o*plan.inner; \
-        mag_i64_t run = mag_vmin(plan.inner-j, rb-i); \
-        mag_i64_t rbo, xbo; \
-        mag_unary_vectorization_plan_step(&plan, o, &rbo, &xbo); \
-        const T *px = bx + xbo + ((plan.flags&MAG_VAX_CX) ? 0 : j); \
-        T *pr = br + rbo + j; \
-        __VA_ARGS__ \
-        i += run; \
-      } \
-      return MAG_OK; \
-    }
-
-#define mag_un_strided_walk(T, ...) \
-    { \
-      mag_strided_plan_t sp_; \
-      if (mag_strided_plan_init(&sp_, r, (const mag_tensor_t *const[1]){x}, 1)) { \
-        T sbuf_[MAG_STRIDED_BUF]; \
-        mag_i64_t s0_ = sp_.step[0]; \
-        for (mag_i64_t i=ra; i < rb; ) { \
-          mag_i64_t o = i/sp_.inner; \
-          mag_i64_t j = i - o*sp_.inner; \
-          mag_i64_t run = mag_vmin(sp_.inner-j, rb-i); \
-          mag_i64_t rbo, ib_[3]; \
-          mag_strided_plan_step(&sp_, o, &rbo, ib_); \
-          const T *sx_ = bx + ib_[0] + j*s0_; \
-          T *pr0_ = br + rbo + j; \
-          for (mag_i64_t c=0; c < run; c += MAG_STRIDED_BUF) { \
-            mag_i64_t n = mag_vmin((mag_i64_t)MAG_STRIDED_BUF, run-c); \
-            T *pr = pr0_ + c; \
-            const T *sxc_ = sx_ + c*s0_; \
-            __VA_ARGS__ \
-          } \
-          i += run; \
-        } \
-        return MAG_OK; \
-      } \
-    }
-
-#define mag_un_exec_impl_copy(T) \
-    mag_un_run_walk(T, \
-      if (plan.flags&MAG_VAX_CX) { T v = *px; for (mag_i64_t t=0; t < run; ++t) pr[t] = v; } \
-      else memcpy(pr, px, (size_t)run*sizeof(T)); \
-    ) \
-    mag_un_strided_walk(T, (void)sbuf_; mag_strided_gather(T, pr, sxc_, s0_, n);)
-
-#define mag_un_exec_impl(T, F) \
-    mag_un_run_walk(T, \
-      if (plan.flags&MAG_VAX_CX) { T v = F(*px); for (mag_i64_t t=0; t < run; ++t) pr[t] = v; } \
-      else for (mag_i64_t t=0; t < run; ++t) pr[t] = F(px[t]); \
-    ) \
-    mag_un_strided_walk(T, mag_strided_gather(T, sbuf_, sxc_, s0_, n); for (mag_i64_t t=0; t < n; ++t) pr[t] = F(sbuf_[t]);)
-
-#define mag_un_exec_impl_simd(T, LOAD, STORE, VF, F) \
-    mag_un_run_walk(T, \
-      if (plan.flags&MAG_VAX_CX) { T v = F(*px); for (mag_i64_t t=0; t < run; ++t) pr[t] = v; } \
-      else { \
-        mag_i64_t t = 0; \
-        for (; t+MAG_VF32_LANES <= run; t += MAG_VF32_LANES) STORE(pr+t, VF(LOAD(px+t))); \
-        if (t < run) STORE##_tail(pr+t, VF(LOAD##_tail(px+t, run-t)), run-t); \
-      } \
-    ) \
-    mag_un_strided_walk(T, \
-      mag_strided_gather(T, sbuf_, sxc_, s0_, n); \
-      mag_i64_t t = 0; \
-      for (; t+MAG_VF32_LANES <= n; t += MAG_VF32_LANES) STORE(pr+t, VF(LOAD(sbuf_+t))); \
-      if (t < n) STORE##_tail(pr+t, VF(LOAD##_tail(sbuf_+t, n-t)), n-t); \
-    )
-
-
-#define MAG_UN_TILE 32
-
-#define mag_tile_gather(T, dst, base, sA, sB, an, bn, TILE) \
-    if ((sA) == 1 || (sB) != 1) { for (mag_i64_t tb=0; tb < (bn); ++tb) { const T *c = (base) + tb*(sB); for (mag_i64_t ta=0; ta < (an); ++ta) (dst)[tb*(TILE)+ta] = c[ta*(sA)]; } } \
-    else { for (mag_i64_t ta=0; ta < (an); ++ta) { const T *c = (base) + ta*(sA); for (mag_i64_t tb=0; tb < (bn); ++tb) (dst)[tb*(TILE)+ta] = c[tb]; } }
-
-#define mag_tile_scatter(RT, src, base, sA, sB, an, bn, TILE) \
-    if ((sA) == 1 || (sB) != 1) { for (mag_i64_t tb=0; tb < (bn); ++tb) { RT *o = (base) + tb*(sB); const RT *c = (src) + tb*(TILE); for (mag_i64_t ta=0; ta < (an); ++ta) o[ta*(sA)] = c[ta]; } } \
-    else { for (mag_i64_t ta=0; ta < (an); ++ta) { RT *o = (base) + ta*(sA); for (mag_i64_t tb=0; tb < (bn); ++tb) o[tb] = (src)[tb*(TILE)+ta]; } }
-
-#define mag_un_tiled_impl(T, ...) \
-    if (r->meta.coords.rank >= 2 && x->meta.coords.rank <= r->meta.coords.rank) { \
-      mag_i64_t rank = r->meta.coords.rank; \
-      mag_i64_t dx = rank - x->meta.coords.rank; \
-      const mag_i64_t *rs = r->meta.coords.shape; \
-      mag_i64_t rt[MAG_MAX_DIMS], xt[MAG_MAX_DIMS]; \
-      bool ok = true; \
-      for (mag_i64_t d=0; d < rank; ++d) { \
-        mag_i64_t xsd = d < dx ? 1 : x->meta.coords.shape[d-dx]; \
-        rt[d] = rs[d] == 1 ? 0 : r->meta.coords.strides[d]; \
-        xt[d] = d < dx || xsd == 1 ? 0 : x->meta.coords.strides[d-dx]; \
-        if (xsd != 1 && xsd != rs[d]) ok = false; \
-      } \
-      mag_tile_plan_t tp; \
-      if (ok && mag_tile_plan_init(&tp, r, rt, xt, NULL, MAG_UN_TILE)) { \
-        T tile[MAG_UN_TILE*MAG_UN_TILE]; \
-        mag_i64_t org[MAG_MAX_DIMS]; \
-        for (mag_i64_t tile_i=0; tile_i < tp.ntiles; ++tile_i) { \
-          mag_tile_plan_origin(&tp, tile_i, org); \
-          mag_i64_t first = 0, ro = 0, xo = 0; \
-          for (mag_i64_t k=0; k < rank; ++k) { first += org[k]*tp.cstr[k]; ro += org[k]*rt[k]; xo += org[k]*xt[k]; } \
-          if (first >= rb) break; \
-          if (first < ra) continue; \
-          mag_i64_t an = mag_vmin(MAG_UN_TILE, rs[tp.a]-org[tp.a]), bn = mag_vmin(MAG_UN_TILE, rs[tp.b]-org[tp.b]); \
-          mag_tile_gather(T, tile, bx + xo, xt[tp.a], xt[tp.b], an, bn, MAG_UN_TILE) \
-          __VA_ARGS__ \
-          mag_tile_scatter(T, tile, br + ro, rt[tp.a], rt[tp.b], an, bn, MAG_UN_TILE) \
-        } \
-        return MAG_OK; \
-      } \
-    }
-
-#define mag_un_tiled(T, F) \
-    mag_un_tiled_impl(T, \
-      for (mag_i64_t tb=0; tb < bn; ++tb) { T *tr = tile + tb*MAG_UN_TILE; for (mag_i64_t ta=0; ta < an; ++ta) tr[ta] = F(tr[ta]); } \
-    )
-#define mag_un_tiled_simd(T, ld, st, VF, F) \
-    mag_un_tiled_impl(T, \
-      for (mag_i64_t tb=0; tb < bn; ++tb) { \
-        T *tr = tile + tb*MAG_UN_TILE; \
-        mag_i64_t ta = 0; \
-        for (; ta+MAG_VF32_LANES <= an; ta += MAG_VF32_LANES) st(tr+ta, VF(ld(tr+ta))); \
-        if (ta < an) st##_tail(tr+ta, VF(ld##_tail(tr+ta, an-ta)), an-ta); \
-      } \
-    )
+#define mag_unary_vmap(TF, VF, pr, px, n) { \
+    mag_i64_t t_ = 0; \
+    for (; t_+2*MAG_VF32_LANES <= (n); t_ += 2*MAG_VF32_LANES) { \
+      mag_vf32_t v0_ = VF(mag_vf32_loadu_##TF((px)+t_)); \
+      mag_vf32_t v1_ = VF(mag_vf32_loadu_##TF((px)+t_+MAG_VF32_LANES)); \
+      mag_vf32_storeu_##TF((pr)+t_, v0_); \
+      mag_vf32_storeu_##TF((pr)+t_+MAG_VF32_LANES, v1_); \
+    } \
+    for (; t_+MAG_VF32_LANES <= (n); t_ += MAG_VF32_LANES) mag_vf32_storeu_##TF((pr)+t_, VF(mag_vf32_loadu_##TF((px)+t_))); \
+    if (t_ < (n)) mag_vf32_storeu_##TF##_tail((pr)+t_, VF(mag_vf32_loadu_##TF##_tail((px)+t_, (n)-t_)), (n)-t_); \
+  }
 
 #define mag_gen_stub_clone(TF) \
   static MAG_HOTPROC mag_status_t mag_clone_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
-    (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
     const mag_tensor_t *x = payload->cmd->in[0]; \
-    mag_T(TF) *br = (mag_T(TF) *)mag_tensor_data_ptr_mut(r); \
-    const mag_T(TF) *bx = (const mag_T(TF) *)mag_tensor_data_ptr(x); \
-    mag_i64_t total = r->meta.numel; \
-    mag_i64_t tc = payload->thread_num; \
-    mag_i64_t ti = payload->thread_idx; \
-    mag_i64_t chunk = (total+tc-1)/tc; \
-    mag_i64_t ra = ti*chunk; \
-    mag_i64_t rb = mag_vmin(ra+chunk, total); \
-    if (mag_unlikely(rb <= ra)) return MAG_OK; \
-    if (mag_all_shapes_equal_and_contig((const mag_tensor_t *[2]){r, x}, 2)) { \
-      memcpy(br+ra, bx+ra, (rb-ra)*sizeof(mag_T(TF))); \
-      return MAG_OK; \
-    } \
-    mag_un_exec_impl_copy(mag_T(TF)) \
-    mag_un_tiled_impl(mag_T(TF), ;) \
-    mag_coords_iter_t cr, cx; \
-    mag_coords_iter_init(&cr, &r->meta.coords); \
-    mag_coords_iter_init(&cx, &x->meta.coords); \
-    for (mag_i64_t i=ra; i < rb; ++i) { \
-      mag_i64_t ri, xi; \
-      mag_coords_iter_offset2(&cr, &cx, i, &ri, &xi); \
-      mag_bnd_chk(bx+xi, x->storage->base, x->storage->size); \
-      mag_bnd_chk(br+ri, r->storage->base, r->storage->size); \
-      br[ri] = bx[xi]; \
-    } \
+    mag_i64_t ra, rb; \
+    if (!mag_cpu_thread_range(payload, r->meta.numel, &ra, &rb)) return MAG_OK; \
+    mag_dense_iter_t di; \
+    mag_status_t stat = mag_dense_iter_init(err, &di, "clone", r, &x, 1, MAG_DENSE_ITER_AUTO, ra, rb); \
+    if (mag_unlikely(stat != MAG_OK)) return stat; \
+    while (mag_dense_iter_next(&di)) \
+      if (di.ptr[0] != di.ptr[1]) memcpy(di.ptr[0], di.ptr[1], (size_t)di.n*sizeof(mag_T(TF))); \
     return MAG_OK; \
   }
 
 MAG_DTYPES_NUMERIC(mag_gen_stub_clone)
 
 #undef mag_gen_stub_clone
-
 
 #define mag_unary_libm_ops(X) \
   X(log, log, mag_vf32_log) \
@@ -267,78 +129,38 @@ static MAG_AINLINE mag_f8e4m3fn_t mag_fn_neg_f8e4m3fn(mag_f8e4m3fn_t x) { x.bits
 #define mag_ivdep_f16
 #define mag_ivdep_bf16
 #define mag_ivdep_f8e4m3fn
+
 #define mag_gen_unary_scalar(TF, name, suffix) \
   static mag_status_t MAG_HOTPROC mag_##name##_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
-    (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
     const mag_tensor_t *x = payload->cmd->in[0]; \
-    mag_T(TF) *br = (mag_T(TF) *)mag_tensor_data_ptr_mut(r); \
-    const mag_T(TF) *bx = (const mag_T(TF) *)mag_tensor_data_ptr(x); \
-    mag_i64_t total = r->meta.numel; \
-    mag_i64_t tc = payload->thread_num; \
-    mag_i64_t ti = payload->thread_idx; \
-    mag_i64_t chunk = (total+tc-1)/tc; \
-    mag_i64_t ra = ti*chunk; \
-    mag_i64_t rb = mag_vmin(ra+chunk, total); \
-    if (mag_unlikely(rb <= ra)) return MAG_OK; \
-    if (mag_all_shapes_equal_and_contig((const mag_tensor_t *[2]){r, x}, 2)) { \
-      mag_ivdep_##suffix for (mag_i64_t i=ra; i < rb; ++i) \
-        br[i] = mag_fn_##name##_##suffix(bx[i]); \
-      return MAG_OK; \
-    } \
-    mag_un_exec_impl(mag_T(TF), mag_fn_##name##_##suffix) \
-    mag_un_tiled(mag_T(TF), mag_fn_##name##_##suffix) \
-    mag_coords_iter_t cr, cx; \
-    mag_coords_iter_init(&cr, &r->meta.coords); \
-    mag_coords_iter_init(&cx, &x->meta.coords); \
-    for (mag_i64_t i=ra; i < rb; ++i) { \
-      mag_i64_t ri, xi; \
-      mag_coords_iter_offset2(&cr, &cx, i, &ri, &xi); \
-      br[ri] = mag_fn_##name##_##suffix(bx[xi]); \
+    mag_i64_t ra, rb; \
+    if (!mag_cpu_thread_range(payload, r->meta.numel, &ra, &rb)) return MAG_OK; \
+    mag_dense_iter_t di; \
+    mag_status_t stat = mag_dense_iter_init(err, &di, #name, r, &x, 1, MAG_DENSE_ITER_AUTO, ra, rb); \
+    if (mag_unlikely(stat != MAG_OK)) return stat; \
+    while (mag_dense_iter_next(&di)) { \
+      mag_T(TF) *pr = (mag_T(TF) *)di.ptr[0]; \
+      const mag_T(TF) *px = (const mag_T(TF) *)di.ptr[1]; \
+      mag_ivdep_##suffix for (mag_i64_t t=0; t < di.n; ++t) \
+        pr[t] = mag_fn_##name##_##suffix(px[t]); \
     } \
     return MAG_OK; \
   }
 
 #define mag_gen_unary_simd(TF, name, VF) \
   static mag_status_t MAG_HOTPROC mag_##name##_##TF(mag_error_t *err, const mag_kernel_payload_t *payload) { \
-    (void)err; \
     mag_tensor_t *r = payload->cmd->out[0]; \
     const mag_tensor_t *x = payload->cmd->in[0]; \
-    mag_T(TF) *br = (mag_T(TF) *)mag_tensor_data_ptr_mut(r); \
-    const mag_T(TF) *bx = (const mag_T(TF) *)mag_tensor_data_ptr(x); \
-    mag_i64_t total = r->meta.numel; \
-    mag_i64_t tc = payload->thread_num; \
-    mag_i64_t ti = payload->thread_idx; \
-    mag_i64_t chunk = (total+tc-1)/tc; \
-    mag_i64_t ra = ti*chunk; \
-    mag_i64_t rb = mag_vmin(ra+chunk, total); \
-    if (mag_unlikely(rb <= ra)) return MAG_OK; \
-    if (mag_all_shapes_equal_and_contig((const mag_tensor_t *[2]){r, x}, 2)) { \
-      mag_i64_t i = ra; \
-      for (; i+2*MAG_VF32_LANES <= rb; i += 2*MAG_VF32_LANES) { \
-        mag_vf32_t v0 = mag_vf32_loadu_##TF(bx+i), v1 = mag_vf32_loadu_##TF(bx+i+MAG_VF32_LANES); \
-        v0 = VF(v0); \
-        v1 = VF(v1); \
-        mag_vf32_storeu_##TF(br+i, v0); \
-        mag_vf32_storeu_##TF(br+i+MAG_VF32_LANES, v1); \
-      } \
-      for (; i+MAG_VF32_LANES <= rb; i += MAG_VF32_LANES) { \
-        mag_vf32_t v = mag_vf32_loadu_##TF(bx+i); \
-        v = VF(v); \
-        mag_vf32_storeu_##TF(br+i, v); \
-      } \
-      if (i < rb) mag_vf32_storeu_##TF##_tail(br+i, VF(mag_vf32_loadu_##TF##_tail(bx+i, rb-i)), rb-i); \
-      return MAG_OK; \
-    } \
-    mag_un_exec_impl_simd(mag_T(TF), mag_vf32_loadu_##TF, mag_vf32_storeu_##TF, VF, mag_fn_##name##_##TF) \
-    mag_un_tiled_simd(mag_T(TF), mag_vf32_loadu_##TF, mag_vf32_storeu_##TF, VF, mag_fn_##name##_##TF) \
-    mag_coords_iter_t cr, cx; \
-    mag_coords_iter_init(&cr, &r->meta.coords); \
-    mag_coords_iter_init(&cx, &x->meta.coords); \
-    for (mag_i64_t i=ra; i < rb; ++i) { \
-      mag_i64_t ri, xi; \
-      mag_coords_iter_offset2(&cr, &cx, i, &ri, &xi); \
-      br[ri] = mag_fn_##name##_##TF(bx[xi]); \
+    mag_i64_t ra, rb; \
+    if (!mag_cpu_thread_range(payload, r->meta.numel, &ra, &rb)) return MAG_OK; \
+    mag_dense_iter_t di; \
+    mag_status_t stat = mag_dense_iter_init(err, &di, #name, r, &x, 1, MAG_DENSE_ITER_AUTO, ra, rb); \
+    if (mag_unlikely(stat != MAG_OK)) return stat; \
+    while (mag_dense_iter_next(&di)) { \
+      mag_T(TF) *pr = (mag_T(TF) *)di.ptr[0]; \
+      const mag_T(TF) *px = (const mag_T(TF) *)di.ptr[1]; \
+      mag_unary_vmap(TF, VF, pr, px, di.n) \
     } \
     return MAG_OK; \
   }
@@ -360,7 +182,7 @@ mag_gen_int_unary(abs)
 mag_gen_int_unary(sgn)
 mag_gen_int_unary(neg)
 mag_gen_int_unary(not)
-mag_gen_unary_scalar(u8, lnot, int) /* logical not on bool */
+mag_gen_unary_scalar(u8, lnot, int)
 mag_gen_int_unary(sqr)
 
 #undef mag_gen_int_unary
@@ -371,17 +193,7 @@ mag_gen_int_unary(sqr)
 #undef mag_unary_custom_ops
 #undef mag_gen_unary_scalar
 #undef mag_gen_unary_simd
-#undef mag_un_run_walk
-#undef mag_un_exec_impl_copy
-#undef mag_un_strided_walk
-#undef mag_un_tiled
-#undef mag_un_tiled_simd
-#undef mag_un_tiled_impl
-#undef mag_tile_gather
-#undef mag_tile_scatter
-#undef MAG_UN_TILE
-#undef mag_un_exec_impl
-#undef mag_un_exec_impl_simd
+#undef mag_unary_vmap
 #undef mag_fn_abs_int
 #undef mag_fn_sgn_int
 #undef mag_fn_neg_int

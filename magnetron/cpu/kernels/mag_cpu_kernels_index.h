@@ -96,10 +96,13 @@ MAG_DTYPES_NUMERIC(mag_gen_stub_gather)
     if (mag_unlikely(!row_size)) { \
       mag_i64_t ichunk = (n_idx + tc - 1)/tc; \
       mag_i64_t ia = ti*ichunk, ib = mag_vmin(ia + ichunk, n_idx); \
-      mag_coords_iter_t ci; \
-      mag_coords_iter_init(&ci, &indices->meta.coords); \
-      for (mag_i64_t i=ia; i < ib; ++i) { \
-        mag_i64_t g = bi[mag_coords_iter_to_offset(&ci, i)]; \
+      mag_iter_t it; \
+      mag_iter_init(&it, &indices->meta.coords, NULL, 0); \
+      mag_i64_t step = mag_iter_inner_step(&it, 0); \
+      mag_iter_rows_t rws; \
+      mag_iter_rows_begin(&it, &rws, ia, ib); \
+      while (mag_iter_rows_next(&it, &rws)) for (mag_i64_t t=0; t < rws.len; ++t) { \
+        mag_i64_t g = bi[rws.off[0] + t*step]; \
         mag_index_wrap_or_fail("embedding", g, vocab_size); \
       } \
       return MAG_OK; \

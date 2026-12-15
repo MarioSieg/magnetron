@@ -264,9 +264,7 @@ namespace mag {
     typename Op::OutT *r,
     const typename Op::InT *x,
     const typename Op::InT *y,
-    [[maybe_unused]] coords_iter<I> rc,
-    [[maybe_unused]] coords_iter<I> xc,
-    [[maybe_unused]] coords_iter<I> yc
+    [[maybe_unused]] const __grid_constant__ mag_iter_t it
   ) {
     I i = static_cast<I>(blockDim.x)*static_cast<I>(blockIdx.x) + static_cast<I>(threadIdx.x);
     I step = static_cast<I>(blockDim.x)*static_cast<I>(gridDim.x);
@@ -274,8 +272,11 @@ namespace mag {
       for (; i < numel; i += step)
         r[i] = op(x[i], y[i]);
     } else {
-      for (; i < numel; i += step)
-        r[rc(i)] = op(x[rc.broadcast(xc, i)], y[rc.broadcast(yc, i)]);
+      for (; i < numel; i += step) {
+        I off[3];
+        iter_offsets<I>(it, 3, i, off);
+        r[off[0]] = op(x[off[1]], y[off[2]]);
+      }
     }
   }
 
@@ -307,16 +308,15 @@ namespace mag {
     const auto *px = reinterpret_cast<const typename Op::InT *>(mag_tensor_data_ptr(x));
     const auto *py = reinterpret_cast<const typename Op::InT *>(mag_tensor_data_ptr(y));
     if (std::array<const mag_tensor_t *, 3> tensors {r, x, y}; mag_all_shapes_equal_and_contig(tensors.data(), tensors.size())) {
-      binary_op_kernel<Op, mag_i64_t, true><<<blocks, BINARY_BLOCK_SIZE, 0, stream>>>(Op {}, numel, pr, px, py, {}, {}, {});
+      binary_op_kernel<Op, mag_i64_t, true><<<blocks, BINARY_BLOCK_SIZE, 0, stream>>>(Op {}, numel, pr, px, py, {});
     } else if (std::array<const mag_tensor_t *, 2> rx {r, x}; mag_tensor_numel(y) == 1 && mag_all_shapes_equal_and_contig(rx.data(), rx.size())) {
       binary_op_scalar_kernel<Op, mag_i64_t, true><<<blocks, BINARY_BLOCK_SIZE, 0, stream>>>(Op {}, numel, pr, px, py);
     } else if (std::array<const mag_tensor_t *, 2> ry {r, y}; mag_tensor_numel(x) == 1 && mag_all_shapes_equal_and_contig(ry.data(), ry.size())) {
       binary_op_scalar_kernel<Op, mag_i64_t, false><<<blocks, BINARY_BLOCK_SIZE, 0, stream>>>(Op {}, numel, pr, py, px);
+    } else if (mag_iter_t it = make_iter_unordered(r, {x, y}); mag_iter_is_contiguous(&it)) { /* Same permuted layout everywhere. */
+      binary_op_kernel<Op, mag_i64_t, true><<<blocks, BINARY_BLOCK_SIZE, 0, stream>>>(Op {}, numel, pr, px, py, {});
     } else {
-      coords_iter<mag_i64_t> rc {r};
-      coords_iter<mag_i64_t> xc {x};
-      coords_iter<mag_i64_t> yc {y};
-      binary_op_kernel<Op, mag_i64_t, false><<<blocks, BINARY_BLOCK_SIZE, 0, stream>>>(Op {}, numel, pr, px, py, rc, xc, yc);
+      binary_op_kernel<Op, mag_i64_t, false><<<blocks, BINARY_BLOCK_SIZE, 0, stream>>>(Op {}, numel, pr, px, py, it);
     }
   }
 
@@ -413,10 +413,7 @@ namespace mag {
     const T *__restrict__ x,
     const T *__restrict__ lo,
     const T *__restrict__ hi,
-    [[maybe_unused]] coords_iter<I> rc,
-    [[maybe_unused]] coords_iter<I> xc,
-    [[maybe_unused]] coords_iter<I> loc,
-    [[maybe_unused]] coords_iter<I> hic
+    [[maybe_unused]] const __grid_constant__ mag_iter_t it
   ) {
     auto clamp1 = [](T v, T mn, T mx) -> T {
       if constexpr (std::is_integral_v<T>) {
@@ -435,8 +432,11 @@ namespace mag {
       for (; i < numel; i += step)
         r[i] = clamp1(x[i], lo[i], hi[i]);
     } else {
-      for (; i < numel; i += step)
-        r[rc(i)] = clamp1(x[rc.broadcast(xc, i)], lo[rc.broadcast(loc, i)], hi[rc.broadcast(hic, i)]);
+      for (; i < numel; i += step) {
+        I off[4];
+        iter_offsets<I>(it, 4, i, off);
+        r[off[0]] = clamp1(x[off[1]], lo[off[2]], hi[off[3]]);
+      }
     }
   }
 
@@ -449,13 +449,9 @@ namespace mag {
     const auto *plo = reinterpret_cast<const T *>(mag_tensor_data_ptr(lo));
     const auto *phi = reinterpret_cast<const T *>(mag_tensor_data_ptr(hi));
     if (std::array<const mag_tensor_t *, 4> tensors {r, x, lo, hi}; mag_all_shapes_equal_and_contig(tensors.data(), tensors.size())) {
-      clamp_kernel<T, mag_i64_t, true><<<blocks, BINARY_BLOCK_SIZE, 0, stream>>>(numel, pr, px, plo, phi, {}, {}, {}, {});
+      clamp_kernel<T, mag_i64_t, true><<<blocks, BINARY_BLOCK_SIZE, 0, stream>>>(numel, pr, px, plo, phi, {});
     } else {
-      coords_iter<mag_i64_t> rc {r};
-      coords_iter<mag_i64_t> xc {x};
-      coords_iter<mag_i64_t> loc {lo};
-      coords_iter<mag_i64_t> hic {hi};
-      clamp_kernel<T, mag_i64_t, false><<<blocks, BINARY_BLOCK_SIZE, 0, stream>>>(numel, pr, px, plo, phi, rc, xc, loc, hic);
+      clamp_kernel<T, mag_i64_t, false><<<blocks, BINARY_BLOCK_SIZE, 0, stream>>>(numel, pr, px, plo, phi, make_iter_unordered(r, {x, lo, hi}));
     }
   }
 
@@ -547,18 +543,17 @@ namespace mag {
     const T *s,
     const T *e,
     const T *w,
-    coords_iter<I> rc,
-    coords_iter<I> sc,
-    coords_iter<I> ec,
-    coords_iter<I> wc
+    const __grid_constant__ mag_iter_t it
   ) {
     I i = static_cast<I>(blockDim.x)*static_cast<I>(blockIdx.x) + static_cast<I>(threadIdx.x);
     I step = static_cast<I>(blockDim.x)*static_cast<I>(gridDim.x);
     for (; i < numel; i += step) {
-      mag_f32_t fs = static_cast<mag_f32_t>(s[rc.broadcast(sc, i)]);
-      mag_f32_t fe = static_cast<mag_f32_t>(e[rc.broadcast(ec, i)]);
-      mag_f32_t fw = static_cast<mag_f32_t>(w[rc.broadcast(wc, i)]);
-      r[rc(i)] = static_cast<T>(lerp_f32(fs, fe, fw));
+      I off[4];
+      iter_offsets<I>(it, 4, i, off);
+      mag_f32_t fs = static_cast<mag_f32_t>(s[off[1]]);
+      mag_f32_t fe = static_cast<mag_f32_t>(e[off[2]]);
+      mag_f32_t fw = static_cast<mag_f32_t>(w[off[3]]);
+      r[off[0]] = static_cast<T>(lerp_f32(fs, fe, fw));
     }
   }
 
@@ -588,8 +583,7 @@ namespace mag {
     } else {
       auto blocks = static_cast<unsigned>(std::min((numel+BINARY_BLOCK_SIZE-1)/BINARY_BLOCK_SIZE, static_cast<mag_i64_t>(std::numeric_limits<mag_i32_t>::max())));
       lerp_strided_kernel<T, I><<<blocks, BINARY_BLOCK_SIZE, 0, stream>>>(
-        static_cast<I>(numel), pr, ps, pe, pw,
-        coords_iter<I>{r}, coords_iter<I>{s}, coords_iter<I>{e}, coords_iter<I>{w}
+        static_cast<I>(numel), pr, ps, pe, pw, make_iter_unordered(r, {s, e, w})
       );
     }
   }

@@ -30,7 +30,6 @@ mag_gen_sat_cast_f32_integral(i64, -0x1p+63f, 0x1p+63f)
 
 #undef mag_gen_sat_cast_f32_integral
 
-/* scalar element casts F(TDst, x) */
 #define mag_cast_fn_builtin(TDst, x) ((mag_T(TDst))x)
 #define mag_cast_fn_f32_to_int(TDst, x) (mag_cast_f32_to_##TDst(x))
 #define mag_cast_fn_to_float(TDst, x) (mag_f32_to_##TDst(x))
@@ -69,7 +68,6 @@ MAG_DTYPES_INT(mag_gen_vcast_f32_to_int_)
 #undef mag_gen_vcast_same_
 #undef mag_gen_vcast_f32_to_int_
 
-/* integer source: every destination */
 #define mag_gen_vcast_int_to_float_(TDst, TSrc) mag_gen_vcast(TSrc, TDst, mag_cast_fn_to_float)
 #define mag_gen_vcast_int_to_int_(TDst, TSrc) mag_gen_vcast(TSrc, TDst, mag_cast_fn_builtin)
 #define mag_gen_vcast_from_int_(TSrc) MAG_DTYPES_FLOAT_2(mag_gen_vcast_int_to_float_, TSrc) MAG_DTYPES_INT_2(mag_gen_vcast_int_to_int_, TSrc)
@@ -80,7 +78,6 @@ MAG_DTYPES_INT(mag_gen_vcast_from_int_)
 
 #undef mag_gen_vcast
 
-/* float to float through f32 lanes */
 #define mag_gen_vcast_simd(TSrc, TDst) \
   static void MAG_HOTPROC mag_vcast_##TSrc##_to_##TDst(mag_i64_t numel, void *restrict dst, const void *restrict src) { \
     mag_T(TDst) *restrict o = (mag_T(TDst) *)dst; \
@@ -107,7 +104,6 @@ mag_gen_vcast_simd(f8e4m3fn, bf16)
 
 #undef mag_gen_vcast_simd
 
-/* low precision float to int: widen a block to f32, then the saturating f32 cast */
 #define mag_gen_vcast_via_f32(TSrc, TDst) \
   static void MAG_HOTPROC mag_vcast_##TSrc##_to_##TDst(mag_i64_t numel, void *restrict dst, const void *restrict src) { \
     mag_T(TDst) *restrict o = (mag_T(TDst) *)dst; \
@@ -135,14 +131,13 @@ MAG_DTYPES_FLOAT_LP(mag_gen_vcast_via_f32_all)
 #undef mag_cast_fn_f32_to_int
 #undef mag_cast_fn_to_float
 
-/* cast table [src][dst] -> mag_vcast_<src>_to_<dst> */
 #define mag_cast_cell_(TDst, TSrc) [mag_dt(enum, TDst)] = mag_vcast_##TSrc##_to_##TDst,
 #define mag_cast_row_(TSrc) { MAG_DTYPES_FLOAT_2(mag_cast_cell_, TSrc) [MAG_DTYPE_BOOL] = mag_vcast_##TSrc##_to_bool, MAG_DTYPES_INT_2(mag_cast_cell_, TSrc) }
 #define mag_cast_row_dt_(TF) [mag_dt(enum, TF)] = mag_cast_row_(TF),
 
 static mag_vcast_fn_t *const mag_cast_table_2D[MAG_DTYPE__NUM][MAG_DTYPE__NUM] = {
   MAG_DTYPES_FLOAT(mag_cast_row_dt_)
-  [MAG_DTYPE_BOOL] = mag_cast_row_(u8), /* bool is stored as u8 */
+  [MAG_DTYPE_BOOL] = mag_cast_row_(u8),
   MAG_DTYPES_INT(mag_cast_row_dt_)
 };
 
@@ -161,37 +156,12 @@ static MAG_HOTPROC mag_status_t mag_cast_generic(mag_error_t *err, const mag_ker
   if (mag_unlikely(!(kernel != NULL))) {
     return mag_set_error(err, MAG_ERR_KERNEL, "cast: no kernel found for type cast from '%s' to '%s'.", msrc->name, mdst->name);
   }
-  mag_u8_t *br = (mag_u8_t *)mag_tensor_data_ptr_mut(r);
-  const mag_u8_t *bx = (const mag_u8_t *)mag_tensor_data_ptr(x);
-  mag_i64_t nbs = (mag_i64_t)msrc->size;
-  mag_i64_t nbd = (mag_i64_t)mdst->size;
-  mag_i64_t total = r->meta.numel;
-  mag_i64_t tc = payload->thread_num;
-  mag_i64_t ti = payload->thread_idx;
-  mag_i64_t chunk = (total + tc - 1)/tc;
-  mag_i64_t ra = ti*chunk;
-  mag_i64_t rb = mag_vmin(ra + chunk, total);
-  if (mag_unlikely(rb <= ra)) return MAG_OK;
-  if (mag_all_shapes_equal_and_contig((const mag_tensor_t *[2]){r, x}, 2)) { /* TODO: can be relaxed to non-shape equality */
-    void *pr = br + ra*nbd;
-    const void *px = bx + ra*nbs;
-    mag_bnd_chk(px, x->storage->base, x->storage->size);
-    mag_bnd_chk(pr, r->storage->base, r->storage->size);
-    (*kernel)(rb-ra, pr, px);
-    return MAG_OK;
-  }
-  /* We work in byte granularity and compute pointer offsets manually to avoid a generic for this stub function */
-  mag_coords_iter_t cr, cx;
-  mag_coords_iter_init(&cr, &r->meta.coords);
-  mag_coords_iter_init(&cx, &x->meta.coords);
-  for (mag_i64_t i=ra; i < rb; ++i) { /* TODO: Optimize - Slow with the single indirect call for each element */
-    mag_i64_t ri, xi;
-    mag_coords_iter_offset2(&cr, &cx, i, &ri, &xi);
-    void *pr = br + ri*nbd;
-    const void *px = bx + xi*nbs;
-    mag_bnd_chk(px, x->storage->base, x->storage->size);
-    mag_bnd_chk(pr, r->storage->base, r->storage->size);
-    (*kernel)(1, pr, px);
-  }
+  mag_i64_t ra, rb;
+  if (!mag_cpu_thread_range(payload, r->meta.numel, &ra, &rb)) return MAG_OK;
+  mag_dense_iter_t di;
+  mag_status_t stat = mag_dense_iter_init(err, &di, "cast", r, &x, 1, MAG_DENSE_ITER_AUTO, ra, rb);
+  if (mag_unlikely(stat != MAG_OK)) return stat;
+  while (mag_dense_iter_next(&di))
+    (*kernel)(di.n, di.ptr[0], di.ptr[1]);
   return MAG_OK;
 }
